@@ -107,6 +107,7 @@ static func hold_drag_keys(plugin: Object, root: Node, event: InputEvent) -> voi
 
 static func handle(plugin: Object, camera: Camera3D, event: InputEvent) -> int:
 	var result := _route(plugin, camera, event)
+	_post_input_sync_dot_grid(plugin, camera, event)
 	# STOP only stops Godot's 3D viewport handler. A key goes on to the shortcut
 	# stage, where Godot's own 3D shortcuts and our _shortcut_input would act on
 	# it again: one Ctrl+D made two duplicates. Consuming it here covers every
@@ -116,6 +117,26 @@ static func handle(plugin: Object, camera: Camera3D, event: InputEvent) -> int:
 		if viewport:
 			viewport.set_input_as_handled()
 	return result
+
+
+static func _post_input_sync_dot_grid(
+	plugin: Object, camera: Camera3D, event: InputEvent
+) -> void:
+	if plugin == null or plugin.dock == null:
+		return
+	var root = plugin.active_root if plugin.active_root else plugin._get_level_root()
+	if root == null or not is_instance_valid(root):
+		return
+	var target_pos: Vector2 = event.position if event is InputEventMouse else plugin.last_3d_mouse_pos
+	var target_cam: Camera3D = camera if camera != null else plugin.last_3d_camera
+	if (
+		event is InputEventMouse
+		and target_cam != null
+		and is_instance_valid(target_cam)
+		and HFPluginPointerTools.draw_hover_wanted(plugin, root)
+	):
+		HFPluginPointerTools.follow_draw_hover(plugin, root, target_cam, target_pos)
+	sync_dot_grid_context(plugin, root, target_cam, target_pos, true)
 
 
 static func _pointer_over_overlay(plugin: Object, pos: Vector2) -> bool:
@@ -331,7 +352,7 @@ static func _route(plugin: Object, camera: Camera3D, event: InputEvent) -> int:
 
 	if event is InputEventMouseMotion or event is InputEventMouseButton:
 		root.update_editor_grid(target_camera, target_pos)
-	sync_dot_grid_context(plugin, root, target_camera, target_pos)
+	sync_dot_grid_context(plugin, root, target_camera, target_pos, false)
 
 	# Repeat's stamp has the pointer while it is armed (#1407).
 	var stamp = plugin.get("_brush_stamp")
@@ -590,7 +611,11 @@ static func _commit_modal_extrude(plugin: Object, root: Node, et: Object) -> voi
 
 
 static func sync_dot_grid_context(
-	plugin: Object, root: Node, target_camera: Camera3D = null, target_pos: Vector2 = Vector2.ZERO
+	plugin: Object,
+	root: Node,
+	target_camera: Camera3D = null,
+	target_pos: Vector2 = Vector2.ZERO,
+	update_cursor: bool = true
 ) -> void:
 	if plugin == null or root == null or not is_instance_valid(root):
 		return
@@ -670,22 +695,37 @@ static func sync_dot_grid_context(
 			elif ext_tool != null and ext_tool.get("_polygon_points") is Array and not ext_tool._polygon_points.is_empty():
 				sg_anchor = ext_tool._polygon_points[ext_tool._polygon_points.size() - 1]
 		snap.set_smart_guide_context(is_draw_tool or is_edit_mode, sg_frame, sg_anchor)
-	if context_active and target_camera != null and is_instance_valid(target_camera):
+	if update_cursor and context_active and target_camera != null and is_instance_valid(target_camera):
 		var hover = root.get("draw_hover")
 		var hover_showing: bool = hover != null and hover.has_method("is_showing") and bool(hover.is_showing())
 		if not hover_showing and grid.has_method("set_cursor"):
 			if is_dragging_draw and input_state != null:
-				var focus_pt: Vector3 = (
-					(input_state.drag_frame * input_state.drag_end)
-					if bool(input_state.drag_on_face)
-					else input_state.drag_end
-				)
-				grid.set_cursor(focus_pt, true)
+				if root.drag_system != null and root.drag_system.has_method("sync_drag_grid_visual"):
+					root.drag_system.sync_drag_grid_visual()
+				else:
+					var focus_pt: Vector3 = (
+						(input_state.drag_frame * input_state.drag_end)
+						if bool(input_state.drag_on_face)
+						else input_state.drag_end
+					)
+					grid.set_cursor(focus_pt, true)
 			else:
 				var hit = root._raycast(target_camera, target_pos)
 				if hit is Dictionary and hit.get("position") is Vector3:
-					grid.set_cursor(hit["position"], true)
+					var hit_pos: Vector3 = hit["position"] as Vector3
+					var is_plane_hit: bool = bool(hit.get(root.CONSTRUCTION_PLANE_HIT, false))
+					if not is_plane_hit and root.drag_system != null:
+						var hit_n: Vector3 = root.drag_system.surface_normal(hit)
+						if hit_n != Vector3.ZERO and grid.has_method("set_surface_plane"):
+							grid.set_surface_plane(hit_n, hit_pos)
+						elif grid.has_method("clear_temp_surface_frame"):
+							grid.clear_temp_surface_frame()
+					elif grid.has_method("clear_temp_surface_frame"):
+						grid.clear_temp_surface_frame()
+					grid.set_cursor(hit_pos, true)
 				else:
+					if grid.has_method("clear_temp_surface_frame"):
+						grid.clear_temp_surface_frame()
 					var axis: int = grid.effective_grid_axis()
 					var plane_pt = grid.intersect_axis_plane(
 						target_camera, target_pos, axis, root.grid_plane_origin

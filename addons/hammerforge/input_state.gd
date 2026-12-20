@@ -282,6 +282,38 @@ func get_drag_dimensions() -> Vector3:
 	return Vector3.ZERO
 
 
+## Display dimensions preserving the sign along the face normal on Y:
+## outward pulls read positive without a "+", inward/downward pulls show "-".
+func get_drag_display_dimensions() -> Vector3:
+	if mode == Mode.DRAG_BASE:
+		var delta = drag_end - drag_origin
+		var w := absf(delta.x)
+		var d := absf(delta.z)
+		var h_val: float = (
+			-maxf(0.1, drag_cut_through_depth)
+			if (drag_operation == CSGShape3D.OPERATION_SUBTRACTION and drag_cut_through and drag_cut_through_depth > 0.0)
+			else drag_height
+		)
+		if drag_shape == 2:  # BrushShape.SPHERE
+			var diam := maxf(0.1, maxf(w, d))
+			return Vector3(diam, diam if h_val >= 0.0 else -diam, diam)
+		return Vector3(w, h_val, d)
+	if mode == Mode.DRAG_HEIGHT:
+		var delta = drag_end - drag_origin
+		var w := maxf(0.1, drag_locked_max.x - drag_locked_min.x) if drag_base_locked else absf(delta.x)
+		var d := maxf(0.1, drag_locked_max.y - drag_locked_min.y) if drag_base_locked else absf(delta.z)
+		var h_val: float = (
+			-maxf(0.1, drag_cut_through_depth)
+			if (drag_operation == CSGShape3D.OPERATION_SUBTRACTION and drag_cut_through and drag_cut_through_depth > 0.0)
+			else drag_height
+		)
+		if drag_shape == 2 and not drag_cut_through:
+			var diam := maxf(0.1, absf(h_val))
+			return Vector3(diam, h_val, diam)
+		return Vector3(w, h_val, d)
+	return Vector3.ZERO
+
+
 ## W x H x D to the precision of a grid of [param step]. It printed one decimal
 ## place at most, so a quarter of a unit, a grid preset, read 0.3 (#1402).
 static func format_dimensions(dims: Vector3, step: float = 0.0) -> String:

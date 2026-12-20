@@ -3,10 +3,10 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 > Independent fork of **HammerForge** (`0.4.1-dev`, by Shane Wall), licensed under the MIT License.
-> Independent SemVer versioning: **`v0.3.0`** · Positioning: **Lightweight Source 2 Hammer for Godot 4.7+ / 4.8**
+> Independent SemVer versioning: **`v0.3.1a`** · Positioning: **Lightweight Source 2 Hammer for Godot 4.7+ / 4.8**
 
 > **📖 Full documentation lives in `docs/guide/` at the repository root**
-> - `docs/guide/USER_GUIDE.md` — `v0.3.0` User Guide & Shortcut Cheat Sheet (中文)
+> - `docs/guide/USER_GUIDE.md` — `v0.3.1a` User Guide & Shortcut Cheat Sheet (中文)
 > - `docs/guide/VS_UPSTREAM_0.4.1.md` — Comparison vs upstream `0.4.1-dev` (中文)
 > - `docs/dev/FORK_CHANGES.md` · `docs/dev/UI_DESIGN_SYSTEM.md` — Developer docs
 
@@ -27,7 +27,7 @@ Requires **Godot 4.7 or newer** (tested on **Godot 4.8**).
 3. Press **`Shift+Z`** during Cut for **Cut-Through**. Hold **`Shift`** for uniform, **`Alt`** from center, **`Ctrl`** to invert snap / bypass Smart Guides.
 4. Click **Test Level** to validate, bake, and playtest.
 
-## Highlights in `v0.3.0`
+## Highlights in `v0.3.1a`
 
 - **Native Godot 4.8 `EditorTheme` & Splittable `EditorDock` Workspace**
 - **BoxCutter-Style Local Dot Grid** (zero flicker, mode-tinted, auto-hidden in Object mode)

@@ -77,7 +77,10 @@ static func setup(plugin: Object) -> void:
 	bottom_ws.custom_minimum_size.y = PANEL_MIN_HEIGHT
 	bottom_ws.register_module("console", "Console", panel)
 	plugin.set("_bottom_workspace", bottom_ws)
-	if ClassDB.class_exists("EditorDock"):
+	var existing_holder = plugin.get("console_dock_holder")
+	if existing_holder != null and is_instance_valid(existing_holder):
+		existing_holder.add_child(bottom_ws)
+	elif ClassDB.class_exists("EditorDock"):
 		var holder = ClassDB.instantiate("EditorDock")
 		if holder != null:
 			holder.name = "HammerForgeConsoleDock"
@@ -110,7 +113,7 @@ static func setup(plugin: Object) -> void:
 	)
 
 
-static func teardown(plugin: Object) -> void:
+static func teardown(plugin: Object, keep_holder: bool = false) -> void:
 	if plugin == null:
 		return
 	HFLog.set_sink(null)
@@ -135,6 +138,14 @@ static func teardown(plugin: Object) -> void:
 		if panel.get_parent():
 			panel.get_parent().remove_child(panel)
 		panel.queue_free()
+	if keep_holder and holder and is_instance_valid(holder):
+		if bottom_ws and is_instance_valid(bottom_ws):
+			if bottom_ws.get_parent():
+				bottom_ws.get_parent().remove_child(bottom_ws)
+			bottom_ws.queue_free()
+		plugin.set("_bottom_workspace", null)
+		plugin.set("console_panel", null)
+		return
 	if holder and is_instance_valid(holder):
 		plugin.remove_dock(holder)
 		holder.queue_free()

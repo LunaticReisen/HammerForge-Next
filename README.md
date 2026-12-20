@@ -3,12 +3,14 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 > Independent fork of **HammerForge** (`0.4.1-dev`, by Shane Wall), licensed under the MIT License.
-> Independent SemVer versioning: **`v0.3.0`** · Positioning: **Lightweight Source 2 Hammer for Godot 4.7+ / 4.8**
+> Independent SemVer versioning: **`v0.3.1a`** · Positioning: **Lightweight Source 2 Hammer for Godot 4.7+ / 4.8**
 
 > **📖 Documentation (Start here)**
-> - **[v0.3.0 User Guide & Shortcut Cheat Sheet (中文)](docs/guide/USER_GUIDE.md)** — Complete workflow guide from installation to baking
+> - **[v0.3.1a User Guide & Shortcut Cheat Sheet (中文)](docs/guide/USER_GUIDE.md)** — Complete workflow guide from installation to baking
 > - **[Comparison vs Upstream 0.4.1-dev (中文)](docs/guide/VS_UPSTREAM_0.4.1.md)** — What changed, what was added, and what was removed
 > - Developer docs: [Fork Changes](docs/dev/FORK_CHANGES.md) · [UI Design System](docs/dev/UI_DESIGN_SYSTEM.md)
+
+![HammerForge Next v0.3.1a Editor Preview](docs/assets/preview.jpg)
 
 Brush-based level editing inside the Godot editor. Block out rooms, carve doorways,
 tune UVs, place interactive props, and bake to optimised meshes with collisions
@@ -32,12 +34,12 @@ Everything lives inside `addons/hammerforge/` with no external hard dependencies
 
 See the full shortcut table in **[`docs/guide/USER_GUIDE.md`](docs/guide/USER_GUIDE.md#8-常用快捷键一页速查)**.
 
-## Highlights in `v0.3.0` (vs upstream `0.4.1-dev`)
+## Highlights in `v0.3.1a` (vs upstream `0.4.1-dev`)
 
 - **Native Godot 4.8 `EditorTheme` & Splittable Workspace**: Translucent left viewport rail + dynamic bottom context toolbar; unified right dock (`UV / Objects / Materials / Level`) with vertical/horizontal splits and true pop-out native `EditorDock` windows (auto-hides single-tab headers).
-- **BoxCutter-Style Local Dot Grid (Zero Flicker)**: Replaces the legacy 500m wireframe sheet with a radial-discard anti-aliased dot grid (dual sub-pixel fade, distance-adaptive bias). Auto-hides in Object mode (uses Godot's native 3D grid) and tints by mode (Solid cyan-white / Cut warm-red / Edit neutral grey).
+- **BoxCutter-Style Local Dot Grid (Zero Flicker)**: Replaces the legacy 500m wireframe sheet with a radial-discard anti-aliased dot grid (dark-halo high-contrast dots legible on white and dark surfaces, dual sub-pixel fade, cursor-distance bias, hidden when cursor leaves). Follows surface depth, stays anchored over empty space, rises with the top face in Step 2, auto-hides in Object mode, and tints by mode.
 - **Adobe AI-Style Transient Smart Guides**: Active in Draw & Edit modes (bypassed by `Ctrl`, max 2 finite segments, vanishes immediately when leaving reach): vertex/midpoint/centre alignment (including face-local U/V and dual-axis intersections) plus sloped edge **Extension / Perpendicular 90° / Parallel** guides.
-- **BoxCutter Drawing & Cut-Through**: Two-click base + height stage, origin crosshair on first click, translucent preview with mode-tinted wireframe bbox, automatic side-face normal drawing, `0.02m` anti-Z-fighting surface bias, **`Shift+Z`** Cut-Through, and 0ms modifier refresh while stationary.
+- **BoxCutter Drawing & Cut-Through**: Two-click base + height stage, origin crosshair on first click, translucent preview with **dual-layer X-ray wireframe bbox**, **signed normal depth readout** (e.g. `4.5 x -7.5 x 5.5`), automatic side-face normal drawing, `0.02m` anti-Z-fighting bias, **`Shift+Z`** Cut-Through (horizontal & vertical faces), and 0ms modifier refresh while stationary.
 - **Unlimited Local Live Boolean Preview**: Dirty-cached per-wall CSG subtract preview with no fixed subtraction count cap; carved interiors inherit the host wall material unless overridden; immediate orphan mesh cleanup on delete.
 - **Vertex / Edge / Face Modeling Suite**: `V` toggles & remembers Godot Select/Transform modes; Vertex/Edge modes auto-hide gizmos; popup-free **3D Inset (`I`)**, modal Extrude (`E`), cross-brush `Bridge`, `Merge Faces`, `J` connect/flip & `Shift+J` force slice, `Loop Cut`, and `Hollow` with top-most wireframe preview.
 - **Global Project Materials & 1:1 UV Editor**: Auto-scans project material directories on `filesystem_changed`, supports drag-and-drop import, and hides the 150 built-in prototype materials by default. Clipped square 1:1 UV canvas with `100%` fit and a compact bottom `UV ▴` popover bar.

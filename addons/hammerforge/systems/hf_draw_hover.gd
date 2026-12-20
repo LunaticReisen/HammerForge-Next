@@ -78,10 +78,13 @@ func show_start(start: Dictionary, view_key: Array = []) -> void:
 	_show_face(start, color)
 	_show_cross(start, color)
 	if root.grid_system:
+		var kind := int(start.get("kind", HFDragSystemType.StartKind.GRID))
 		var normal: Vector3 = start.get("normal", Vector3.UP) if start.get("normal") is Vector3 else Vector3.UP
 		if start.get("frame") is Transform3D and absf(normal.dot(Vector3.UP)) < HFDragSystemType.FLAT_DOT:
 			if root.grid_system.has_method("set_temp_surface_frame"):
 				root.grid_system.set_temp_surface_frame(start["frame"] as Transform3D)
+		elif kind != HFDragSystemType.StartKind.GRID and root.grid_system.has_method("set_surface_plane"):
+			root.grid_system.set_surface_plane(normal, start["point"] as Vector3)
 		elif root.grid_system.has_method("clear_temp_surface_frame"):
 			root.grid_system.clear_temp_surface_frame()
 		root.grid_system.set_cursor(start["point"], true)

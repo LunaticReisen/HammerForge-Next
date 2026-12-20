@@ -4873,7 +4873,7 @@ func _on_hf_menu_about_to_popup() -> void:
 	var ver_idx := popup.get_item_index(10)
 	if ver_idx >= 0:
 		var cfg := ConfigFile.new()
-		var ver := "0.3.0"
+		var ver := "0.3.1a"
 		if cfg.load("res://addons/hammerforge/plugin.cfg") == OK:
 			ver = str(cfg.get_value("plugin", "version", ver))
 		popup.set_item_text(ver_idx, "HammerForge Next v%s" % ver)

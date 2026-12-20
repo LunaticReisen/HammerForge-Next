@@ -47,6 +47,7 @@ var last_drawn: Dictionary = {}
 ## face's (#1893), so a Cutout grows from the floor as a plain draw's does.
 var _frame_from_grid := false
 var _preview_bbox: MeshInstance3D = null
+var _preview_bbox_xray: MeshInstance3D = null
 var _preview_origin_dot: MeshInstance3D = null
 
 
@@ -92,10 +93,21 @@ func begin_drag(
 	input_state.drag_source_brush = src_brush if (src_brush is Node and is_instance_valid(src_brush)) else null
 	input_state.drag_cut_through = false
 	if operation == CSGShape3D.OPERATION_SUBTRACTION:
-		input_state.drag_cut_through_depth = _compute_cut_through_depth(input_state.drag_source_brush, frame)
-	if frame is Transform3D and absf((frame as Transform3D).basis.y.dot(Vector3.UP)) < FLAT_DOT:
-		if root.grid_system and root.grid_system.has_method("set_temp_surface_frame"):
-			root.grid_system.set_temp_surface_frame(frame as Transform3D)
+		input_state.drag_cut_through_depth = _compute_cut_through_depth(input_state.drag_source_brush, frame, start["point"] as Vector3)
+	if root.grid_system:
+		var start_kind := int(start.get("kind", StartKind.GRID))
+		var start_normal: Vector3 = (
+			start.get("normal", Vector3.UP) if start.get("normal") is Vector3 else Vector3.UP
+		)
+		if frame is Transform3D and absf((frame as Transform3D).basis.y.dot(Vector3.UP)) < FLAT_DOT:
+			if root.grid_system.has_method("set_temp_surface_frame"):
+				root.grid_system.set_temp_surface_frame(frame as Transform3D)
+		elif start_kind != StartKind.GRID and root.grid_system.has_method("set_surface_plane"):
+			root.grid_system.set_surface_plane(start_normal, start["point"] as Vector3)
+		elif root.grid_system.has_method("clear_temp_surface_frame"):
+			root.grid_system.clear_temp_surface_frame()
+		if root.grid_system.has_method("set_cursor"):
+			root.grid_system.set_cursor(start["point"] as Vector3, true)
 	_ensure_preview(shape, operation, size, sides)
 	_update_preview(
 		snapped_origin,
@@ -133,6 +145,7 @@ func update_drag(camera: Camera3D, mouse_pos: Vector2) -> void:
 			if partial:
 				input_state.drag_end = _keep_typed_sides(input_state.drag_end, held)
 			_update_lock_state(input_state.drag_origin, input_state.drag_end)
+		sync_drag_grid_visual()
 		_update_preview(
 			input_state.drag_origin,
 			input_state.drag_end,
@@ -150,6 +163,7 @@ func update_drag(camera: Camera3D, mouse_pos: Vector2) -> void:
 				input_state.height_stage_start_mouse,
 				input_state.height_stage_start_height
 			)
+		sync_drag_grid_visual()
 		_update_preview(
 			input_state.drag_origin,
 			input_state.drag_end,
@@ -180,6 +194,7 @@ func end_drag_info(_camera: Camera3D, mouse_pos: Vector2, size_default: Vector3)
 			var diam := maxf(0.1, maxf(locked_info.size.x, locked_info.size.z))
 			input_state.drag_height = diam if input_state.drag_height >= 0.0 else -diam
 		input_state.advance_to_height(mouse_pos, false)
+		sync_drag_grid_visual()
 		_update_preview(
 			input_state.drag_origin,
 			input_state.drag_end,
@@ -278,6 +293,7 @@ func commit_base_click(camera: Camera3D, mouse_pos: Vector2) -> bool:
 		var diam := maxf(0.1, maxf(locked_info.size.x, locked_info.size.z))
 		input_state.drag_height = diam if input_state.drag_height >= 0.0 else -diam
 	input_state.advance_to_height(mouse_pos, true)
+	sync_drag_grid_visual()
 	_update_preview(
 		input_state.drag_origin,
 		input_state.drag_end,
@@ -477,6 +493,7 @@ func _update_face_base(camera: Camera3D, mouse_pos: Vector2) -> void:
 			input_state.drag_end = (
 				_keep_typed_sides(corner, input_state.drag_end) if partial else corner
 			)
+	sync_drag_grid_visual()
 	_update_preview(
 		input_state.drag_origin,
 		input_state.drag_end,
@@ -487,6 +504,47 @@ func _update_face_base(camera: Camera3D, mouse_pos: Vector2) -> void:
 		input_state.shift_pressed,
 		input_state.alt_pressed
 	)
+
+
+func sync_drag_grid_visual() -> void:
+	if not root.grid_system or not input_state.is_dragging():
+		return
+	if input_state.is_drag_height():
+		var signed_h: float = (
+			-maxf(0.1, input_state.drag_cut_through_depth)
+			if (input_state.drag_operation == CSGShape3D.OPERATION_SUBTRACTION and input_state.drag_cut_through)
+			else input_state.drag_height
+		)
+		if input_state.drag_on_face:
+			var top_frame := Transform3D(
+				input_state.drag_frame.basis,
+				input_state.drag_frame * Vector3(0.0, signed_h, 0.0)
+			)
+			var top_corner: Vector3 = input_state.drag_frame * Vector3(
+				input_state.drag_end.x, signed_h, input_state.drag_end.z
+			)
+			if root.grid_system.has_method("set_temp_surface_frame"):
+				root.grid_system.set_temp_surface_frame(top_frame)
+			if root.grid_system.has_method("set_cursor"):
+				root.grid_system.set_cursor(top_corner, true)
+		else:
+			var top_corner: Vector3 = Vector3(
+				input_state.drag_end.x,
+				input_state.drag_origin.y + signed_h,
+				input_state.drag_end.z
+			)
+			if root.grid_system.has_method("set_surface_plane"):
+				root.grid_system.set_surface_plane(Vector3.UP, top_corner)
+			if root.grid_system.has_method("set_cursor"):
+				root.grid_system.set_cursor(top_corner, true)
+		return
+	if root.grid_system.has_method("set_cursor"):
+		var focus_pt: Vector3 = (
+			(input_state.drag_frame * input_state.drag_end)
+			if bool(input_state.drag_on_face)
+			else input_state.drag_end
+		)
+		root.grid_system.set_cursor(focus_pt, true)
 
 
 ## `end` with the sides a typed base holds put back from `held` (#1693).
@@ -589,32 +647,52 @@ func _ensure_preview(shape: int, operation: int, size_default: Vector3, sides: i
 			root.draft_brushes_node.add_child(root.preview_brush)
 
 
-func _compute_cut_through_depth(brush: Node, frame: Variant) -> float:
-	if brush is DraftBrush and is_instance_valid(brush) and frame is Transform3D:
+func _compute_cut_through_depth(brush: Node, frame: Variant, world_origin: Vector3 = Vector3.ZERO) -> float:
+	if brush is DraftBrush and is_instance_valid(brush):
 		var draft := brush as DraftBrush
-		var inv := (frame as Transform3D).affine_inverse()
-		var min_y := 0.0
-		var found_vert := false
+		var xform: Transform3D = draft.global_transform if draft.is_inside_tree() else draft.transform
+		if frame is Transform3D:
+			var inv := (frame as Transform3D).affine_inverse()
+			var min_y := 0.0
+			var found_vert := false
+			if not draft.faces.is_empty():
+				for face in draft.faces:
+					if face == null:
+						continue
+					face.ensure_geometry()
+					for v in face.vertices:
+						var world_v: Vector3 = xform * (v as Vector3)
+						var local_v: Vector3 = inv * world_v
+						min_y = minf(min_y, local_v.y)
+						found_vert = true
+			if not found_vert:
+				var half := draft.size * 0.5
+				for sx in [-1.0, 1.0]:
+					for sy in [-1.0, 1.0]:
+						for sz in [-1.0, 1.0]:
+							var corner := Vector3(half.x * sx, half.y * sy, half.z * sz)
+							var local_c: Vector3 = inv * (xform * corner)
+							min_y = minf(min_y, local_c.y)
+			return maxf(0.1, -min_y)
+		var min_world_y := world_origin.y
+		var found_world := false
 		if not draft.faces.is_empty():
 			for face in draft.faces:
 				if face == null:
 					continue
 				face.ensure_geometry()
 				for v in face.vertices:
-					var world_v: Vector3 = draft.global_transform * (v as Vector3) if draft.is_inside_tree() else (draft.transform * (v as Vector3))
-					var local_v: Vector3 = inv * world_v
-					min_y = minf(min_y, local_v.y)
-					found_vert = true
-		if not found_vert:
-			var half := draft.size * 0.5
-			var xform := draft.global_transform if draft.is_inside_tree() else draft.transform
+					var world_v: Vector3 = xform * (v as Vector3)
+					min_world_y = minf(min_world_y, world_v.y)
+					found_world = true
+		if not found_world:
+			var half_w := draft.size * 0.5
 			for sx in [-1.0, 1.0]:
 				for sy in [-1.0, 1.0]:
 					for sz in [-1.0, 1.0]:
-						var corner := Vector3(half.x * sx, half.y * sy, half.z * sz)
-						var local_c: Vector3 = inv * (xform * corner)
-						min_y = minf(min_y, local_c.y)
-		return maxf(0.1, -min_y)
+						var corner_w := Vector3(half_w.x * sx, half_w.y * sy, half_w.z * sz)
+						min_world_y = minf(min_world_y, (xform * corner_w).y)
+		return maxf(0.1, world_origin.y - min_world_y)
 	return maxf(4.0, root.grid_snap * 4.0)
 
 
@@ -624,14 +702,21 @@ func toggle_drag_cut_through() -> bool:
 	input_state.drag_cut_through = not input_state.drag_cut_through
 	if input_state.drag_cut_through:
 		if input_state.drag_cut_through_depth <= 0.0:
+			var ct_origin: Vector3 = (
+				(input_state.drag_frame * input_state.drag_origin)
+				if input_state.drag_on_face
+				else input_state.drag_origin
+			)
 			input_state.drag_cut_through_depth = _compute_cut_through_depth(
 				input_state.drag_source_brush,
-				input_state.drag_frame if input_state.drag_on_face else null
+				input_state.drag_frame if input_state.drag_on_face else null,
+				ct_origin
 			)
 		input_state.drag_height = -input_state.drag_cut_through_depth
 	else:
 		var step_h: float = root.grid_snap if root.grid_snap > 0.0 else input_state.drag_size_default.y
 		input_state.drag_height = -step_h if (input_state.drag_on_face and not _frame_from_grid) else step_h
+	sync_drag_grid_visual()
 	_update_preview(
 		input_state.drag_origin,
 		input_state.drag_end,
@@ -728,6 +813,8 @@ func _update_preview_bbox(xform: Transform3D, box_size: Vector3, show_bbox: bool
 	if not show_bbox:
 		if _preview_bbox and is_instance_valid(_preview_bbox):
 			_preview_bbox.visible = false
+		if _preview_bbox_xray and is_instance_valid(_preview_bbox_xray):
+			_preview_bbox_xray.visible = false
 		return
 	if _preview_bbox == null or not is_instance_valid(_preview_bbox):
 		_preview_bbox = MeshInstance3D.new()
@@ -737,22 +824,48 @@ func _update_preview_bbox(xform: Transform3D, box_size: Vector3, show_bbox: bool
 		var mat := StandardMaterial3D.new()
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = Color(0.35, 0.82, 1.0, 0.85)
+		mat.albedo_color = Color(0.35, 0.85, 1.0, 0.92)
 		mat.render_priority = 2
 		_preview_bbox.material_override = mat
 		root.add_child(_preview_bbox, false, Node.INTERNAL_MODE_BACK)
 		_preview_bbox.owner = null
+	if _preview_bbox_xray == null or not is_instance_valid(_preview_bbox_xray):
+		_preview_bbox_xray = MeshInstance3D.new()
+		_preview_bbox_xray.name = "_PreviewBBoxXRay"
+		_preview_bbox_xray.mesh = HFOutlineUtil.unit_box_line_mesh()
+		_preview_bbox_xray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var xmat := StandardMaterial3D.new()
+		xmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		xmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		xmat.no_depth_test = true
+		xmat.albedo_color = Color(0.35, 0.85, 1.0, 0.42)
+		xmat.render_priority = 3
+		_preview_bbox_xray.material_override = xmat
+		root.add_child(_preview_bbox_xray, false, Node.INTERNAL_MODE_BACK)
+		_preview_bbox_xray.owner = null
+	var outer_col: Color
+	var xray_col: Color
+	if input_state.drag_operation == CSGShape3D.OPERATION_SUBTRACTION and input_state.drag_cut_through:
+		outer_col = Color(1.0, 0.55, 0.15, 0.98)
+		xray_col = Color(1.0, 0.60, 0.18, 0.62)
+	elif input_state.drag_operation == CSGShape3D.OPERATION_SUBTRACTION:
+		outer_col = Color(1.0, 0.36, 0.26, 0.95)
+		xray_col = Color(1.0, 0.38, 0.28, 0.52)
+	else:
+		outer_col = Color(0.35, 0.85, 1.0, 0.92)
+		xray_col = Color(0.35, 0.85, 1.0, 0.42)
 	var bbox_mat := _preview_bbox.material_override as StandardMaterial3D
 	if bbox_mat:
-		if input_state.drag_operation == CSGShape3D.OPERATION_SUBTRACTION and input_state.drag_cut_through:
-			bbox_mat.albedo_color = Color(1.0, 0.72, 0.2, 0.95)
-		elif input_state.drag_operation == CSGShape3D.OPERATION_SUBTRACTION:
-			bbox_mat.albedo_color = Color(1.0, 0.35, 0.25, 0.9)
-		else:
-			bbox_mat.albedo_color = Color(0.35, 0.82, 1.0, 0.85)
+		bbox_mat.albedo_color = outer_col
+	var xray_mat := _preview_bbox_xray.material_override as StandardMaterial3D
+	if xray_mat:
+		xray_mat.albedo_color = xray_col
 	var bx := xform.basis.orthonormalized()
-	_preview_bbox.global_transform = Transform3D(bx.scaled_local(box_size), xform.origin)
+	var bbox_xform := Transform3D(bx.scaled_local(box_size), xform.origin)
+	_preview_bbox.global_transform = bbox_xform
 	_preview_bbox.visible = true
+	_preview_bbox_xray.global_transform = bbox_xform
+	_preview_bbox_xray.visible = true
 
 
 func _clear_preview() -> void:
@@ -769,6 +882,11 @@ func _clear_preview() -> void:
 			_preview_bbox.get_parent().remove_child(_preview_bbox)
 		_preview_bbox.queue_free()
 	_preview_bbox = null
+	if _preview_bbox_xray and is_instance_valid(_preview_bbox_xray):
+		if _preview_bbox_xray.is_inside_tree():
+			_preview_bbox_xray.get_parent().remove_child(_preview_bbox_xray)
+		_preview_bbox_xray.queue_free()
+	_preview_bbox_xray = null
 	if _preview_origin_dot and is_instance_valid(_preview_origin_dot):
 		if _preview_origin_dot.is_inside_tree():
 			_preview_origin_dot.get_parent().remove_child(_preview_origin_dot)
@@ -869,7 +987,10 @@ func _compute_brush_info(
 		and input_state.drag_on_face
 		and not _frame_from_grid
 	)
-	var is_cut_through := apply_cut_offset and input_state.drag_cut_through
+	var is_cut_through := (
+		input_state.drag_operation == CSGShape3D.OPERATION_SUBTRACTION
+		and input_state.drag_cut_through
+	)
 	if is_cut_through:
 		var through_d := maxf(0.1, input_state.drag_cut_through_depth)
 		signed_h = -through_d
@@ -984,7 +1105,7 @@ func _compute_brush_info(
 		min_z = center_z - final_size.z * 0.5
 		max_z = center_z + final_size.z * 0.5
 	var center_y: float
-	if apply_cut_offset and signed_h < 0.0:
+	if (apply_cut_offset or is_cut_through) and signed_h < 0.0:
 		var extra_out := CUT_SURFACE_OFFSET
 		var extra_in := CUT_SURFACE_OFFSET if is_cut_through else 0.0
 		final_size.y += extra_out + extra_in

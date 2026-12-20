@@ -110,13 +110,13 @@ static func update_hud_context(plugin: Object) -> void:
 		var stage_hint := ""
 		if root and root.input_state:
 			if root.input_state.is_drag_base():
-				var dims = root.input_state.get_drag_dimensions()
+				var dims = root.input_state.get_drag_display_dimensions()
 				var dim_str = HFInputStateType.format_dimensions(dims, root.grid_snap)
 				stage_hint = "Step 1/2: Draw base"
 				if dim_str != "":
 					stage_hint += " — " + dim_str
 			elif root.input_state.is_drag_height():
-				var height_dims = root.input_state.get_drag_dimensions()
+				var height_dims = root.input_state.get_drag_display_dimensions()
 				var height_str = HFInputStateType.format_dimensions(height_dims, root.grid_snap)
 				stage_hint = "Step 2/2: Set height"
 				if height_str != "":
@@ -262,7 +262,7 @@ static func cursor_size_text(plugin: Object, root: Node) -> String:
 		return ""
 	var text := ""
 	if input_state.is_dragging():
-		text = HFInputStateType.format_dimensions(input_state.get_drag_dimensions(), root.grid_snap)
+		text = HFInputStateType.format_dimensions(input_state.get_drag_display_dimensions(), root.grid_snap)
 	elif input_state.is_extruding() and root.get("extrude_tool") != null:
 		text = HFTranslationType.t("Depth %s") % HFNumberFormat.number(root.extrude_tool.get_height(), root.grid_snap)
 		if root.extrude_tool.pushing:
@@ -271,7 +271,7 @@ static func cursor_size_text(plugin: Object, root: Node) -> String:
 		return ""
 	var typed: String = plugin.get("numeric_buffer")
 	if typed.contains(",") and input_state.is_drag_base():
-		return typed_fields_text(input_state.get_drag_dimensions(), typed, root.grid_snap)
+		return typed_fields_text(input_state.get_drag_display_dimensions(), typed, root.grid_snap)
 	if not typed.is_empty():
 		text += "  [%s]" % typed
 	return text

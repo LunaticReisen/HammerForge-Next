@@ -6,9 +6,9 @@ class_name HFGridSystem
 const TURN_EPSILON := 0.001
 const LOCAL_PLANE_SIZE := 64.0
 const RECENTER_THRESHOLD := 18.0
-const DOT_COLOR_SOLID := Color(0.62, 0.90, 1.0, 0.88)
-const DOT_COLOR_CUT := Color(1.0, 0.42, 0.32, 0.92)
-const DOT_COLOR_EDIT := Color(0.86, 0.90, 0.95, 0.58)
+const DOT_COLOR_SOLID := Color(0.24, 0.80, 1.0, 0.96)
+const DOT_COLOR_CUT := Color(1.0, 0.34, 0.24, 0.96)
+const DOT_COLOR_EDIT := Color(0.76, 0.86, 0.98, 0.82)
 
 var root: Node3D
 ## View state only. A manual plane stays put until Reset Grid.
@@ -101,12 +101,25 @@ func update_grid_material() -> void:
 func set_cursor(point: Vector3, shown: bool) -> void:
 	_last_focus_point = point
 	_last_focus_shown = shown
-	if shown and not _temp_frame_active and root.grid_mesh and root.grid_mesh.is_inside_tree():
-		_recenter_local_plane(point)
+	if shown and root.grid_mesh and root.grid_mesh.is_inside_tree():
+		if _temp_frame_active:
+			_recenter_temp_plane(point)
+		else:
+			_recenter_local_plane(point)
 	if not root.grid_material:
 		return
 	root.grid_material.set_shader_parameter("cursor_point", point)
 	root.grid_material.set_shader_parameter("cursor_visible", shown)
+
+
+func _recenter_temp_plane(point: Vector3) -> void:
+	var n: Vector3 = _temp_frame.basis.y.normalized()
+	var delta: Vector3 = point - root.grid_mesh.global_position
+	var planar: Vector3 = delta - n * delta.dot(n)
+	if planar.length() <= RECENTER_THRESHOLD:
+		return
+	_temp_frame.origin = point
+	_apply_temp_surface_frame()
 
 
 func _recenter_local_plane(point: Vector3) -> void:
@@ -231,19 +244,13 @@ func refresh_grid_plane() -> void:
 		return
 	var axis = effective_grid_axis()
 	var origin = root.grid_plane_origin
-	if not _position_held and origin == Vector3.ZERO and root.last_brush_center != Vector3.ZERO:
-		origin = root.last_brush_center
 	update_grid_transform(axis, origin)
 
 
-## Record a completed draw's world-space base, despite the legacy center name.
-## Restore/import callers must not move the construction plane.
+## Record a completed draw's world-space base without shifting the default
+## construction plane height into mid-air over empty space.
 func record_last_brush(center: Vector3) -> void:
 	root.last_brush_center = center
-	if _position_held:
-		return
-	root.grid_axis_preference = effective_grid_axis()
-	set_grid_plane_origin(center, root.grid_axis_preference)
 
 
 ## The same commands for keys, the palette and dock buttons. No level mutation
@@ -448,6 +455,20 @@ func intersect_axis_plane(
 	return from + dir * t
 
 
+func set_surface_plane(normal: Vector3, point: Vector3) -> void:
+	if not normal.is_finite() or normal.is_zero_approx():
+		clear_temp_surface_frame()
+		return
+	var n: Vector3 = normal.normalized()
+	if absf(n.y) >= 0.9999:
+		set_temp_surface_frame(Transform3D(Basis.IDENTITY, point))
+		return
+	var across: Vector3 = n.cross(Vector3.UP)
+	across = (across - n * n.dot(across)).normalized()
+	var basis := Basis(across, n, across.cross(n))
+	set_temp_surface_frame(Transform3D(basis, point))
+
+
 func set_temp_surface_frame(frame: Transform3D) -> void:
 	_temp_frame_active = true
 	_temp_frame = frame
@@ -459,7 +480,10 @@ func clear_temp_surface_frame() -> void:
 		return
 	_temp_frame_active = false
 	_temp_frame = Transform3D.IDENTITY
-	refresh_grid_plane()
+	if Engine.is_editor_hint():
+		refresh_grid_plane()
+	else:
+		update_grid_transform(effective_grid_axis(), root.grid_plane_origin)
 
 
 func is_temp_surface_frame_active() -> bool:
@@ -469,16 +493,22 @@ func is_temp_surface_frame_active() -> bool:
 func _apply_temp_surface_frame() -> void:
 	if not root.grid_mesh or not root.grid_mesh.is_inside_tree():
 		return
-	var normal := _temp_frame.basis.y.normalized()
-	var origin := _temp_frame.origin
-	var snap: float = maxf(root.grid_snap, 0.001)
+	var normal: Vector3 = _temp_frame.basis.y.normalized()
+	var origin: Vector3 = _temp_frame.origin
+	var snap: float = maxf(float(root._grid_snap), 0.001)
+	var major_step: float = maxf(snap, 0.05) * maxf(float(root.grid_major_line_frequency), 1.0)
 	var axis := -1
 	for i in 3:
 		if absf(normal[i]) >= 0.99:
 			axis = i
 			break
+	if axis == 1 and is_turned():
+		var snapped_turn: Vector3 = grid_point(origin, major_step)
+		snapped_turn.y = origin.y
+		root.grid_mesh.global_transform = Transform3D(grid_frame().basis, snapped_turn + normal * 0.002)
+		return
 	if axis >= 0:
-		var snapped_o := nearest_grid_point(origin, snap)
+		var snapped_o: Vector3 = nearest_grid_point(origin, major_step)
 		snapped_o[axis] = origin[axis]
 		origin = snapped_o
 	root.grid_mesh.global_transform = Transform3D(_temp_frame.basis, origin + normal * 0.002)
@@ -499,3 +529,5 @@ func update_editor_grid(camera: Camera3D, mouse_pos: Vector2) -> void:
 		follow_cursor(camera, mouse_pos)
 		return
 	update_grid_transform(axis, root.grid_plane_origin)
+	if _last_focus_shown:
+		_recenter_local_plane(_last_focus_point)

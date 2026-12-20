@@ -125,7 +125,7 @@ static func build_command_state(plugin: Object, root: Node, tool_id: int) -> Dic
 		input_mode = root.input_state.mode
 		state["axis_lock"] = root.input_state.axis_lock
 		state["drag_cut_through"] = bool(root.input_state.drag_cut_through)
-		var dims = root.input_state.get_drag_dimensions()
+		var dims = root.input_state.get_drag_display_dimensions()
 		state["dimensions"] = HFInputStateType.format_dimensions(dims, root.grid_snap)
 	state["input_mode"] = input_mode
 	if root and root.get("vertex_system"):

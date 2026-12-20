@@ -1043,10 +1043,11 @@ func _save_workspace_module_prefs() -> void:
 		_user_prefs.set_bottom_modules(bot_list)
 
 
-func _swap_sub_docks(fresh_dock) -> void:
+func _swap_sub_docks(fresh_dock, wire_dual: bool = true) -> void:
 	_remove_sub_docks()
 	_install_workspace(fresh_dock)
-	_wire_dual_workspaces()
+	if wire_dual:
+		_wire_dual_workspaces()
 
 
 func _remove_sub_docks() -> void:
@@ -1097,19 +1098,139 @@ func add_dock_to_editor() -> void:
 	_install_workspace(dock)
 
 
+func _rebuild_viewport_overlays_for_language() -> void:
+	if _context_toolbar:
+		if is_instance_valid(_context_toolbar):
+			if _context_toolbar.action_requested.is_connected(_on_context_toolbar_action):
+				_context_toolbar.action_requested.disconnect(_on_context_toolbar_action)
+			if _context_toolbar.operation_toggle_requested.is_connected(_on_context_toggle_operation):
+				_context_toolbar.operation_toggle_requested.disconnect(_on_context_toggle_operation)
+			if _context_toolbar.material_quick_apply.is_connected(_on_context_material_apply):
+				_context_toolbar.material_quick_apply.disconnect(_on_context_material_apply)
+			if _context_toolbar.layout_changed.is_connected(_on_context_toolbar_layout_changed):
+				_context_toolbar.layout_changed.disconnect(_on_context_toolbar_layout_changed)
+		HFPluginOverlays.detach_viewport_overlay(self, _context_toolbar)
+		if is_instance_valid(_context_toolbar):
+			_context_toolbar.queue_free()
+		_context_toolbar = null
+	_context_toolbar = HFContextToolbar.new()
+	if base_control:
+		_context_toolbar.theme = base_control.theme
+	_context_toolbar.set_keymap(_keymap)
+	_context_toolbar.set_popover_callback(Callable(self, "_open_build_popover"))
+	_context_toolbar.refresh_theme_colors(base_control)
+	_context_toolbar.action_requested.connect(_on_context_toolbar_action)
+	_context_toolbar.operation_toggle_requested.connect(_on_context_toggle_operation)
+	_context_toolbar.material_quick_apply.connect(_on_context_material_apply)
+	_context_toolbar.layout_changed.connect(_on_context_toolbar_layout_changed)
+	HFPluginOverlays.attach_viewport_overlay(self, _context_toolbar)
+
+	if _viewport_corner_bar:
+		HFPluginOverlays.detach_viewport_overlay(self, _viewport_corner_bar)
+		if is_instance_valid(_viewport_corner_bar):
+			_viewport_corner_bar.queue_free()
+		_viewport_corner_bar = null
+	const HFCornerBarType = preload("ui/hf_viewport_corner_bar.gd")
+	_viewport_corner_bar = HFCornerBarType.new()
+	if base_control:
+		_viewport_corner_bar.theme = base_control.theme
+	_viewport_corner_bar.setup(self, base_control)
+	HFPluginOverlays.attach_viewport_overlay(self, _viewport_corner_bar)
+
+	if _quick_place_popup:
+		HFPluginOverlays.detach_viewport_overlay(self, _quick_place_popup)
+		if is_instance_valid(_quick_place_popup):
+			_quick_place_popup.queue_free()
+		_quick_place_popup = null
+	const HFQuickPlaceType = preload("ui/hf_quick_place_popup.gd")
+	_quick_place_popup = HFQuickPlaceType.new()
+	if base_control:
+		_quick_place_popup.theme = base_control.theme
+	_quick_place_popup.setup(self, base_control)
+	HFPluginOverlays.attach_viewport_overlay(self, _quick_place_popup)
+
+	if _hotkey_palette:
+		if is_instance_valid(_hotkey_palette) and _hotkey_palette.action_invoked.is_connected(_on_hotkey_palette_action):
+			_hotkey_palette.action_invoked.disconnect(_on_hotkey_palette_action)
+		HFPluginOverlays.detach_viewport_overlay(self, _hotkey_palette)
+		if is_instance_valid(_hotkey_palette):
+			_hotkey_palette.queue_free()
+		_hotkey_palette = null
+	_hotkey_palette = HFHotkeyPalette.new()
+	if base_control:
+		_hotkey_palette.theme = base_control.theme
+	_hotkey_palette.populate(_keymap)
+	_hotkey_palette.action_invoked.connect(_on_hotkey_palette_action)
+	HFPluginOverlays.attach_viewport_overlay(self, _hotkey_palette)
+
+	if _selection_filter:
+		if is_instance_valid(_selection_filter):
+			if _selection_filter.filter_applied.is_connected(_on_selection_filter_applied):
+				_selection_filter.filter_applied.disconnect(_on_selection_filter_applied)
+			if _selection_filter.filter_reported.is_connected(_on_selection_filter_reported):
+				_selection_filter.filter_reported.disconnect(_on_selection_filter_reported)
+			if _selection_filter.get_parent():
+				_selection_filter.get_parent().remove_child(_selection_filter)
+			_selection_filter.queue_free()
+		_selection_filter = null
+	_selection_filter = HFSelectionFilter.new()
+	HFTranslationType.adopt(_selection_filter)
+	_selection_filter.filter_applied.connect(_on_selection_filter_applied)
+	_selection_filter.filter_reported.connect(_on_selection_filter_reported)
+	EditorInterface.get_base_control().add_child(_selection_filter)
+
+	if _viewport_context_menu:
+		if is_instance_valid(_viewport_context_menu):
+			if _viewport_context_menu.action_requested.is_connected(_on_viewport_action):
+				_viewport_context_menu.action_requested.disconnect(_on_viewport_action)
+			if _viewport_context_menu.get_parent():
+				_viewport_context_menu.get_parent().remove_child(_viewport_context_menu)
+			_viewport_context_menu.queue_free()
+		_viewport_context_menu = null
+	_viewport_context_menu = HFViewportContextMenu.new()
+	HFTranslationType.adopt(_viewport_context_menu)
+	if base_control:
+		_viewport_context_menu.theme = base_control.theme
+	_viewport_context_menu.action_requested.connect(_on_viewport_action)
+	if base_control:
+		base_control.add_child(_viewport_context_menu)
+
+	if _quick_property:
+		if is_instance_valid(_quick_property) and _quick_property.value_committed.is_connected(_on_quick_property_committed):
+			_quick_property.value_committed.disconnect(_on_quick_property_committed)
+		HFPluginOverlays.detach_viewport_overlay(self, _quick_property)
+		if is_instance_valid(_quick_property):
+			_quick_property.queue_free()
+		_quick_property = null
+	_quick_property = HFQuickProperty.new()
+	if base_control:
+		_quick_property.theme = base_control.theme
+	_quick_property.value_committed.connect(_on_quick_property_committed)
+	HFPluginOverlays.attach_viewport_overlay(self, _quick_property)
+
+	if should_install_power_user_overlays(_user_prefs):
+		_teardown_power_user_overlays()
+		_install_power_user_overlays()
+
+
 ## Build every surface the plugin put words into again, after the language
-## switch. The dock stays registered with the editor, so the tab it shares a
-## group with keeps its place; only what is inside it is made again.
+## switch. The dock and bottom console holder stay registered with the editor,
+## so tabs and splits keep their place while inner controls and 3D overlays
+## rebuild in the new language.
 func rebuild_for_language() -> void:
 	if not is_inside_tree() or dock == null or not is_instance_valid(dock):
 		return
+	_save_workspace_module_prefs()
+	if _workspace and is_instance_valid(_workspace) and _workspace.has_method("export_state"):
+		_on_main_workspace_layout_changed(_workspace.export_state())
+	if _bottom_workspace and is_instance_valid(_bottom_workspace) and _bottom_workspace.has_method("export_state"):
+		_on_bottom_workspace_layout_changed(_bottom_workspace.export_state())
 	var console_was_open := false
 	if console_panel != null and is_instance_valid(console_panel):
-		# The bottom-panel row hides its page when the row is collapsed or when
-		# another tab (Output, Debugger) is current, so this is exactly "the
-		# Console was on screen".
 		console_was_open = console_panel.is_visible_in_tree()
-	HFPluginConsoleType.teardown(self)
+	elif _bottom_workspace != null and is_instance_valid(_bottom_workspace):
+		console_was_open = _bottom_workspace.is_visible_in_tree()
+	HFPluginConsoleType.teardown(self, true)
 	_teardown_build_sidebar()
 	var held_by = dock.get_parent()
 	var tab := -1
@@ -1136,15 +1257,17 @@ func rebuild_for_language() -> void:
 		dock.queue_free()
 		add_control_to_dock(DOCK_SLOT_LEFT_UL, fresh)
 	dock = fresh
-	_swap_sub_docks(dock)
+	_swap_sub_docks(dock, false)
 	HFPluginCrashJournalType.stage(self, "dock")
 	_wire_dock()
 	_setup_build_sidebar()
 	HFPluginConsoleType.setup(self)
+	_wire_dual_workspaces()
+	_rebuild_viewport_overlays_for_language()
+	_update_hud_context()
+	HFPluginOverlays.refresh_viewport_overlay_placement(self)
 	if console_was_open:
-		# setup() builds the Console as a fresh bottom-panel tab, and the editor
-		# leaves it hidden until its tab is picked. Put it back the way the user
-		# had it.
+		# Raise the Console tab if it was open before rebuilding.
 		HFPluginConsoleType.open_console(self)
 	_reapply_console_icons()
 
