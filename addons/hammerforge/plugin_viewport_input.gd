@@ -1,0 +1,700 @@
+@tool
+class_name HFPluginViewportInput
+extends RefCounted
+## Viewport input arbitration and native RMB camera-session ownership.
+
+const HFTextureGizmoType = preload("hf_texture_gizmo.gd")
+const HFTranslationType = preload("hf_translation.gd")
+const QUICK_PROPERTY_DISMISS_CONTINUE := -1
+const SELECT_INPUT_CONTINUE := -2
+# Preloaded under its global name so the script parses before Godot has
+# registered the global classes, as on a fresh clone.
+@warning_ignore_start("shadowed_global_identifier")
+const HFPluginUVWrap = preload("plugin_uv_wrap.gd")
+const HFNotes = preload("hf_notes.gd")
+const HFPluginHud = preload("plugin_hud.gd")
+const HFPluginPointerTools = preload("plugin_pointer_tools.gd")
+const HFPluginTransformTools = preload("plugin_transform_tools.gd")
+@warning_ignore_restore("shadowed_global_identifier")
+
+
+class RmbCameraNavigationSession:
+	extends RefCounted
+
+	var active := false
+
+	func begin() -> void:
+		active = true
+
+	func handle_followup(event: InputEvent) -> bool:
+		if not active:
+			return false
+		if event is InputEventMouseMotion:
+			if event.button_mask & MOUSE_BUTTON_MASK_RIGHT != 0:
+				return true
+			active = false
+			return false
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+			if event.pressed:
+				active = false
+				return false
+			active = false
+			return true
+		return true
+
+
+static func should_create_root(event: InputEvent, tool_id: int, paint_mode: bool) -> bool:
+	return (
+		event is InputEventMouseButton
+		and event.button_index == MOUSE_BUTTON_LEFT
+		and event.pressed
+		and tool_id == 0
+		and not paint_mode
+	)
+
+
+## A scene a first Draw click may make a level of: a plain Node3D root with no
+## script and nothing under it, which is what a new 3D scene is. A scene with
+## anything in it belongs to something else already, and a Draw click there is a
+## select click, so it is Godot's (#932).
+static func scene_awaits_a_level(scene: Node) -> bool:
+	return (
+		scene != null
+		and scene.get_class() == "Node3D"
+		and scene.get_script() == null
+		and scene.get_child_count() == 0
+	)
+
+
+static func classify_quick_property_dismiss(event: InputEventMouseButton) -> int:
+	if event.button_index == MOUSE_BUTTON_LEFT:
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if event.button_index == MOUSE_BUTTON_RIGHT:
+		return QUICK_PROPERTY_DISMISS_CONTINUE
+	return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+
+static func should_block_rmb_during_paint_stroke(
+	surface_painting: bool,
+	floor_painting: bool,
+	displacement_painting: bool,
+	left_button_held: bool
+) -> bool:
+	return left_button_held and (surface_painting or floor_painting or displacement_painting)
+
+
+static func is_lmb_release_recovery_motion(event: InputEvent) -> bool:
+	return (
+		event is InputEventMouseMotion
+		and (event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT == 0
+	)
+
+
+## Read the keys a drag holds off every event, before anything here can return,
+## so a key pressed or let go mid-drag counts from the next motion (#1431,
+## #1399). A resize handle is moved by Godot after this hook returns, so it reads
+## what this left behind. The HUD's snap line follows them.
+static func hold_drag_keys(plugin: Object, root: Node, event: InputEvent) -> void:
+	var keymap = plugin.get("_keymap")
+	var snap = root.get("snap_system")
+	if keymap == null or snap == null:
+		return
+	snap.hold_drag_keys(
+		keymap.held("snap_invert_hold", event), keymap.held("snap_vertex_hold", event)
+	)
+	HFPluginHud.refresh_drag_snap(plugin, root)
+
+
+static func handle(plugin: Object, camera: Camera3D, event: InputEvent) -> int:
+	var result := _route(plugin, camera, event)
+	# STOP only stops Godot's 3D viewport handler. A key goes on to the shortcut
+	# stage, where Godot's own 3D shortcuts and our _shortcut_input would act on
+	# it again: one Ctrl+D made two duplicates. Consuming it here covers every
+	# key this file stops (#927).
+	if result == EditorPlugin.AFTER_GUI_INPUT_STOP and event is InputEventKey:
+		var viewport: Viewport = plugin.get_viewport()
+		if viewport:
+			viewport.set_input_as_handled()
+	return result
+
+
+static func _pointer_over_overlay(plugin: Object, pos: Vector2) -> bool:
+	for prop in [
+		"_context_toolbar",
+		"_adjust_last_panel",
+		"_viewport_corner_bar",
+		"_build_left_rail",
+		"_quick_property",
+		"_quick_place_popup",
+	]:
+		var ctrl = plugin.get(prop)
+		if ctrl is Control and is_instance_valid(ctrl) and (ctrl as Control).visible:
+			if (ctrl as Control).get_rect().has_point(pos):
+				return true
+	return false
+
+
+static func _route(plugin: Object, camera: Camera3D, event: InputEvent) -> int:
+	if not plugin.dock:
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+	plugin._ensure_selection_runtime_state()
+	var face_select_mode: bool = plugin.dock.is_face_select_mode_enabled()
+	if camera:
+		plugin.last_3d_camera = camera
+		# A click in another viewport of a split layout brings the overlays there
+		# (#1627).
+		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+			var host = plugin._viewport_hosts_by_camera.get(camera.get_instance_id())
+			if host != null and is_instance_valid(host) and host != plugin._viewport_overlay_host:
+				HFPluginOverlays.move_viewport_overlays(plugin, host)
+				HFPluginOverlays.ensure_viewport_drop_target(plugin, host)
+	if event is InputEventMouse:
+		plugin.last_3d_mouse_pos = event.position
+
+	if plugin._rmb_camera_navigation.handle_followup(event):
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+	var root = plugin.active_root if plugin.active_root else plugin._get_level_root()
+	if not root:
+		var intentional_draw_click := should_create_root(
+			event,
+			1 if face_select_mode else plugin.dock.get_tool(),
+			plugin.dock.is_paint_mode_enabled() and not face_select_mode
+		)
+		if intentional_draw_click and not plugin._edited_scene_awaits_a_level():
+			plugin._hint_create_level_from_banner()
+			intentional_draw_click = false
+		if not intentional_draw_click:
+			if (
+				event is InputEventMouseButton
+				and event.button_index == MOUSE_BUTTON_RIGHT
+				and event.pressed
+			):
+				plugin._rmb_camera_navigation.begin()
+			return EditorPlugin.AFTER_GUI_INPUT_PASS
+		root = plugin._create_level_root()
+		if not root:
+			return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+	var target_camera = camera
+	var target_pos = event.position if event is InputEventMouse else plugin.last_3d_mouse_pos
+	var tool_id = 1 if face_select_mode else plugin.dock.get_tool()
+	var paint_mode = plugin.dock.is_paint_mode_enabled() and not face_select_mode
+	root.grid_snap = plugin.dock.get_grid_snap()
+	hold_drag_keys(plugin, root, event)
+	if (
+		event is InputEventKey
+		and not (event as InputEventKey).echo
+		and root.input_state != null
+		and root.input_state.is_dragging()
+	):
+		var mod_kev := event as InputEventKey
+		if mod_kev.keycode in [KEY_SHIFT, KEY_ALT, KEY_CTRL, KEY_META]:
+			var shift_now := mod_kev.pressed if mod_kev.keycode == KEY_SHIFT else mod_kev.shift_pressed
+			var alt_now := mod_kev.pressed if mod_kev.keycode == KEY_ALT else mod_kev.alt_pressed
+			root.set_shift_pressed(shift_now)
+			root.set_alt_pressed(alt_now)
+			var mod_cam: Camera3D = target_camera if target_camera != null else plugin.last_3d_camera
+			if mod_cam != null:
+				root.update_drag(mod_cam, plugin.last_3d_mouse_pos)
+			plugin._update_hud_context()
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if (
+		event is InputEventMouseMotion
+		and (event as InputEventMouseMotion).button_mask == 0
+		and not plugin._vertex_drag_active
+		and not plugin._brush_gizmo_action_active()
+		and not (plugin._selection_gesture and plugin._selection_gesture.is_active())
+		and _pointer_over_overlay(plugin, target_pos)
+	):
+		root.clear_hover()
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+	# A note's body shows while the cursor is over it (#1700). Nothing consumed.
+	if (
+		camera
+		and event is InputEventMouseMotion
+		and (event as InputEventMouseMotion).button_mask == 0
+	):
+		HFNotes.hover(root, camera, event.position)
+
+	var qp = plugin.get("_quick_place_popup")
+	if qp and is_instance_valid(qp) and qp.has_method("is_active") and qp.is_active():
+		if event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
+			qp.hide_popup()
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+
+	if plugin._radial_menu and plugin._radial_menu.is_active():
+		# The menu takes every key while it is open, so the router never sees the
+		# one that would put it away. That key is whatever Radial Menu is bound to.
+		var radial_keymap = plugin.get("_keymap")
+		if (
+			event is InputEventKey
+			and event.pressed
+			and radial_keymap
+			and radial_keymap.matches("radial_menu", event)
+		):
+			plugin._radial_menu.hide_menu()
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+		plugin._radial_menu._gui_input(event)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+
+	if plugin._quick_property and plugin._quick_property.is_active():
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			plugin._quick_property.hide_popup()
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+		if event is InputEventMouseButton and event.pressed:
+			var popup_rect: Rect2 = plugin._quick_property.get_rect()
+			if not popup_rect.has_point(event.position):
+				plugin._quick_property.hide_popup()
+				var dismiss_result := classify_quick_property_dismiss(event)
+				if dismiss_result != QUICK_PROPERTY_DISMISS_CONTINUE:
+					return dismiss_result
+
+	if plugin._brush_gizmo_action_active():
+		if is_lmb_release_recovery_motion(event):
+			plugin.brush_gizmo_plugin.call("cancel_active_handle_action")
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+	var modal_et = root.get("extrude_tool")
+	if modal_et != null and bool(modal_et.get("active")) and bool(modal_et.get("modal_active")):
+		if event is InputEventMouseMotion and target_camera != null:
+			root.update_extrude(target_camera, target_pos)
+			plugin._update_hud_context()
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_RIGHT:
+				root.cancel_extrude()
+				plugin._update_hud_context()
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				_commit_modal_extrude(plugin, root, modal_et)
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+		if event is InputEventKey and event.pressed and not event.echo:
+			var kev := event as InputEventKey
+			if kev.keycode == KEY_ESCAPE:
+				root.cancel_extrude()
+				plugin._update_hud_context()
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+			if kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER:
+				_commit_modal_extrude(plugin, root, modal_et)
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+			var nr: int = plugin._handle_numeric_input(event, root)
+			if nr != EditorPlugin.AFTER_GUI_INPUT_PASS:
+				return nr
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+
+	var gizmo_result := route_texture_gizmo(plugin, event, root, target_camera, target_pos)
+	if gizmo_result != SELECT_INPUT_CONTINUE:
+		return gizmo_result
+
+	if is_lmb_release_recovery_motion(event):
+		plugin._recover_stale_lmb_gestures(root)
+
+	# An armed Pick Pivot takes the next click whatever the tool or mode, ahead of
+	# all of them, and a right click or Escape puts it away.
+	var pick_result := HFPluginTransformTools.handle_pivot_pick_input(
+		plugin, event, root, target_camera, target_pos
+	)
+	if pick_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+		return pick_result
+
+	# The Sweep dialog's handles take a press on one of them, and the drag (#1885).
+	var sweep_handles = plugin.get("_sweep_handles")
+	if sweep_handles != null and sweep_handles.active:
+		var handle_result: int = sweep_handles.handle_input(
+			plugin, event, root, target_camera, target_pos
+		)
+		if handle_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			return handle_result
+
+	# A sweep select has the pointer from its press to its release (#1886).
+	var sweep = plugin.get("_sweep_select")
+	if sweep != null and sweep.active:
+		if tool_id != 1:
+			sweep.cancel(plugin, root)
+		else:
+			var swept := HFPluginSelectionInput.handle_sweep(
+				plugin, event, root, target_camera, target_pos
+			)
+			if swept != SELECT_INPUT_CONTINUE:
+				return swept
+
+	if plugin._selection_gesture and plugin._selection_gesture.is_active():
+		if tool_id != 1:
+			plugin._cancel_selection_gesture()
+		else:
+			var select_result: int = plugin._handle_active_selection_input(
+				event, root, target_camera, target_pos
+			)
+			if select_result != SELECT_INPUT_CONTINUE:
+				return select_result
+
+	if event is InputEventMouseMotion or event is InputEventMouseButton:
+		root.update_editor_grid(target_camera, target_pos)
+	sync_dot_grid_context(plugin, root, target_camera, target_pos)
+
+	# Repeat's stamp has the pointer while it is armed (#1407).
+	var stamp = plugin.get("_brush_stamp")
+	if stamp != null and stamp.armed:
+		var stamp_result: int = stamp.handle_input(plugin, event, root, target_camera, target_pos)
+		if stamp_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			return stamp_result
+
+	if (
+		not face_select_mode
+		and (
+			plugin._disp_paint_active or plugin._should_start_disp_paint(event, root, target_camera)
+		)
+	):
+		var displacement_result = plugin._handle_disp_paint_input(
+			event, root, target_camera, target_pos
+		)
+		if displacement_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			return displacement_result
+
+	if paint_mode:
+		var paint_result = plugin._handle_paint_input(event, root, target_camera, target_pos)
+		if paint_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			return paint_result
+
+	if plugin._tool_registry and not face_select_mode:
+		var external_result = plugin._tool_registry.dispatch_input(event, target_camera, target_pos)
+		# Polygon and Path show where their first point lands, and the click that
+		# places it takes the preview down (#1400).
+		if plugin._tool_registry.has_active_external_tool() and event is InputEventMouse:
+			HFPluginPointerTools.follow_draw_hover(plugin, root, target_camera, target_pos)
+		if external_result == EditorPlugin.AFTER_GUI_INPUT_STOP:
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+		if (
+			plugin._tool_registry.has_active_external_tool()
+			and (event is InputEventMouseButton or event is InputEventMouseMotion)
+		):
+			if (
+				event is InputEventMouseButton
+				and event.button_index == MOUSE_BUTTON_RIGHT
+				and event.pressed
+			):
+				root.clear_hover()
+				if root.has_method("clear_face_hover_highlight"):
+					root.clear_face_hover_highlight()
+				plugin._rmb_camera_navigation.begin()
+			return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+	if plugin._vertex_mode and root.vertex_system and not face_select_mode:
+		var vertex_result = plugin._handle_vertex_input(event, root, target_camera, target_pos)
+		if vertex_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			return vertex_result
+
+	if plugin._texture_picker_active:
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				plugin._texture_picker_active = false
+				plugin._pick_face_material(root)
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+			if event.button_index == MOUSE_BUTTON_RIGHT:
+				plugin._texture_picker_active = false
+				if plugin.dock:
+					plugin.dock.show_toast(HFTranslationType.t("Texture Picker cancelled"), 1)
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+		if event is InputEventKey and event.pressed:
+			if event.keycode == KEY_ESCAPE:
+				plugin._texture_picker_active = false
+				if plugin.dock:
+					plugin.dock.show_toast(HFTranslationType.t("Texture Picker cancelled"), 1)
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+	if HFPluginUVWrap.is_active(plugin):
+		var wrap_result := HFPluginUVWrap.handle_input(plugin, root, event)
+		if wrap_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			return wrap_result
+
+	if plugin.has_method("is_inset_tool_active") and plugin.is_inset_tool_active():
+		var inset_result: int = plugin._inset_tool.handle_input(plugin, event, root, target_camera, target_pos)
+		if inset_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			return inset_result
+
+	if event is InputEventKey and event.pressed and not event.echo:
+		var keyboard_result = plugin._handle_keyboard_input(event, root, tool_id, paint_mode)
+		if keyboard_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			return keyboard_result
+
+	if plugin.has_method("is_object_stamp_active") and plugin.is_object_stamp_active():
+		if event is InputEventMouseMotion and plugin.has_method("_update_stamp_ghost_preview"):
+			plugin._update_stamp_ghost_preview(target_pos)
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode == KEY_ESCAPE:
+				plugin.cancel_object_stamp()
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+		if event is InputEventMouseButton:
+			if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+				plugin.cancel_object_stamp()
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				if event.pressed and target_camera != null:
+					const DropHandler = preload("plugin_drop_handler.gd")
+					DropHandler.spawn_object_at(
+						plugin,
+						root,
+						target_camera,
+						target_pos,
+						plugin._stamp_object_data,
+						plugin.get_object_stamp_options()
+					)
+					if not bool(plugin._stamp_continuous) and not event.shift_pressed:
+						plugin.cancel_object_stamp()
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+
+	if tool_id == 1 and event is InputEventMouseMotion and event.button_mask == 0:
+		root.update_hover(target_camera, target_pos, plugin.hf_selection)
+	elif tool_id == 1 and event is InputEventMouseMotion:
+		root.clear_hover()
+	elif tool_id != 1:
+		root.clear_hover()
+
+	if event is InputEventMouseButton:
+		if tool_id != 1:
+			root.set_shift_pressed(event.shift_pressed)
+			root.set_alt_pressed(event.alt_pressed)
+		if tool_id == 0:
+			var wheel := HFPluginPointerTools.handle_draw_wheel(plugin, event, root)
+			if wheel != EditorPlugin.AFTER_GUI_INPUT_PASS:
+				return wheel
+		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			return plugin._handle_rmb_cancel(root, tool_id, event)
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			match tool_id:
+				0:
+					return plugin._handle_draw_mouse(event, root, target_camera, target_pos)
+				1:
+					return plugin._handle_select_mouse(
+						event, root, target_camera, target_pos, paint_mode
+					)
+				2, 3:
+					return plugin._handle_extrude_mouse(event, root, target_camera, target_pos)
+
+	if event is InputEventMouseMotion:
+		return plugin._handle_mouse_motion(event, root, target_camera, target_pos, tool_id)
+
+	plugin._update_hud_context()
+	return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+
+## The Texture Gizmo's share of the input (#1420): all of it while a drag is under
+## way, a press on one of its handles, and each pointer move, which sizes it and
+## lights the handle under the pointer. SELECT_INPUT_CONTINUE for the rest.
+static func route_texture_gizmo(
+	plugin: Object, event: InputEvent, root: Node, camera: Camera3D, position: Vector2
+) -> int:
+	var gizmo = plugin.get("_texture_gizmo")
+	if gizmo == null:
+		return SELECT_INPUT_CONTINUE
+	if gizmo.is_dragging():
+		return _drive_texture_gizmo(plugin, gizmo, event, root, camera, position)
+	if not gizmo.is_visible():
+		return SELECT_INPUT_CONTINUE
+	if event is InputEventMouseMotion:
+		gizmo.hover(camera, position)
+		return SELECT_INPUT_CONTINUE
+	if not (event is InputEventMouseButton):
+		return SELECT_INPUT_CONTINUE
+	var button := event as InputEventMouseButton
+	if button.button_index != MOUSE_BUTTON_LEFT or not button.pressed or button.alt_pressed:
+		return SELECT_INPUT_CONTINUE
+	var grabbed: int = gizmo.handle_at(camera, position)
+	if grabbed == HFTextureGizmoType.Handle.NONE:
+		return SELECT_INPUT_CONTINUE
+	if not gizmo.begin_drag(camera, position, grabbed):
+		return SELECT_INPUT_CONTINUE
+	root.clear_hover()
+	return EditorPlugin.AFTER_GUI_INPUT_STOP
+
+
+## A drag owns the pointer and the keys until it ends. The snap-invert hold, Ctrl
+## by default, flips the grid snap for a slide and a stretch as it does for any
+## drag (#1431), and frees a turn from Selection Tools > Step.
+static func _drive_texture_gizmo(
+	plugin: Object, gizmo, event: InputEvent, root: Node, camera: Camera3D, position: Vector2
+) -> int:
+	if event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		if motion.button_mask & MOUSE_BUTTON_MASK_LEFT == 0:
+			# The release went somewhere else. Called off, as a vertex drag is.
+			gizmo.cancel()
+			_after_texture_gizmo(plugin)
+			return EditorPlugin.AFTER_GUI_INPUT_PASS
+		var step: float = root.drag_grid_step()
+		var inverted: bool = root.snap_system != null and root.snap_system.invert_held
+		gizmo.drag_to(
+			camera,
+			position,
+			motion.shift_pressed,
+			step,
+			HFTextureGizmoType.STRETCH_STEP if step > 0.0 else 0.0,
+			0.0 if inverted else deg_to_rad(float(root.rotate_snap_degrees))
+		)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_LEFT and not button.pressed:
+			if button.canceled:
+				gizmo.cancel()
+			else:
+				gizmo.finish(plugin._get_undo_redo(), Callable(plugin, "_record_history"))
+			_after_texture_gizmo(plugin)
+		elif button.button_index == MOUSE_BUTTON_RIGHT and button.pressed:
+			gizmo.cancel()
+			_after_texture_gizmo(plugin)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if key.pressed and key.keycode == KEY_ESCAPE:
+			gizmo.cancel()
+			_after_texture_gizmo(plugin)
+	return EditorPlugin.AFTER_GUI_INPUT_STOP
+
+
+## The UV Editor's boxes show the face on show again, after a drag moved it or
+## put it back.
+static func _commit_modal_extrude(plugin: Object, root: Node, et: Object) -> void:
+	var was_push := bool(et.get("pushing"))
+	var target_normal: Vector3 = et.get("source_face_normal") if et.get("source_face_normal") is Vector3 else Vector3.UP
+	var before_ids := {}
+	if not was_push and root.has_method("get_all_draft_brushes"):
+		for b in root.get_all_draft_brushes():
+			if b != null and "brush_id" in b:
+				before_ids[str(b.brush_id)] = true
+	plugin.numeric_buffer = ""
+	HFPluginPointerTools.finish_extrude(plugin, root)
+	if not was_push and root.has_method("get_all_draft_brushes") and plugin.has_method("_apply_face_selection"):
+		var made_brush = null
+		for b in root.get_all_draft_brushes():
+			if b != null and "brush_id" in b and not before_ids.has(str(b.brush_id)):
+				made_brush = b
+		if made_brush != null and "faces" in made_brush:
+			var best_idx := -1
+			var best_dot := 0.5
+			for fi in range(made_brush.faces.size()):
+				var f = made_brush.faces[fi]
+				if f == null:
+					continue
+				f.ensure_geometry()
+				var d: float = f.normal_through(made_brush.global_transform.basis).dot(target_normal)
+				if d > best_dot:
+					best_dot = d
+					best_idx = fi
+			if best_idx >= 0:
+				plugin._apply_face_selection(root, {str(made_brush.brush_id): [best_idx]})
+	plugin._update_hud_context()
+
+
+static func sync_dot_grid_context(
+	plugin: Object, root: Node, target_camera: Camera3D = null, target_pos: Vector2 = Vector2.ZERO
+) -> void:
+	if plugin == null or root == null or not is_instance_valid(root):
+		return
+	var grid = root.get("grid_system")
+	if grid == null:
+		return
+	var dock = plugin.get("dock")
+	var face_select_mode: bool = dock != null and dock.is_face_select_mode_enabled()
+	var paint_mode: bool = dock != null and dock.is_paint_mode_enabled() and not face_select_mode
+	var vertex_mode: bool = bool(plugin.get("_vertex_mode")) and not face_select_mode
+	var tool_id: int = dock.get_tool() if dock else 1
+	var reg = plugin.get("_tool_registry")
+	var has_ext_tool: bool = reg != null and reg.has_active_external_tool()
+	var ext_tool = reg.get_active_tool() if has_ext_tool else null
+	var modal_et = root.get("extrude_tool")
+	var modal_extrude_active: bool = (
+		modal_et != null and bool(modal_et.get("active")) and bool(modal_et.get("modal_active"))
+	)
+	var inset_active: bool = plugin.has_method("is_inset_tool_active") and bool(plugin.is_inset_tool_active())
+	var is_draw_tool: bool = (
+		not face_select_mode
+		and not vertex_mode
+		and not paint_mode
+		and (tool_id == 0 or has_ext_tool)
+	)
+	var is_edit_mode: bool = vertex_mode or face_select_mode or modal_extrude_active or inset_active
+	var input_state = root.get("input_state")
+	var is_dragging_draw: bool = input_state != null and input_state.is_dragging()
+	var vs = root.get("vertex_system")
+	var is_dragging_vertex: bool = vs != null and bool(vs.get("is_dragging"))
+	var is_actively_dragging: bool = (
+		is_dragging_draw
+		or is_dragging_vertex
+		or modal_extrude_active
+		or inset_active
+		or (ext_tool != null and ext_tool.has_method("shows_draw_hover") and not bool(ext_tool.shows_draw_hover()))
+	)
+	var prefs = plugin.get("_user_prefs")
+	var always_on: bool = true
+	if prefs != null and prefs.has_method("get_pref"):
+		always_on = bool(prefs.get_pref("dot_grid_always_on", true))
+	var context_active: bool = (is_draw_tool or is_edit_mode) and (always_on or is_actively_dragging)
+	var tint: Color = grid.DOT_COLOR_EDIT
+	if is_draw_tool:
+		var is_cut := false
+		if is_dragging_draw:
+			is_cut = int(input_state.drag_operation) == CSGShape3D.OPERATION_SUBTRACTION
+		elif dock != null and dock.has_method("get_operation"):
+			is_cut = int(dock.get_operation()) == CSGShape3D.OPERATION_SUBTRACTION
+		tint = grid.DOT_COLOR_CUT if is_cut else grid.DOT_COLOR_SOLID
+	if grid.has_method("set_context_visual"):
+		grid.set_context_visual(context_active, tint)
+	# Sync Smart Guides context (Draw/Edit only, never Object mode).
+	var snap = root.get("snap_system")
+	if snap != null and snap.has_method("set_smart_guide_context"):
+		var sg_enabled := true
+		if prefs != null and prefs.has_method("get_pref"):
+			sg_enabled = bool(prefs.get_pref("smart_guides", true))
+		snap.smart_guides_enabled = sg_enabled
+		var sg_frame := Transform3D.IDENTITY
+		var sg_anchor: Variant = null
+		if is_dragging_draw and input_state != null:
+			if bool(input_state.drag_on_face):
+				sg_frame = input_state.drag_frame
+				sg_anchor = sg_frame * input_state.drag_origin
+			else:
+				sg_frame = grid.grid_frame() if grid.has_method("grid_frame") else Transform3D.IDENTITY
+				sg_anchor = input_state.drag_origin
+		else:
+			var hover = root.get("draw_hover")
+			if hover != null and hover.shown is Dictionary and hover.shown.get("frame") is Transform3D:
+				sg_frame = hover.shown["frame"]
+			elif grid.has_method("grid_frame"):
+				sg_frame = grid.grid_frame()
+			if ext_tool != null and ext_tool.get("_waypoints") is Array and not ext_tool._waypoints.is_empty():
+				sg_anchor = ext_tool._waypoints[ext_tool._waypoints.size() - 1]
+			elif ext_tool != null and ext_tool.get("_polygon_points") is Array and not ext_tool._polygon_points.is_empty():
+				sg_anchor = ext_tool._polygon_points[ext_tool._polygon_points.size() - 1]
+		snap.set_smart_guide_context(is_draw_tool or is_edit_mode, sg_frame, sg_anchor)
+	if context_active and target_camera != null and is_instance_valid(target_camera):
+		var hover = root.get("draw_hover")
+		var hover_showing: bool = hover != null and hover.has_method("is_showing") and bool(hover.is_showing())
+		if not hover_showing and grid.has_method("set_cursor"):
+			if is_dragging_draw and input_state != null:
+				var focus_pt: Vector3 = (
+					(input_state.drag_frame * input_state.drag_end)
+					if bool(input_state.drag_on_face)
+					else input_state.drag_end
+				)
+				grid.set_cursor(focus_pt, true)
+			else:
+				var hit = root._raycast(target_camera, target_pos)
+				if hit is Dictionary and hit.get("position") is Vector3:
+					grid.set_cursor(hit["position"], true)
+				else:
+					var axis: int = grid.effective_grid_axis()
+					var plane_pt = grid.intersect_axis_plane(
+						target_camera, target_pos, axis, root.grid_plane_origin
+					)
+					if plane_pt is Vector3:
+						grid.set_cursor(plane_pt, true)
+
+
+static func _after_texture_gizmo(plugin: Object) -> void:
+	if plugin.dock:
+		plugin.dock._refresh_uv_face()
+	plugin._update_hud_context()

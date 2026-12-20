@@ -1,0 +1,754 @@
+@tool
+class_name HFConsoleControls
+extends VBoxContainer
+## The Console's Controls tab: every HammerForge switch on one screen, grouped
+## by what it affects and captioned with what it actually does.
+##
+## The dock owns these settings already, scattered across a collapsed Settings
+## section and an Advanced Bake section. This does not become a second owner of
+## them. Where the dock has a control for a setting, the console writes *through
+## that control*, so the dock's existing handler runs and both surfaces agree.
+## Only settings the dock never exposed are written to LevelRoot directly.
+
+signal setting_changed(label: String, value: Variant)
+
+const HFUIFactoryType = preload("hf_ui_factory.gd")
+const HFEditorTheme = preload("hf_editor_theme.gd")
+
+## Toggles, grouped the way a level designer thinks about them rather than the
+## way LevelRoot stores them.
+##
+##   key    LevelRoot property, authoritative when present
+##   dock   the dock's own control for this setting; writing through it keeps
+##          the dock's handler in charge of side effects
+##   pref   HFUserPrefs key, for settings that outlive a level
+const GROUPS := [
+	{
+		"title": "Viewport & Grid",
+		"blurb": "Grid, baked mesh lock, draft/baked view and viewport wiring.",
+		"rows":
+		[
+			{
+				"key": "grid_visible",
+				"dock": "show_grid",
+				"label": "Show grid",
+				"help": "A local BoxCutter-style dot grid around the cursor in Draw and Edit modes (auto-hidden in Object mode)."
+			},
+			{
+				"pref": "dot_grid_always_on",
+				"label": "Dot grid always follows cursor",
+				"help": "In Draw and Edit modes, keep the local dot grid lit around the cursor. Turn off to show it only while dragging. Always hidden in Object mode."
+			},
+			{
+				"key": "grid_follow_brush",
+				"dock": "follow_grid",
+				"label": "Grid follows cursor",
+				"help":
+				"Slides the grid under the cursor along its current plane without changing its height."
+			},
+			{
+				"pref": "lock_baked_geometry",
+				"dock": "lock_baked_check",
+				"label": "Lock baked geometry",
+				"help": "Prevents accidentally grabbing or moving BakedGeometry in the 3D viewport."
+			},
+			{
+				"pref": "live_sync_bake",
+				"dock": "live_sync_bake_check",
+				"label": "Baked lightmap view (auto-sync)",
+				"help": "Off = 0ms live DraftBrush editing. On = display and auto-sync BakedGeometry."
+			},
+			{
+				"pref": "new_brush_default_nodraw",
+				"label": "New brushes default to NoDraw",
+				"help": "Newly created solid brushes start with all 6 faces Hidden (NoDraw) so only painted faces bake."
+			},
+			{
+				"pref": "show_selection_size",
+				"dock": "show_selection_size",
+				"label": "Show selection size",
+				"help":
+				"Labels the width, depth and height of the selection's bounds in the viewport, and follows every move and resize."
+			},
+			{
+				"pref": "show_dimensions",
+				"label": "Show dimensions",
+				"help":
+				"Draws the dimensions kept in the level, with their lengths: amber with an end come loose, red when a check fails."
+			},
+			{
+				"dock": "_show_io_lines",
+				"label": "I/O connection lines",
+				"help": "Draws the wiring between entities that trigger each other."
+			},
+			{
+				"kind": "option",
+				"dock": "io_wire_mode_opt",
+				"label": "Wires",
+				"help": "All wires, chain from selection, or selection only."
+			},
+			{
+				"key": "show_subtract_preview",
+				"label": "Cut preview",
+				"help": "Shows what a cut brush will remove before you commit the cut."
+			},
+		]
+	},
+	{
+		"title": "Snapping & UV",
+		"blurb": "Snap guides, texture lock and arrow-key nudging.",
+		"rows":
+		[
+			{
+				"pref": "snap_labels",
+				"label": "Name the snap",
+				"help":
+				"A word beside the snap marker says what the point is on: Vertex, Midpoint, Centre, Perpendicular or Grid. The marker's shape says it too."
+			},
+			{
+				"pref": "smart_guides",
+				"label": "Smart Guides (AI style)",
+				"help": "Transient alignment guides in Draw and Edit modes for nearby vertices, midpoints, centres, and sloped edge extensions, perpendiculars and parallels."
+			},
+			{
+				"pref": "snap_tracking",
+				"label": "Guides from points (legacy)",
+				"help": "Legacy CAD hover-pinning: rest the pointer 0.5s on a point to pin persistent world-axis guides (off by default)."
+			},
+			{
+				"pref": "snap_tracking_shift",
+				"label": "Shift takes a guide point",
+				"help":
+				"Shift over a snap point starts or ends guides from it, in place of resting the pointer there."
+			},
+			{
+				"key": "texture_lock",
+				"dock": "texture_lock_check",
+				"label": "Texture lock",
+				"help":
+				"Keeps face textures pinned to world space when a brush moves, so alignment survives a nudge."
+			},
+			{
+				"pref": "nudge_follows_view",
+				"label": "Arrows follow the view",
+				"help":
+				"The arrow keys move the selection along the world axis nearest their direction on screen. Off, Up is always -Z and Right +X."
+			},
+		]
+	},
+	{
+		"title": "Shortcuts & Interface",
+		"blurb": "Hotkeys, language, motion and HUD feedback.",
+		"rows":
+		[
+			{
+				"pref": "enable_viewport_shortcuts",
+				"label": "Viewport shortcuts",
+				"help": "Enable HammerForge Next 3D viewport hotkeys (17-key non-conflicting preset enabled by default)."
+			},
+			{
+				"pref": "show_shortcuts_tab",
+				"label": "Show Shortcuts tab in Console",
+				"help": "Shows a searchable shortcut reference tab in the bottom Console."
+			},
+			{
+				"pref": "show_prototype_materials",
+				"label": "Show built-in prototype materials",
+				"help": "Includes HammerForge's 150 built-in prototype textures and pattern/color filters in the Material browser."
+			},
+			{
+				"kind": "option",
+				"dock": "ui_language",
+				"label": "Language",
+				"help": "Follow editor language, English, or Simplified Chinese."
+			},
+			{
+				"kind": "option",
+				"dock": "ui_motion",
+				"label": "Motion",
+				"help": "Whether toasts, the HUD and the context toolbar slide and fade."
+			},
+			{
+				"pref": "translate_status",
+				"dock": "translate_status",
+				"label": "Translate the Status board",
+				"help": "Switch the Console Status tab to the selected UI language."
+			},
+			{
+				"pref": "show_hud",
+				"dock": "show_hud",
+				"label": "Shortcut HUD",
+				"help": "The key reminders overlaid on the 3D viewport."
+			},
+			{
+				"pref": "size_at_cursor",
+				"dock": "size_at_cursor",
+				"label": "Size at cursor",
+				"help":
+				"The brush's size beside the cursor while you draw, and the depth while you extrude. A typed number shows in brackets."
+			},
+			{
+				"pref": "draw_hover_preview",
+				"dock": "draw_hover_preview",
+				"label": "Draw hover preview",
+				"help":
+				"Before you click, tints the face a draw would start on and marks the snapped start point, with the two grid lines through it."
+			},
+			{
+				"pref": "duplicate_keeps_prefab_link",
+				"label": "Duplicate keeps prefab link",
+				"help":
+				"Ctrl+D of a whole linked prefab copy places another linked copy, with what the copy keeps, instead of ordinary geometry."
+			},
+		]
+	},
+	{
+		"title": "Autosave & Debug",
+		"blurb": "What survives a crash, and what tells you why one happened.",
+		"rows":
+		[
+			{
+				"key": "hflevel_autosave_enabled",
+				"dock": "autosave_enabled",
+				"label": "Autosave",
+				"help": "Writes a .hflevel snapshot on a timer, separate from Godot's scene saving."
+			},
+			{
+				"key": "hflevel_compress",
+				"label": "Compress saves",
+				"help": "Smaller .hflevel files. Turn off to read or diff a save as plain text."
+			},
+			{
+				"key": "auto_spawn_player",
+				"label": "Auto-spawn player",
+				"help":
+				"Adds a debug player when this level's own scene is run on its own. Test Level builds its own player and does not read this. Never applies to a release build."
+			},
+			{
+				"key": "validate_warns_open_todos",
+				"label": "Validate warns about open To Do notes",
+				"help":
+				"Validate lists each To Do note not marked Done. Kept in the level, so everyone's check of it agrees."
+			},
+			{
+				"key": "debug_logging",
+				"dock": "debug_logs",
+				"label": "Debug logging",
+				"help":
+				"Adds per-operation detail to the Log tab. Noisy by design — turn it on when reproducing a fault."
+			},
+			{
+				"kind": "action",
+				"dock": "autosave_path_btn",
+				"label": "Set Autosave Path",
+				"help": "Choose the folder where .hflevel autosaves are written."
+			},
+		]
+	},
+]
+
+## Numeric settings that belong beside the switches they qualify.
+const NUMBERS := [
+	{
+		"key": "hflevel_autosave_minutes",
+		"dock": "autosave_minutes",
+		"group": "Autosave & Debug",
+		"label": "Autosave every (min)",
+		"help": "How long an editor crash can cost you.",
+		"min": 1.0,
+		"max": 60.0,
+		"step": 1.0,
+	},
+	{
+		"key": "hflevel_autosave_keep",
+		"dock": "autosave_keep",
+		"group": "Autosave & Debug",
+		"label": "Backups kept",
+		"help": "How far back you can roll an autosave.",
+		"min": 1.0,
+		"max": 50.0,
+		"step": 1.0,
+	},
+]
+
+var _dock = null
+var _prefs = null
+var _base_control: Control = null
+
+var _search: LineEdit = null
+var _descriptions: CheckButton = null
+var _columns: HFlowContainer = null
+var _status: Label = null
+var _rows: Array = []  # {spec, control, container, haystack, kind}
+var _group_boxes: Array = []  # {title, node, rows}
+var _syncing := false
+
+
+func _init() -> void:
+	add_theme_constant_override("separation", 6)
+	_build()
+
+
+func _build() -> void:
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	add_child(header)
+
+	var hint := Label.new()
+	hint.text = "Every HammerForge Next switch, grouped by what it affects."
+	hint.add_theme_font_size_override("font_size", 11)
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(hint)
+	_status = hint
+
+	# 27 switches is more than a bottom panel can show at once. Descriptions off
+	# turns three visible rows into eight; the text stays available as tooltips,
+	# so nothing is lost, only folded away.
+	_descriptions = CheckButton.new()
+	_descriptions.text = "Descriptions"
+	_descriptions.button_pressed = false
+	_descriptions.focus_mode = Control.FOCUS_NONE
+	_descriptions.tooltip_text = (
+		"Show what each switch does under its name. Turn off to fit more on"
+		+ "\nscreen — the same text stays on the tooltips."
+	)
+	_descriptions.toggled.connect(_on_descriptions_toggled)
+	header.add_child(_descriptions)
+
+	_search = LineEdit.new()
+	_search.placeholder_text = "Find a setting..."
+	_search.clear_button_enabled = true
+	_search.custom_minimum_size.x = 180
+	_search.size_flags_horizontal = Control.SIZE_SHRINK_END
+	if Engine.is_editor_hint():
+		_search.right_icon = HFEditorTheme.find_editor_icon(
+			EditorInterface.get_base_control(), self, ["Search"]
+		)
+	_search.tooltip_text = 'Filters by name and by description, so "navmesh" and "pathfinding" both find the same switch.'
+	_search.text_changed.connect(_on_search_changed)
+	header.add_child(_search)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(scroll)
+
+	# A bottom panel is wide and short, so the groups flow into columns and use
+	# the width instead of forcing a long scroll down a single narrow list.
+	_columns = HFlowContainer.new()
+	_columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_columns.add_theme_constant_override("h_separation", 12)
+	_columns.add_theme_constant_override("v_separation", 12)
+	scroll.add_child(_columns)
+
+	for group in GROUPS:
+		_build_group(group)
+	_on_descriptions_toggled(false)
+
+
+func _build_group(group: Dictionary) -> void:
+	var box := PanelContainer.new()
+	box.custom_minimum_size.x = 300
+	_columns.add_child(box)
+
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_%s" % side, 8)
+	box.add_child(margin)
+
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 2)
+	margin.add_child(column)
+
+	var title := Label.new()
+	title.text = str(group["title"])
+	title.add_theme_font_size_override("font_size", 13)
+	column.add_child(title)
+
+	var blurb := Label.new()
+	blurb.text = str(group["blurb"])
+	blurb.add_theme_font_size_override("font_size", 10)
+	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(blurb)
+
+	var separator := HSeparator.new()
+	column.add_child(separator)
+
+	var group_rows: Array = []
+	for spec in group["rows"]:
+		var rkind := str(spec.get("kind", "toggle"))
+		if rkind == "option":
+			group_rows.append(_build_option(column, spec))
+		elif rkind == "action":
+			group_rows.append(_build_action(column, spec))
+		else:
+			group_rows.append(_build_toggle(column, spec))
+	for spec in NUMBERS:
+		if str(spec["group"]) == str(group["title"]):
+			group_rows.append(_build_number(column, spec))
+
+	_group_boxes.append({"node": box, "rows": group_rows, "blurb": blurb, "title": title})
+
+
+func _build_option(parent: VBoxContainer, spec: Dictionary) -> Dictionary:
+	var holder := VBoxContainer.new()
+	holder.add_theme_constant_override("separation", 0)
+	parent.add_child(holder)
+
+	var row := HBoxContainer.new()
+	holder.add_child(row)
+
+	var label := Label.new()
+	label.text = str(spec["label"])
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+
+	var opt := HFUIFactoryType.fit_option(OptionButton.new())
+	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opt.custom_minimum_size.x = 112
+	opt.tooltip_text = str(spec["help"])
+	opt.item_selected.connect(func(idx: int):
+		if _syncing:
+			return
+		var src = _dock_control(spec) as OptionButton
+		if src != null:
+			src.select(idx)
+			src.item_selected.emit(idx)
+	)
+	row.add_child(opt)
+
+	var caption := Label.new()
+	caption.text = str(spec["help"])
+	caption.add_theme_font_size_override("font_size", 10)
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	holder.add_child(caption)
+
+	var entry := {
+		"spec": spec,
+		"control": opt,
+		"container": holder,
+		"caption": caption,
+		"kind": "option",
+		"haystack": ("%s %s" % [spec["label"], spec["help"]]).to_lower(),
+	}
+	_rows.append(entry)
+	return entry
+
+
+func _build_action(parent: VBoxContainer, spec: Dictionary) -> Dictionary:
+	var holder := VBoxContainer.new()
+	holder.add_theme_constant_override("separation", 0)
+	parent.add_child(holder)
+
+	var btn := Button.new()
+	btn.text = str(spec["label"])
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.tooltip_text = str(spec["help"])
+	btn.pressed.connect(func():
+		var src = _dock_control(spec) as BaseButton
+		if src != null:
+			src.pressed.emit()
+	)
+	holder.add_child(btn)
+
+	var caption := Label.new()
+	caption.text = str(spec["help"])
+	caption.add_theme_font_size_override("font_size", 10)
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	holder.add_child(caption)
+
+	var entry := {
+		"spec": spec,
+		"control": btn,
+		"container": holder,
+		"caption": caption,
+		"kind": "action",
+		"haystack": ("%s %s" % [spec["label"], spec["help"]]).to_lower(),
+	}
+	_rows.append(entry)
+	return entry
+
+
+func _build_toggle(parent: VBoxContainer, spec: Dictionary) -> Dictionary:
+	var holder := VBoxContainer.new()
+	holder.add_theme_constant_override("separation", 0)
+	parent.add_child(holder)
+
+	var toggle := CheckButton.new()
+	toggle.text = str(spec["label"])
+	toggle.tooltip_text = str(spec["help"])
+	toggle.focus_mode = Control.FOCUS_NONE
+	toggle.toggled.connect(_on_toggled.bind(spec))
+	holder.add_child(toggle)
+
+	var caption := Label.new()
+	caption.text = str(spec["help"])
+	caption.add_theme_font_size_override("font_size", 10)
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	holder.add_child(caption)
+
+	var entry := {
+		"spec": spec,
+		"control": toggle,
+		"container": holder,
+		"caption": caption,
+		"kind": "toggle",
+		"haystack": ("%s %s" % [spec["label"], spec["help"]]).to_lower(),
+	}
+	_rows.append(entry)
+	return entry
+
+
+func _build_number(parent: VBoxContainer, spec: Dictionary) -> Dictionary:
+	var holder := VBoxContainer.new()
+	holder.add_theme_constant_override("separation", 0)
+	parent.add_child(holder)
+
+	var row := HBoxContainer.new()
+	holder.add_child(row)
+
+	var label := Label.new()
+	label.text = str(spec["label"])
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+
+	var spin := HFUIFactoryType.make_editor_spin(
+		float(spec["min"]), float(spec["max"]), float(spec["step"]), float(spec["min"])
+	)
+	spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spin.custom_minimum_size.x = 96
+	spin.tooltip_text = str(spec["help"])
+	spin.value_changed.connect(_on_number_changed.bind(spec))
+	row.add_child(spin)
+
+	var caption := Label.new()
+	caption.text = str(spec["help"])
+	caption.add_theme_font_size_override("font_size", 10)
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	holder.add_child(caption)
+
+	var entry := {
+		"spec": spec,
+		"control": spin,
+		"container": holder,
+		"caption": caption,
+		"kind": "number",
+		"haystack": ("%s %s" % [spec["label"], spec["help"]]).to_lower(),
+	}
+	_rows.append(entry)
+	return entry
+
+
+func set_dock(dock) -> void:
+	_dock = dock
+	refresh()
+
+
+func set_prefs(prefs) -> void:
+	_prefs = prefs
+	refresh()
+
+
+func set_theme_source(base_control: Control) -> void:
+	_base_control = base_control
+	_apply_caption_colors()
+
+
+## Pull every control back into line with the level and the preferences.
+## Cheap — property reads only, no tree walks — so the console can call it on
+## its poll and the panel never shows a stale switch.
+func refresh() -> void:
+	_syncing = true
+	var root = _level_root()
+	var available := 0
+	for entry in _rows:
+		var spec: Dictionary = entry["spec"]
+		var value = _read(spec, root)
+		var control = entry["control"]
+		# A setting with nowhere to live is disabled rather than shown at a
+		# made-up default, so an empty scene reads as "not applicable" instead
+		# of "everything is off".
+		var usable := value != null
+		if usable:
+			available += 1
+		# Never overwrite a control the reader is in the middle of using. A spin
+		# box being typed into would otherwise be reset to the stored value on
+		# the next beat, mid-keystroke.
+		if _has_focus_within(control):
+			continue
+		if entry["kind"] == "option":
+			var opt := control as OptionButton
+			var src_opt := _dock_control(spec) as OptionButton
+			if src_opt != null:
+				opt.disabled = false
+				if opt.item_count != src_opt.item_count:
+					opt.clear()
+					for idx in src_opt.item_count:
+						opt.add_item(src_opt.get_item_text(idx), src_opt.get_item_id(idx))
+				if src_opt.selected >= 0 and src_opt.selected < opt.item_count:
+					opt.select(src_opt.selected)
+				available += 1
+			else:
+				opt.disabled = true
+			continue
+		if entry["kind"] == "action":
+			var act_btn := control as Button
+			var src_btn := _dock_control(spec) as BaseButton
+			act_btn.disabled = src_btn == null
+			if src_btn != null:
+				available += 1
+			continue
+		if entry["kind"] == "toggle":
+			control.disabled = not usable
+			control.set_pressed_no_signal(bool(value) if usable else false)
+		else:
+			if control is SpinBox:
+				control.editable = usable
+			else:
+				control.set("read_only", not usable)
+			control.set_value_no_signal(float(value) if usable else float(spec["min"]))
+	_syncing = false
+	_update_status(available)
+
+
+## A SpinBox puts the focus on its inner LineEdit, not on itself.
+static func _has_focus_within(control: Control) -> bool:
+	if control == null or not is_instance_valid(control):
+		return false
+	if control.has_focus():
+		return true
+	if control is SpinBox:
+		var line: LineEdit = (control as SpinBox).get_line_edit()
+		return line != null and line.has_focus()
+	return false
+
+
+func _update_status(available: int) -> void:
+	if not _status:
+		return
+	if available == 0:
+		_status.text = "No LevelRoot in the scene — these switches turn on once a level is open."
+	else:
+		_status.text = "Every HammerForge Next switch, grouped by what it affects."
+	_status.add_theme_color_override("font_color", HFThemeUtils.muted_text(_base_control))
+
+
+func _apply_caption_colors() -> void:
+	var muted := HFThemeUtils.muted_text(_base_control)
+	if _search and is_instance_valid(_search):
+		var search_ic := HFEditorTheme.find_editor_icon(_base_control, self, ["Search"])
+		if search_ic:
+			_search.right_icon = search_ic
+	var card_sb := HFEditorTheme.resolve_stylebox(_base_control, "panel", "Tree")
+	if card_sb == null:
+		card_sb = HFEditorTheme.resolve_stylebox(_base_control, "panel", "ItemList")
+	for entry in _rows:
+		entry["caption"].add_theme_color_override("font_color", muted)
+	for group in _group_boxes:
+		group["blurb"].add_theme_color_override("font_color", muted)
+		var card := group["node"] as PanelContainer
+		if card and card_sb:
+			card.add_theme_stylebox_override("panel", card_sb)
+	_update_status(1 if _level_root() else 0)
+
+
+func _on_descriptions_toggled(pressed: bool) -> void:
+	for entry in _rows:
+		entry["caption"].visible = pressed
+	for group in _group_boxes:
+		group["blurb"].visible = pressed
+
+
+func _on_search_changed(text: String) -> void:
+	var needle := text.strip_edges().to_lower()
+	for entry in _rows:
+		entry["container"].visible = needle == "" or str(entry["haystack"]).contains(needle)
+	for group in _group_boxes:
+		var any_visible := false
+		for entry in group["rows"]:
+			if entry["container"].visible:
+				any_visible = true
+				break
+		group["node"].visible = any_visible
+
+
+func _on_toggled(pressed: bool, spec: Dictionary) -> void:
+	if _syncing:
+		return
+	_write(spec, pressed)
+	setting_changed.emit(str(spec["label"]), pressed)
+
+
+func _on_number_changed(value: float, spec: Dictionary) -> void:
+	if _syncing:
+		return
+	_write(spec, value)
+	setting_changed.emit(str(spec["label"]), value)
+
+
+# ---------------------------------------------------------------------------
+# Reading and writing
+# ---------------------------------------------------------------------------
+
+
+func _level_root():
+	if _dock == null or not is_instance_valid(_dock):
+		return null
+	var root = _dock.get("level_root")
+	return root if root != null and is_instance_valid(root) else null
+
+
+## Null means "this setting has nowhere to live right now" — usually no level
+## open — and the control is disabled rather than shown at a made-up default.
+func _read(spec: Dictionary, root):
+	var key := str(spec.get("key", ""))
+	if key != "" and root != null:
+		var value = root.get(key)
+		if value != null:
+			return value
+	var pref_key := str(spec.get("pref", ""))
+	if pref_key != "" and _prefs != null:
+		return _prefs.get_pref(pref_key)
+	var control = _dock_control(spec)
+	if control != null:
+		if control is BaseButton:
+			return control.button_pressed
+		if control is Range:
+			return control.value
+	return null
+
+
+func _write(spec: Dictionary, value) -> void:
+	# Writing through the dock's own control runs the dock's handler, which is
+	# what applies the side effects (rebuilding the grid, toggling the HUD,
+	# saving preferences). Bypassing it would leave the dock showing the old
+	# value and the side effect unapplied.
+	var control = _dock_control(spec)
+	if control != null:
+		if control is BaseButton:
+			control.button_pressed = bool(value)
+			return
+		if control is Range:
+			control.value = float(value)
+			return
+	var key := str(spec.get("key", ""))
+	var root = _level_root()
+	if key != "" and root != null:
+		root.set(key, value)
+		return
+	var pref_key := str(spec.get("pref", ""))
+	if pref_key != "" and _prefs != null:
+		_prefs.set_pref(pref_key, value)
+		_prefs.save()
+		if pref_key == "new_brush_default_nodraw" and root != null:
+			root.set("new_brush_default_nodraw", bool(value))
+
+
+func _dock_control(spec: Dictionary):
+	var dock_name := str(spec.get("dock", ""))
+	if dock_name == "" or _dock == null or not is_instance_valid(_dock):
+		return null
+	var control = _dock.get(dock_name)
+	if control == null or not is_instance_valid(control):
+		return null
+	return control

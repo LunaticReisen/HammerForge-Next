@@ -1,0 +1,22 @@
+{
+ "addons/hammerforge/hf_status_board.gd": [
+  "On"
+ ],
+ "addons/hammerforge/dock.gd": [
+  "BOX",
+  "CYLINDER",
+  "SPHERE",
+  "CONE",
+  "CAPSULE",
+  "TORUS",
+  "ELLIPSOID",
+  "R:",
+  "S:",
+  "CN",
+  "EN",
+  "CUSTOM"
+ ],
+ "addons/hammerforge/ui/hf_context_toolbar.gd": [
+  "UV"
+ ]
+}

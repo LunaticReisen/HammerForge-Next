@@ -1,0 +1,299 @@
+[
+{
+"en": "Actions"
+},
+{
+"en": "Advanced Bake"
+},
+{
+"en": "Agent Bridge"
+},
+{
+"en": "Apply Cuts"
+},
+{
+"en": "Auto Connectors"
+},
+{
+"en": "Autosave Minutes"
+},
+{
+"en": "Bake and run the current level in one step"
+},
+{
+"en": "Bake Changed"
+},
+{
+"en": "Bake Dry Run"
+},
+{
+"en": "Bake Navmesh"
+},
+{
+"en": "Bake Only"
+},
+{
+"en": "Bake Selected"
+},
+{
+"en": "Bake Visible Only"
+},
+{
+"en": "Blend & Terrain"
+},
+{
+"en": "Blend Slot"
+},
+{
+"en": "Cast Shadows"
+},
+{
+"en": "Check Bake Issues"
+},
+{
+"en": "Check Only"
+},
+{
+"en": "Clear Brushes"
+},
+{
+"en": "Commit Cuts (Bake)"
+},
+{
+"en": "Compare With..."
+},
+{
+"en": "Create Default Spawn"
+},
+{
+"en": "Create Floor"
+},
+{
+"en": "Cut brush\nDrag through solids to carve | Toggle: %s"
+},
+{
+"en": "Cut Preview"
+},
+{
+"en": "Debug Logs"
+},
+{
+"en": "Density"
+},
+{
+"en": "Draw (%s)\nDrag: create brush | Alt: height-only"
+},
+{
+"en": "Enable Autosave"
+},
+{
+"en": "Entity Properties"
+},
+{
+"en": "Examples"
+},
+{
+"en": "Export Game Scene"
+},
+{
+"en": "Export Plan..."
+},
+{
+"en": "Export Playtest Build"
+},
+{
+"en": "Export with"
+},
+{
+"en": "Face Tools"
+},
+{
+"en": "Falloff"
+},
+{
+"en": "File"
+},
+{
+"en": "Foliage & Scatter"
+},
+{
+"en": "Freeze Commit (keep CSG hidden)"
+},
+{
+"en": "Generate Occluders"
+},
+{
+"en": "Height Scale"
+},
+{
+"en": "Heightmap"
+},
+{
+"en": "History"
+},
+{
+"en": "Include Level Environment"
+},
+{
+"en": "Inference cleanup"
+},
+{
+"en": "Keep Backups"
+},
+{
+"en": "Language:"
+},
+{
+"en": "Layer Y"
+},
+{
+"en": "Material Atlas"
+},
+{
+"en": "Material Library"
+},
+{
+"en": "Materials"
+},
+{
+"en": "Max Height"
+},
+{
+"en": "Max Slope"
+},
+{
+"en": "Memory (MB)"
+},
+{
+"en": "Merge Meshes"
+},
+{
+"en": "Min Height"
+},
+{
+"en": "Mirror X"
+},
+{
+"en": "Mirror Z"
+},
+{
+"en": "Motion:"
+},
+{
+"en": "New HammerForge Level"
+},
+{
+"en": "Paint Mode (%s)\nToggle between building and painting"
+},
+{
+"en": "Performance"
+},
+{
+"en": "Play from Camera"
+},
+{
+"en": "Play Selected Area"
+},
+{
+"en": "Prefabs"
+},
+{
+"en": "Presets"
+},
+{
+"en": "Preview Spawn Debug"
+},
+{
+"en": "Project"
+},
+{
+"en": "Radius (UV)"
+},
+{
+"en": "Region Size"
+},
+{
+"en": "Regions"
+},
+{
+"en": "Reset Tool Settings"
+},
+{
+"en": "Restore Committed Cuts"
+},
+{
+"en": "Save Current"
+},
+{
+"en": "Select (%s)\nClick: select | Shift: add | Ctrl: toggle"
+},
+{
+"en": "Selection Info"
+},
+{
+"en": "Selection Tools"
+},
+{
+"en": "Settings"
+},
+{
+"en": "Show Grid"
+},
+{
+"en": "Show HUD"
+},
+{
+"en": "Show I/O Lines"
+},
+{
+"en": "Show Region Grid"
+},
+{
+"en": "Solid brush\nDrag to add geometry | Toggle: %s"
+},
+{
+"en": "Spawn"
+},
+{
+"en": "Spline Width"
+},
+{
+"en": "Stream Radius"
+},
+{
+"en": "Streaming"
+},
+{
+"en": "Strength"
+},
+{
+"en": "Target"
+},
+{
+"en": "Test Level"
+},
+{
+"en": "Tool"
+},
+{
+"en": "Use Face Materials"
+},
+{
+"en": "Use Test Level for the one-click path. Check or Bake separately only when needed."
+},
+{
+"en": "UV Editor"
+},
+{
+"en": "UV Snap"
+},
+{
+"en": "Validate + Fix"
+},
+{
+"en": "Validate Spawn"
+},
+{
+"en": "Whether HammerForge's words follow the editor's language or are shown\nin English or Chinese. The dock reloads when this changes."
+}
+]

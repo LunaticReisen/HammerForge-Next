@@ -1,0 +1,11297 @@
+[
+{
+"msgid": "(Green wireframe shows resulting pieces)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "(Green wireframe shows the brush that is kept)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "(Green wireframe shows the brush that is made)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "(changed since accepted)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "(no visgroups)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "0 KB",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "1. Draw something",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "1x",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "2. Test your level",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "A bake is already running",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "A brush is convex, and these brushes make an L, a U or another shape with a corner cut out. Merge the parts that make a box, a wedge or a slope",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "A face blends at most {count} surface paint layers",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "A flat lintel over the opening, or a half round arch on the posts",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "A ground plane at the snap size, to judge scale while drawing.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "A property, a test and a value: is, is not, >, <, or matches with * for any run.\nJoin more with and. An entity takes its own properties by name too.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "A sculpt is laid on a face with four corners, and these brushes join a sculpted face into one with more. Merge brushes whose sculpted faces make a four-cornered face, or take the sculpt off first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "A straight run, a circular arc, or an S bend",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "A word beside the snap marker says what the point is on: Vertex, Midpoint, Centre, Perpendicular or Grid. The marker's shape says it too.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "A {structure} preset called {name} is already saved. Replace it?",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Accept",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Accept Finding",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Accepted  {issue} ({date})",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Accepted  {issue}: {note} ({date})",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Accepted as: {note}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Active Material",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Active Material: {material}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add Material",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add Output",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add Sel",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add Texture Folder",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add Trim",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add Variant",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add Variant...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add Vertex: Alt+click a face of a selected brush, or select one brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add a cordon round the selected brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add a property to the rule",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add from Selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add rejected: finish the drag first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add rejected: the brush would be flat",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add rejected: the point is inside the brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add selected brushes/entities to the highlighted visgroup",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add the default of each property the class has and an entity is missing, leaving set ones alone",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add the faces next to the selected faces, or the brushes touching the selected brushes.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add the selected brushes and entities to a visgroup.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add this output → target.input connection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add to Group",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Add to Visgroup",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Added output: {output} → {target}.{input}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Added {material} to the palette",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Adds a debug player when this level's own scene is run on its own. Test Level builds its own player and does not read this. Never applies to a release build.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Adds per-operation detail to the Log tab. Noisy by design — turn it on when reproducing a fault.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Adjust Last",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Adjust {command}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Against {file}: {change}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Agent Climb / Slope",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Agent Size",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Align Grid to Selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Align Texture to Edge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Align selected faces as a single unified surface",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Align to Edge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Align to Face",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Align to Surface",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Align to World",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "All",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "All Patterns",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "All wires",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Allow agent connections (MCP)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Along the selection's own axes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Already on the grid",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Also make the cut for the opening, a Pending Cut until it is applied",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Also used by {commands}. Only one of them fires.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Amount",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Angle",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Angle the arch begins at",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Angle the dome begins at",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Angle the first tread begins at",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Angle the ring begins at",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Any material in the palette",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Applied last texture to {count} brush",
+"plural": "Applied last texture to {count} brushes",
+"ref": null
+},
+{
+"msgid": "Applied last texture to {count} face",
+"plural": "Applied last texture to {count} faces",
+"ref": null
+},
+{
+"msgid": "Applied material #{slot} to face",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Applied material #{slot} to {count} faces",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Applied preset '{preset}' ({count} connection)",
+"plural": "Applied preset '{preset}' ({count} connections)",
+"ref": null
+},
+{
+"msgid": "Applied the picked look to {faces}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Applied {material} + Box UV to {count} face",
+"plural": "Applied {material} + Box UV to {count} faces",
+"ref": null
+},
+{
+"msgid": "Applied {material} to {count} brush",
+"plural": "Applied {material} to {count} brushes",
+"ref": null
+},
+{
+"msgid": "Applied {material} to {count} face",
+"plural": "Applied {material} to {count} faces",
+"ref": null
+},
+{
+"msgid": "Apply",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply + Re-project (Box UV)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply Context Material",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply Favorite",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply Favorite 1",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply Favorite 2",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply Favorite 3",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply Favorite 4",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply Favorite 5",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply Favorite 6",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply Favorite 7",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply Favorite 8",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply Favorite 9",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply Last Texture",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply Pending Cuts",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply Picked Look",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply Rotation and Scale",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply a preset",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply material",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply noise to displacement",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply selected preset to this entity",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply selected projection mode to selected face",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply the cuts waiting in Pending Cuts to the brushes they overlap.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply the pending cuts and bake.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply the pending cuts first, or merge only the pending ones",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply to Brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply to Selected Faces",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply to Whole Brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Apply: {material} ({keys})",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Arc",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Arch: a segment {across} across is a sliver, too thin to build",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Arch: arc angle must not be zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Arch: arc angle {arc} is more than a full turn",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Arch: depth must be greater than zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Arch: needs at least one segment",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Arch: radius must be greater than zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Arch: wall thickness must be greater than zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Arch: wall thickness {thickness} leaves no opening inside radius {radius}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Arch: {arc} degrees across {count} segment is too coarse to stay convex",
+"plural": "Arch: {arc} degrees across {count} segments is too coarse to stay convex",
+"ref": null
+},
+{
+"msgid": "Arm a stamp of the brush the last Draw made; each click places one.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Array detached — its copies are ordinary brushes now",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Array updated — {summary}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Array: nothing selected to copy",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Array: that layout has a number that is not a number",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Array: that layout makes no copies",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Array: {axis_index} does not name an axis",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Array: {copies} copies of {brushes} is {total} brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Arrows follow the view",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Assign to Selected Faces",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Auto",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Auto connectors",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Auto mode builds stairs once the height difference reaches this, and a ramp below it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Auto-Generate",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Auto-close Dist",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Auto-cordon to selection, bake only that area, and play",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Auto-generate OccluderInstance3D nodes from large flat surfaces\nReduces draw calls via occlusion culling without manual placement\nOnly geometry that stays put gets one: not a door, a physbox, a func_illusionary brush or a brush that takes inputs",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Auto-generate ramps or stairs between height levels during bake\nRequires at least 2 paint layers at different heights",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Auto-spawn player",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Autosave",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Autosave every (min)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Autosave failed!",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Autosave failed! Save manually.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Autosave failed: {error}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Autosave path set",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Autosave refused: this level {newer}. Saving it here would drop what that build added.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Axis Lock",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Axis the ring turns about",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Axis:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Back",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Back to World",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Backups kept",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake Preview Toggle",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake Preview — show wireframe of final mesh before committing",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake Selected baked the whole level: the last full bake holds {count} of these brushes merged with others",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake check: no issues",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake check: {errors} errors, {warnings} warnings",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake complete",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake complete — exporting scene...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake dry run failed",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake failed - check Output for details",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake failed — baker not initialized",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake failed — check Output for details",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake left out {count} Hidden face, {area} square metres of mesh and lightmap",
+"plural": "Bake left out {count} Hidden faces, {area} square metres of mesh and lightmap",
+"ref": null
+},
+{
+"msgid": "Bake navmesh",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake on worker threads",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake only brushes modified since last bake",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake only the currently selected brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake profile {profile} deleted",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake profile {profile} saved",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake profile {profile} saved in the project. Commit {file} to share it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake profile {profile} updated",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake profile {profile} updated in the project. Commit {file} to share it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake profile {profile}: {count} option changed",
+"plural": "Bake profile {profile}: {count} options changed",
+"ref": null
+},
+{
+"msgid": "Bake stopped: its scene was switched away from before it finished. Bake it again there.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake the level and run it ({key})",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake the level and run it in one step",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake the level and run it to test.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake the level without starting play mode",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake the level.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake this cordon. Off keeps it for later",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bakes each face with its assigned palette material instead of one override. Needs a loaded palette.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bake▷",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Baking before validation…",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Baking for export...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Baking for playtest...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Baking...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bands of panels stacked from the base to the crown",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Before landing",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Before you click, tints the face a draw would start on and marks the snapped start point, with the two grid lines through it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bevel Edge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bevel failed — check edge selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bevel radius (how far the bevel extends)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bevel the selected edge (vertex mode, edge sub-mode)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Beveled {count} edge",
+"plural": "Beveled {count} edges",
+"ref": null
+},
+{
+"msgid": "Bit {number}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Blend",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bottom",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Box",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Box UV",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bring every linked copy of the selected prefab up to date with its file.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bring the HammerForge dock forward — brushes, painting, entities.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Brush depth (Z)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Brush entity classes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Brush height (Y)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Brush is already convex",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Brush selected. Edit tools are now available above.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Brush width (X)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Brushes against the {limit} past which every edit pauses the editor.\nMeasured in docs/HammerForge_Performance.md.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Brushes: 0",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bucket",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Bucket Fill",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Build",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Build a draw on the plane of the face it starts on.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Build the structure centred on the selection and facing the way it faces, or on the world origin",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Builds a navigation mesh from the baked floors, for AI pathfinding.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Builds simplified versions for distance. Costs bake time, saves frame time.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "By Material",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "By Normal",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "By Visgroup",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "C",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cancel",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cancel Drag",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cancel drag (Right-click)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cannot merge solid brushes and cuts together",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Carry the faces picked in Face Select along a straight run, an arc or an S bend, as a run of brushes.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Carry the selected face's texture over an edge onto the next face you click.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Carve",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Carve Tool",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Carve {count} brush?",
+"plural": "Carve {count} brushes?",
+"ref": null
+},
+{
+"msgid": "Cast Shadows:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cells along X, counting the original",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cells along Y, counting the original",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cells along Z, counting the original",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cells:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Center",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Center snap (brush centers)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Centers",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Centre",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Centre the texture on the selected faces.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Chain from selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Change the bake options when the export finishes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Change the selected displacement to this power, keeping the sculpt",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Changes {faces} on {brushes}.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Check for a newer HammerForge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Check the level for problems and list them.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Check the level without baking or running it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Check the offset, spacing, step and rise fields",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Check the settings for a value of the wrong type",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Checked {time}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Checking, baking, and starting the level",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Checking...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Checks",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Choose a material to find and one to replace it with.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Choose a paint tool, then drag across the level.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Chunk Size",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Chunk size",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Circle",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Classic Quake",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clear",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clear Face Selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clear Guides",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clear Kept",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clear Pending Cuts",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clear Pivot",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clear Run",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clear rotation and keep position — Hollow, Clip and Carve need an unrotated brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clear selection (Esc)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clear the current level and load this example",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cleared {count} material; faces that used it are unset",
+"plural": "Cleared {count} materials; faces that used them are unset",
+"ref": null
+},
+{
+"msgid": "Click a brush vertex, edge or face to turn and flip about.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Click a change to select what it names. F frames it in the viewport.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Click a class to select every one of it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Click a note to select it. F frames it in the viewport.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Click inside the brush face to pick a valid split point",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Click to place",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip Brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip Selected (Shift+X)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip Tool",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip to Convex",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip to Convex: select vertices of the brush first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip to Face Plane",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip to Face: no usable face is selected",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip to Face: select a face to cut along first — enter Face Select and click one",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip to Face: select the brushes to cut",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip to Face: that plane does not pass through any selected brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip to Face: the selected face has no usable plane",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip: brush has no usable geometry",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip: brush not found",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip: no brush ID provided",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip: no usable reference face selected",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip: split position {split_pos} is outside brush bounds on {axis_name} axis",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip: the cut plane does not pass through the brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip: the cut plane has no direction",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clip: {axis} does not name an axis",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Clipped to convex hull",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Close",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Close Adjust Last",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Close Group",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Close the open group, one level, and select it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Closed {group}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Collision",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Collision Mode {mode} baked the cut mesh's triangles instead of hulls: {reason}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Colours",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Colours that stay apart for the common kinds of colour blindness\nSolids and cuts differ in brightness as well as hue",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Combines brushes sharing a material into one mesh. Fewer draw calls, coarser culling.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Comma-separated tags:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Command Line",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Command Palette",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Commit Cuts",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Compare With",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Compare with File",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Compare: unchanged",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Compare: {error}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Compared with {file}: {summary}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Compress saves",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cone",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Confirm Paint Connector",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Confirm the live ramp or stair ghost",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Connection Presets:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Connector (Enter)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Connector width in cells",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Connects entity outputs to their targets in the baked scene. Off leaves the wiring to your own code.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Context Menu",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Convert Entity Definitions to JSON",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Convert Selection → Heightmap",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Convert failed: no paint layer manager",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Convert failed: {error}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Convert selected solid brushes into a sculptable heightmap layer\nUses mesh bounds (including displacements). Cut brushes are skipped.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Convert to Brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Convert to Brushes: select a MeshInstance3D or a CSG node",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Converted {count} brush to heightmap layer '{layer}'",
+"plural": "Converted {count} brushes to heightmap layer '{layer}'",
+"ref": null
+},
+{
+"msgid": "Copied only the picked face's settings to {faces}: its hand-made UV layout does not travel",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Copies of the selected brushes in a line, each a step further on.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Copies of the selected brushes in rows, columns and layers.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Copies of the selected brushes turned in steps about an axis, rising as they go.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Copy",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Copy Name",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Copy Report",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Copy the lines currently shown to the clipboard.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Copy the selected brushes and entities in place.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cordon",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cordon 1",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cordon set past +/-{limit}; the spins cannot show it all",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cordon set to selection — baking area",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cordon {number}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Corners",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Could not change the power of that face",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Could not read material library",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Could not write the plan: {error}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Could not write {file}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Could not write {file}: {error}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Count in",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Count the whole level, what stands inside the active cordons, or one visgroup.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Count:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Create",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Create Arch",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Create Array",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Create DraftEntity",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Create Starter Level",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Create Structure",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Create a HammerForge level first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Create a duplicate array from the selected brushes, or update the one they belong to",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Create a new visgroup",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Create a ready-to-use level, or add an empty LevelRoot.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Create a starter level with floor, sun light, and player spawn",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Create displacement on selected quad face",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Create solid geometry",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Create {structure}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Created a {structure}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Created {count} copy",
+"plural": "Created {count} copies",
+"ref": null
+},
+{
+"msgid": "Created {count} copy {angle}° apart",
+"plural": "Created {count} copies {angle}° apart",
+"ref": null
+},
+{
+"msgid": "Created {count} copy {angle}° apart, rising {rise}",
+"plural": "Created {count} copies {angle}° apart, rising {rise}",
+"ref": null
+},
+{
+"msgid": "Ctrl+D of a whole linked prefab copy places another linked copy, with what the copy keeps, instead of ordinary geometry.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Current",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Curve",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Curve Segments",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cut",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cut brush | Toggle Solid/Cut: {key}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cut mode is ready - draw through existing geometry",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cut opening",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cut preview",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cut the selected brush out of every brush it overlaps, after a preview.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cut the selected brushes along the plane of the face picked in Face Select.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cut the selected copy's link to its prefab, keeping what it is.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cycle I/O Wires",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cycle Prefab Variant",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cycle Variant",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cylinder",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Cylindrical",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Debris/Prop (Layer 2) - the player falls through",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Debug",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Debug logging",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Decal Size",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Decal Tool",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Default player_start created",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Degrees between copies",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Degrees one tread turns through. Negative turns the other way",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Degrees per rotate press",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Degrees the arch sweeps. 180 is a half arch, 360 a full ring",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Degrees the dome climbs. 90 reaches the crown, less leaves it open",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Degrees the dome sweeps around. Less than 360 makes a slice",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Degrees the ring goes round. 360 closes it, 90 is a quarter bend",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Delay:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Delete",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Delete rejected: finish the drag first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Delete rejected: {brush} would be left flat",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Delete selected prefab file",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Delete the chosen preset from the project",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Delete the copies and the array they belong to",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Delete the cuts waiting in Pending Cuts.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Delete the highlighted visgroup",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Delete the later brush of each pair, as one undo step",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Delete the selected brushes and entities.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Delete the selected saved preset",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Delete {count} HammerForge object? This can be undone with Ctrl+Z.",
+"plural": "Delete {count} HammerForge objects? This can be undone with Ctrl+Z.",
+"ref": null
+},
+{
+"msgid": "Delete: brush '{brush_id}' not found",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Delete: no brush ID provided",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Depth",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Descriptions",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Deselect All",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Destroy",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Detach",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Detach Structure",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Detail",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Did you mean: {command}?",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Discard Prefab Changes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Discarded: the copy matches its prefab again",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Dismiss",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Displacement created (power {power})",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Displacement is now power {power}, sculpt kept",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Displacement paint brush mode",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Displacement paint brush radius",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Displacement paint brush strength",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Displacement removed",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Displacement smoothed",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Distance to inset the face boundary",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Dome: a panel {across} across is a sliver, too thin to build",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Dome: a ring {across} tall is a sliver, too thin to build",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Dome: a wall {thickness} thick is more than the whole {radius} radius",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Dome: arc angle must not be zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Dome: arc angle {arc} is more than a full turn",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Dome: needs at least one ring",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Dome: radius must be greater than zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Dome: sweep must be between 1 and 90 degrees",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Dome: wall thickness must be greater than zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Dome: {arc} degrees across {count} segment is too coarse to stay convex",
+"plural": "Dome: {arc} degrees across {count} segments is too coarse to stay convex",
+"ref": null
+},
+{
+"msgid": "Dome: {rings} rings of {segments} segments is {panels} brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Dome: {segments} segments cannot close a ring",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Don't show again",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Don't show at startup",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Done!",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Door Frame: an arched head of {count} segment cannot be built",
+"plural": "Door Frame: an arched head of {count} segments cannot be built",
+"ref": null
+},
+{
+"msgid": "Door Frame: an arched head on a {width} wide opening needs a height of {least} or more",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Door Frame: an arched head piece {across} across is a sliver, too thin to build",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Door Frame: proud cannot be negative",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Door Frame: {field} must be greater than zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Dots",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Double the grid step.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Down",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Drag an entity into the viewport",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Drag an object into the viewport, then select it to edit.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Drag in the 3D viewport to create a solid brush.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Drag to draw",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Drag to paint",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Drag vertically to set wall height for the last paint footprint",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw (D)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw ({key})\nDrag in the viewport to create a brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw - drag in the 3D viewport",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw Shape",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw a brush first, then return here to texture and paint it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw a volume that cuts through solid geometry",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw another brush, or choose Select to edit one.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw as Add",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw as Cut",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw boxes from now on.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw cones from now on.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw cylinders from now on.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw hover preview",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw is ready - drag in the 3D viewport",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw on Face",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw on Face off",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw on Face on",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw on Face: a draw that starts on a brush face builds on that face's plane.\nA Solid grows out of the face and a Cut into it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw spheres from now on.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw the front of every brush face in one colour and the back in another, so a face pointing into its brush shows from outside. The level and the bake are not changed.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draw:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Drawing",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draws the dimensions kept in the level, with their lengths: amber with an end come loose, red when a check fails.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draws the player capsule and clearance check at each spawn point.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Draws the wiring between entities that trigger each other.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Drop the selected faces or brushes on the edge of the selection.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Drop the selection onto the nearest surface below it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Duplicate",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Duplicate Array",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Duplicate keeps prefab link",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "E",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Edge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Edge Mode",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Edge Sub-mode",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Edge Submode",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Edge snap (brush edge midpoints)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Edge, level with the {source} on {axis}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Edges",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Edit HammerForge and Godot nodes separately",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Edit Properties",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Edit Tags",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Edit Tags...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Edit the selected group's members one at a time, with the rest of the level faded. Escape closes it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Editing",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Edits Pause",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Edits Slowing",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Emits occlusion geometry from large flat surfaces, so the renderer can cull what is behind walls.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Empty LevelRoot created - Draw + Solid is ready",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Empty Root",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Empty the buffer and reset the session counts.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Enable Cordon",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Enable Face Select Mode and click a face to edit",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "End Compare",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "End Isolate",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Enter a positive wall thickness",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Enter variant name:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Enter vertex/edge mode first (V key)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Entities",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Entity I/O",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Entity Props",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Erase",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Erase floor cells.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Error  {message}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Errors",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Est: — ",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Every HammerForge switch, grouped by what it affects.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Every overlay colour back to its default",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Every palette slot is in use",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Every property is written already",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Every wire; every wire reachable from the selected entities, outputs to their targets and inputs back to their sources, faded by hop; or only the selection's own",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Example not found: {example}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Exit Vertex Mode",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Export .glb",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Export .map",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Export Entities",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Export Entities...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Export Game Scene takes the level's own WorldEnvironment with it.\nOff, the game supplies its own. A playtest always uses the level's",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Export Plan",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Export Settings",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Export cancelled because the level could not be baked",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Export failed — could not pack scene",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Exported .glb",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Exported .map ({format})",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Exported settings",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Exported to {file}.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Exported {count} entity to {file}",
+"plural": "Exported {count} entities to {file}",
+"ref": null
+},
+{
+"msgid": "Extrude Down",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Extrude Down (J)\nClick face + drag to extrude downward",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Extrude Down (alt)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Extrude Down ({key})\nClick face + drag to extrude downward",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Extrude Height",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Extrude Up",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Extrude Up (U)\nClick face + drag to extrude upward",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Extrude Up (alt)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Extrude Up ({key})\nClick face + drag to extrude upward",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Extrude the inset face along its normal (0 = flat inset)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Face",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Face Extrusion",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Face Select Mode",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Face Select closed for object editing",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Face Select: object transform handles hidden",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Face has no displacement to remove",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Face has no material assigned",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Face inset applied",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Face materials",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Faces: reach only faces in the plane of the one they border",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Faces: the most two neighbours' normals may differ by, in degrees",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fade Distance",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Failed to export .glb",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Failed to export .map",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Failed to export settings",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Failed to import .map",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Failed to import .map: {reason}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Failed to load .hflevel",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Failed to load .hflevel: {error}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Failed to load heightmap from '{file}'",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Failed to open settings file",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Failed to push to source",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Failed to save .hflevel",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Failed to save .hflevel: {file}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Failed to write material library",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Failed — needs a quad face with no displacement on it yet",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Favorite {slot} is empty: star a material in Paint > Materials to fill it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Favorites",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "File save failed: {file}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fill",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fill 360°",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fill a connected area of floor cells.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fill in Output, Target, and Input fields",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fill the middle with a post the full height of the flight",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fill the settings from a preset saved for this type",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Filter Class",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Filter shortcuts...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Filter text...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Filtered: {count} kind",
+"plural": "Filtered: {count} kinds",
+"ref": null
+},
+{
+"msgid": "Filters by name and by description, so \"navmesh\" and \"pathfinding\" both find the same switch.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Find",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Find a setting...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Find and Replace with are the same material.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Find any HammerForge action (Ctrl+K)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Find the material the Texture Picker (T) last read",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fire once",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fit",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fit Repeats",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fit Strip",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fit Texture Repeats",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fit Trim Strip",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fit U",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fit V",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fit one strip of a trim sheet, as the Paint tab's Strip sets it, to the selected faces.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fit that strip to each selected face, stretched along U",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fit this cordon around the selected brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fix",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fix automatically and play, or cancel?",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Flatten",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Flip",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Flip (Shift+M)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Flip Selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Flip U",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Flip V",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Flip the texture left to right on the selected faces.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Flip the texture top to bottom on the selected faces.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Flipped across {axis}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Floor",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Floor Paint",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Floor Paint could not reach the active layer plane",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fold rotation and scale into the brush's shape: nothing moves, and size reads in metres",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Fold the selected brushes' rotation and scale into their shape, so nothing moves.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Follow",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Forget the run Repeat Run plays, so the next command starts a new one.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Frame",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Freeze on commit",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "From the centre of the ring to the middle of the tube",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Full",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Full: normal solid result (default). Wireframe: diagnostic topology view. Proxy: low-res solid.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "G",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Game scene written to {file} with the Editing bake options. Pick Shipping under Export with and export again for a game.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Game scene written to {file} with the {profile} bake options",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Gap",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Generate LODs",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Generate Noise",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Generate occluders",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Generates ramps or stairs between paint layers at different heights.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Generates the second UV set LightmapGI needs. Slow on large levels; only required if you bake light.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Give Repeats a count across or down",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Give every face of the selected brushes the material selected in the browser.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Give the selected faces or brushes favorite 1 from the context toolbar.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Give the selected faces or brushes favorite 2 from the context toolbar.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Give the selected faces or brushes favorite 3 from the context toolbar.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Give the selected faces or brushes favorite 4 from the context toolbar.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Give the selected faces or brushes favorite 5 from the context toolbar.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Give the selected faces or brushes favorite 6 from the context toolbar.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Give the selected faces or brushes favorite 7 from the context toolbar.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Give the selected faces or brushes favorite 8 from the context toolbar.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Give the selected faces or brushes favorite 9 from the context toolbar.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Give the selected faces the picked face's material and alignment.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Give the selected faces their own texture mapping again.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Give the selected group, or the open one, a new name.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Give the selection the material clicked on the context toolbar.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Give the selection the material the Texture Picker last sampled.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Giz",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Go back to turning about the selection's centre.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Go back to what was shown before the last hide or isolate.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Got it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Grid",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Grid Array",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Grid Decrease",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Grid Down",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Grid Increase",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Grid Snap",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Grid Up",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Grid array needs more than one cell",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Grid follows cursor",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Grid snap",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Group",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Group Sel (Ctrl+G)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Group the current selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Group the selection under a name, so a click picks it all. Whole groups go in as groups.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Grouped as {group}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Groups",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Grow / Shrink",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Grow Selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Grow added {count} brush",
+"plural": "Grow added {count} brushes",
+"ref": null
+},
+{
+"msgid": "Grow added {count} face",
+"plural": "Grow added {count} faces",
+"ref": null
+},
+{
+"msgid": "Guide",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Guide on edge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Guides",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Guides from points",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "HL",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Halve the grid step.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "HammerForge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "HammerForge — brush-based level editing for Godot.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "HammerForge: {status}. Click to open the Console.\n{ok} fine, {warn} to review, {problem} problem(s).",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Head",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Healthy",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Height",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Height from",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Help",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hidden: for a face nobody will see, such as the underside of a floor or the back of a wall against another. It keeps its collision, and the bake leaves it out of the mesh and the lightmap.\n\nClick: make the selected faces Hidden\nDrag onto a face: make it Hidden\nA material applied to a Hidden face shows it again",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hidden: {count}, not saved with the level",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hide Faces Against Solids",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hide Guide",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hide Selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hide brush entities: doors, buttons, triggers and the rest in the editor, or show them again. The level and the bake are not changed.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hide clip brushes, the collision the player cannot see in the editor, or show them again. The level and the bake are not changed.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hide cut brushes, applied or waiting in the editor, or show them again. The level and the bake are not changed.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hide decals in the editor, or show them again. The level and the bake are not changed.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hide point entities: lights, sounds, props and logic in the editor, or show them again. The level and the bake are not changed.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hide the I/O wires between entities in the editor, or show them again. The level and the bake are not changed.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hide the brushes and entities of placed prefab copies in the editor, or show them again. The level and the bake are not changed.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hide the checks that are already fine.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hide the cordon boxes in the editor, or show them again. The level and the bake are not changed.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hide the pieces of stairs, arches and the other structures in the editor, or show them again. The level and the bake are not changed.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hide the selection until Show Hidden, without a visgroup.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hide the striped Hidden faces in the editor, or show them again. The level and the bake are not changed.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hide triggers, every brush entity whose class starts with trigger in the editor, or show them again. The level and the bake are not changed.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hide world brushes, the ones that are no cut, no clip brush and no brush entity in the editor, or show them again. The level and the bake are not changed.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "High Contrast",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Higher detail adds smaller features.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Highlight",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Highlight Connected",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Highlight Connected — pulse linked entities",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Highlight a group in the Groups list first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hold the next drag to the X axis.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hold the next drag to the Y axis.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hold the next drag to the Z axis.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hollow",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hollow (Ctrl+H)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hollow Brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hollow Tool",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hollow detached — its walls are ordinary brushes now",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hollow works on brushes with up to {most} faces.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hollow works on convex brushes. A torus is not one",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hollow: brush has no usable geometry",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hollow: brush not found",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hollow: no brush ID provided",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hollow: that hollow is no longer in the level",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hollow: the original solid could not be rebuilt",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hollow: this brush has {planes} distinct faces, so it would become {planes} walls",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hollow: this brush is not convex, so its walls would follow its hull",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hollow: wall thickness must be greater than zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hover an operation to see details",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How baked meshes cast shadows. A brush in Selection Tools, or a visgroup, can choose its own; Shadows Only casts shadows without being seen",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How deep the landing is along the first flight. An L's is at least the width",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How drafts become the meshes and collision that ship.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How far a tread overhangs the riser below. 0 is none; on a solid flight, 0.1 or more",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How far back you can roll an autosave.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How far each copy climbs along the axis. Zero is a flat ring; anything else is a helix, and with a step box, a spiral stair.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How far in from that edge the trim stands: up from the bottom, down from the top",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How far one step carries you forward",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How far one step carries you up, or with Fit the most it may. Keep it under what the player can climb. Not used by Total",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How far one tread carries you up. Zero makes a flat fan",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How far the arch extends along its own axis",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How far the frame stands out from each face of the wall",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How far the treads reach from the axis",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How far the trim stands out from the wall",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How high the clear opening is, to the head, or to the crown of an arched one",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How long an editor crash can cost you.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How many equal strips the texture holds across V",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How many pieces a curve of the profile is cut into",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How many pieces the run is cut into",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How many risers the stair climbs, one brush each. Not used by Fit",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How many times the sweep repeats from where it ended",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How tall the trim is up the wall",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How the highlighted visgroup's brushes cast shadows. A brush's own Cast Shadows beats it; between two visgroups, the one higher in this list wins",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How these brushes cast shadows once baked. Level Default leaves it to their visgroups and then to Cast Shadows in Advanced Bake",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How thick a floating tread or a nosing is",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How thick one tread is",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How thick the arch ring is; the opening is the rest",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How thick the shell is. A thickness equal to the radius makes it solid",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How thick the tube is, from its middle to its outside. Less than Radius",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How thick the wall is that the frame wraps",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How wide each post and the head are on the wall's face",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How wide the clear opening is, between the posts",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "How wide the flight is, across the direction of travel",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hull Tool",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hull of Selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Hull: produced no geometry",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "I/O Connections",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "I/O Wiring",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "I/O connection lines",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "I/O wires: {mode}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Ignore the step and space the copies evenly around a closed ring",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Import .map",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Import Heightmap",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Import Settings",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Import failed — no active paint layer",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Import...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Imported .map",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Imported settings",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "In Use",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "In Vertex mode, pick corners.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "In Vertex mode, pick edges.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "In Vertex mode, switch between picking corners and edges.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "In selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "In-progress brush resize closed for tool switch",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "In-progress gesture closed for tool switch",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "In:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Info",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Info  {message}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Inner R",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Input names the target entity class declares",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Inset Face",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Inset failed — distance too large or face too small",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Inset the selected face and create connecting side faces",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Intersect",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Intersect: produced no geometry",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Invalid .hflevel path",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Invalid .map path",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Invalid library path",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Invalid settings file",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Invalid settings path",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Invert Selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Isolate Sel: select what to keep shown",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Isolate Selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Isolate Visgroups",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Isolate: highlight a visgroup, or select something in one",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Isolated {names}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Isolated, {count} hidden",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Iterations",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Its outputs stay as this copy has them through a Pull",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Join the selected brushes into one brush.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Justify Bottom",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Justify Center",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Justify Fit",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Justify Fit U",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Justify Fit V",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Justify Left",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Justify Right",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Justify Top",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Justify:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep First",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep Ruler as Dimension",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep nothing of this copy's own, and take the prefab's values again",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep only the brush entities",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep only the brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep only the cuts",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep only the entities",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep only the volume the selected brushes share.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep only the volume {count} brush has?",
+"plural": "Keep only the volume {count} brushes share?",
+"ref": null
+},
+{
+"msgid": "Keep rings x segments at or below {max_panels}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep texture alignment while moving, resizing, hollowing, or clipping brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep the Measure tool's last ruler in the level as a dimension that follows the brushes it ends on. K in the tool does the same.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep the newest line in view. Turn this off to read back through the log\nwhile HammerForge is still writing to it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep the ramp or stair ghost shown between painted layers.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep the selection and add copies mirrored across the ticked axes.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep the selection and add mirrored copies across the ticked axes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep the total at or below {max_scatter_instances} by lowering the radius or the density",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep the total at or below {most}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep these settings as a preset for this type, in the project",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep these settings under the name",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep this copy's value through a Pull. Push leaves it out of the prefab",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep which visgroups are shown now, under this name, with the level",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keep wiring on this copy",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keeps face textures pinned to world space when a brush moves, so alignment survives a nudge.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keeps the CSG source hidden after a commit, leaving only the baked result visible.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Kept in the project, so everyone on it has this profile",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Kept region {region} loaded: its paint could not be written",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Kept the first of each pair: deleted {count} brush",
+"plural": "Kept the first of each pair: deleted {count} brushes",
+"ref": null
+},
+{
+"msgid": "Kept the {count} brush",
+"plural": "Kept the {count} brushes",
+"ref": null
+},
+{
+"msgid": "Kept the {count} brush entity",
+"plural": "Kept the {count} brush entities",
+"ref": null
+},
+{
+"msgid": "Kept the {count} cut",
+"plural": "Kept the {count} cuts",
+"ref": null
+},
+{
+"msgid": "Kept the {count} entity",
+"plural": "Kept the {count} entities",
+"ref": null
+},
+{
+"msgid": "Kept {count}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Key already used",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Keyboard Shortcuts",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Known types: {types}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Label the selection's width, depth and height in the viewport.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Labels the width, depth and height of the selection's bounds in the viewport, and follows every move and resize.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Landing",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Larger values make wider hills.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Later",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Launching playtest...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Lay the selected trim run along the faces picked now in Face Select, keeping its settings",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Lay the texture along each selected face's own plane.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Lay the texture on the world's axes, so neighbouring faces line up.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Layer",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Layer 0",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Layer {number}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Layout:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Lean the selection: one side moves along an axis and the opposite side stays put.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Leave Vertex mode.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Leave out of bake",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Left",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Left as it was.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Let the face marquee take covered and back faces.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Level not loaded: {reason}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Level saved by a newer HammerForge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Lift the selection to the nearest surface above it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Lightmap Scale:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Lightmap UV2",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Lightmap detail on these brushes, against the level's Texel Size: 2 is twice as fine, 0.5 half. Takes effect with Lightmap UV2 on",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Line",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Line the texture's bottom edge up with the faces' bottom edge.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Line the texture's left edge up with the faces' left edge.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Line the texture's right edge up with the faces' right edge.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Line the texture's top edge up with the faces' top edge.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Linear: copies along an offset. Radial: copies around an axis. Grid: a 3D lattice of copies.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Link",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Link Faces",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Link: select two or more faces to make one surface of",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Link: the selected faces are one surface already",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Linked {count} face into one surface",
+"plural": "Linked {count} faces into one surface",
+"ref": null
+},
+{
+"msgid": "List the findings accepted for this level, with Un-accept",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "List this finding again on every pass",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Live Brushes: 0",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Live Brushes: {count}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Load",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Load .hflevel",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Load Example Level",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Load Library",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Load Material Library",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Loaded '{title}': {count} object",
+"plural": "Loaded '{title}': {count} objects",
+"ref": null
+},
+{
+"msgid": "Loaded .hflevel",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Loaded library; {count} of {total} materials is missing",
+"plural": "Loaded library; {count} of {total} materials are missing",
+"ref": null
+},
+{
+"msgid": "Loaded material library",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Local",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Lock X",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Lock Y",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Lock Z",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Lock to X axis",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Lock to Y axis",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Lock to Z axis",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Locked",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Look only among what is selected now",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Lower",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Lower the drawing plane one grid step.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Make Brush Entity",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Make Faces Hidden",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Make Faces Normal",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Make Hidden every face of the selection that lies flat against another solid brush, after showing which.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Make a new visgroup holding the selected brushes and entities.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Make the landing at least {width} deep",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Make the selected convex mesh or CSG node a brush where it stands.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Make the selected faces one surface that shares one texture mapping.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Make the selected structure's pieces plain brushes, so an Update no longer rebuilds them.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Make {count} face Hidden?\nIt lies flat against another solid brush, so nobody sees it. The bake leaves it out of the mesh and the lightmap, and it keeps its collision.\n(The face is picked to show which)",
+"plural": "Make {count} faces Hidden?\nThey lie flat against other solid brushes, so nobody sees them. The bake leaves them out of the mesh and the lightmap, and they keep their collision.\n(The faces are picked to show which)",
+"ref": null
+},
+{
+"msgid": "Map export format",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Map import failed ({file}): {reason}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Map targets:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Mark the selected faces Hidden: they keep their collision, and the bake leaves them out of the mesh and the lightmap.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Material",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Material #{slot} is no longer in the palette",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Material atlas",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Material library not found",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Material {number}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Max (X, Y, Z):",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Max angle",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Measure",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Measure Tool",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Measure a ruler with the Measure tool first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge Brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge Vertices",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge Vertices: select two or more vertices of one brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge meshes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge only joins brushes that share a face or overlap",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge rejected: would leave the brush without a closed solid",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge rejected: {reason}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge the brushes of one door or trigger, or plain brushes. Tie or untie them first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge the selected vertices into one at their middle.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge: all brushes must have the same operation type",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge: brush '{brush_id}' not found",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge: produced no geometry",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge: select at least 2 brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge: some of these cuts are pending and some applied",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge: the merged brush would not be convex",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge: the selected brushes are not all one entity",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge: the selected brushes do not touch",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Merge: {count} sculpt would be lost",
+"plural": "Merge: {count} sculpts would be lost",
+"ref": null
+},
+{
+"msgid": "Merge: {count} sculpt would move",
+"plural": "Merge: {count} sculpts would move",
+"ref": null
+},
+{
+"msgid": "Merged {count} brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Midpoint",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Min (X, Y, Z):",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Min Area:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Minimum coplanar face group area (world units²) to generate an occluder",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Mirror Copy",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Mirror Copy (Alt+M)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Mirror Copy across X",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Mirror Copy across Y",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Mirror Copy across Z",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Mirror Copy needs the HammerForge plugin running",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Mirror Copy: tick X, Y or Z in Selection Tools first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Mirror painting across the grid's X origin.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Mirror painting across the grid's Z origin.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Mirror the selection across the locked axis, or X",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Mirror the selection in place across an axis.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Mirror:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Missing dependencies: {count} (see Output)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Miter Joints",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Mixed selection: select only HammerForge objects to edit brushes.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Mode:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "More",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Move rejected: finish the drag first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Move rejected: that place is not a number",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Move rejected: the brush is squashed flat",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Move rejected: the vertex is no longer on its brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Move rejected: {reason}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Move the drawing plane to the selected face, vertices or brush top.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Move the selected trim run onto the wall faces picked in Face Select.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Move the selected vertices to their nearest grid points.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Move the selection a grid step with the arrow keys and Page Up and Page Down.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Move the selection, its vertices or its faces by a typed X, Y and Z.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Move the split point inside the brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Move to Ceiling",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Move to Floor",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Moved {count} brush preset to {folder}",
+"plural": "Moved {count} brush presets to {folder}",
+"ref": null
+},
+{
+"msgid": "Movement and drawing grid size, in metres",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Name",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Name the snap",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Narrow the trim, or Re-pick without that face",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Navmesh Cell",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Navmesh is empty: {source} produced nothing walkable",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Navmesh is empty: {source} produced nothing walkable (geometry reached the parse, but agent radius {radius} / height {height} left no polygon)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Navmesh is empty: {source} produced nothing walkable (no geometry reached the parse)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Navmesh: {count} polygon from {source}",
+"plural": "Navmesh: {count} polygons from {source}",
+"ref": null
+},
+{
+"msgid": "Needs attention only",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "New",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "New Seed",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "New Visgroup",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "New brushes, entities, structures and placed or pasted prefabs join the highlighted visgroup. Untick for none",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "New level created — floor, sun, and player spawn added",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Newel post",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Next Pick: Centre Only",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Next Pick: Grid Only",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Next Pick: Midpoint Only",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Next Pick: Perpendicular Only",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Next Pick: Vertex Only",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Next pick: X and Z from here, the height from where you click",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Next pick: centre only",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Next pick: grid only",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Next pick: midpoint only",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Next pick: perpendicular only",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Next pick: vertex only",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No EditorInterface — cannot launch",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No Face",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No LevelRoot active",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No LevelRoot available",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No LevelRoot for .glb export",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No LevelRoot for .hflevel load",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No LevelRoot for .hflevel save",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No LevelRoot for .map export",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No LevelRoot for .map import",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No LevelRoot for autosave path",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No LevelRoot for bake dry run",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No LevelRoot for validation",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No LevelRoot in scene — add one first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No LevelRoot in the scene — these switches turn on once a level is open.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No LevelRoot to keep an Active Material",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No active paint layer — add one first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No bake issues found",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No brushes in selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No brushes or faces selected",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No brushes selected",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No brushes selected to bake",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No changed brushes since last bake",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No changes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No clear place near the spawn. Move it by hand",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No connections",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No cut brushes to commit",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No earlier visibility to go back to",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No editor camera available",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No face in that scope wears the material",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No face of the selection lies flat against another solid brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No face there wears that material.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No face under cursor",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No face under drop position",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No faces selected — select faces first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No lines match the current filter.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No linked instances to propagate",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No log attached.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No look picked yet — use T to pick a face first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No material palette",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No material selected",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No materials loaded. Refresh Prototypes is under Material Library.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No player_start entity found",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No player_start found — auto-creating default spawn",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No player_start found, and none could be made. Add one and try again",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No player_start to preview",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No plugin reference",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No preferences to save the profile in",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No rotation to clear",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No scatter instances to commit",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No sound at {path}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No texture picked yet — use T to pick first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No visible brush uses {material}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No visible brushes match on {keys}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No visible entities match on {keys}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No visible face matches the selected one on {keys}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No visible face uses {material}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "No visible objects match on {keys}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Noise",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Noise Scale",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Noise applied to displacement",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Noise failed — face has no displacement",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Noise scale must be positive.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Nosing",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Not a prefab instance",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Not exported: {error}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Not saved: {error}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Nothing applied",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Nothing compared. File > Compare With... in the dock compares the open level with a .hflevel.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Nothing is left selected",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Nothing logged yet.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Nothing logged yet. HammerForge writes here as you build.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Nothing to adjust: no command with settings is the last step",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Nothing to re-pick: those faces give the run it has",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Nothing to repeat yet",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Nothing to repeat yet: draw a brush first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Nothing to repeat: run commands on a selection first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Nothing to replace",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Nothing to update",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Nothing under the cursor to stand the brush on",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Nudge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Number of bevel segments (1 = chamfer)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Number of copies to create",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "OK",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Objects",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Offset",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Offset rejected: finish the drag first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Offset rejected: two vertices of a brush would land on one point",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Offset...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Offset:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "On Face",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "On: mirror across the far side of the selection's bounds on each axis, so each copy lands flush beside it. Off: mirror through the Pivot.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "OnTrigger",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Once",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Once a day, asks the Asset Library which version is current, when the editor is online and its own update check is on. Sends nothing about you or your levels, and never installs anything.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "One brush per piece of an arched head. More segments, smoother curve",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "One brush per segment. More segments, smoother curve",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "One brush per tread",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "One sculpt over the merged face has 4, 8 or 16 cells a side, and no such grid has every point of these. Merge sculpted faces that halve evenly, such as two halves at power 2 or 3, or take the sculpts off first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Only bake geometry inside the cordons",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Open",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Open Editor Dock",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Open Group",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Open a HammerForge level first.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Open or create a 3D scene first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Open the Entities tab, where outputs and their targets are wired.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Open the Entities tab, where the selected entity's properties are edited.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Open the bug form in your browser, filled in with the versions, the level's\nstats and the latest log lines. Nothing is sent until you submit it there.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Open the context menu at the cursor.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Open the radial menu, when Power-user overlays are on.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Open the selection filters, which pick by kind, material and more.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Open the structure builder: stairs, arches, domes and the rest.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Open: {group}. Its members pick one at a time. Escape closes it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Operation Replay Timeline",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Operation Timeline",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Opt-in one-cell cleanup: denoise, hole fill, gap bridge, corridor width",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Out:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Outer R",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Outer radius of the arch",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Outer radius of the dome",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Outlines what an agent changed over the bridge for a moment, with an arrow at the viewport's edge when it is out of view.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Output names this entity class declares",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Outputs:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "P",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pack material textures into a single atlas to reduce draw calls (requires Face Materials)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Packs palette textures into one atlas to cut draw calls. Requires face materials.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Paint",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Paint Brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Paint Mode",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Paint a line of floor cells.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Paint a rectangle of floor cells.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Paint floor cells.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Paint layer \"{layer}\" took {count} confirmed connector with it",
+"plural": "Paint layer \"{layer}\" took {count} confirmed connectors with it",
+"ref": null
+},
+{
+"msgid": "Paint memory is {used} MB against a {budget} MB budget and nothing more can be streamed out.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Paint memory is {used} MB against a {budget} MB budget. Save the level before streaming can reclaim any of it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Paint mode enabled",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Paint the blend between ground materials.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Palette",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Panels around the dome. More segments, rounder dome",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Paste",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Paste Here",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Paste at Cursor",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Paste at Cursor: point at the level in the viewport",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Paste at Cursor: the clipboard holds nothing to paste",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pasted {brushes} and {entities}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pasted {brushes} and {entities} from .map text",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pasted {brushes} and {entities} from .map text; left out {lines} it could not read ({first})",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pasted {brushes} and {entities}; left out {lines} it could not read ({first})",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Path",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Path Tool",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Per-face materials were not baked: Use Face Materials is off",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Perp",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Perpendicular",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Perpendicular snap (drop onto brush edges)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Physics Layer",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pick Layer Texture",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pick Material",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pick Mesh...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pick Pivot",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pick Pivot: click a brush vertex, edge or face. Esc cancels",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pick Pivot: no brush vertex, edge or face there. Click nearer one, or Esc",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pick a group in the Groups list, or open one",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pick a mesh first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pick a sound first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pick a {kind} file",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pick faces in Face Select",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pick {kind}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Picked Hidden: Alt+T makes the selected faces Hidden",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Picked floor material {index}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Picked material #{index}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pivot set at a face ({point})",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pivot set at a vertex ({point})",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pivot set at an edge ({point})",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pivot:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pivot: back to the selection centre",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Place Entity Here",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Place Entity Here: point at a surface in the viewport",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Place Prefab",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Place an entity on the surface under the cursor, standing on it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Place foliage instances permanently",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Place the prefab chosen in the library at the cursor.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Place what is on the clipboard standing on the point under the cursor.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Place what is on the clipboard where it was copied from, or .map text copied since at the cursor.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Place {prefab} Here",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Plan written: {base}.svg and {base}.png",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Planar X",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Planar Y",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Planar Z",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Play",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Play or stop it here. It stops when the selection changes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Play the commands, moves and turns made since the selection last changed by hand again, on the current selection, as one undo step.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Player spawn may be invalid:\n\n{issues}\n\n{ask}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Point",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Point Filter: X and Z from Here",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Point at a surface in the viewport to place the prefab there",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Point at the point to take X and Z from first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Point entity classes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Polygon Tool",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Post Spacing",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Power-user overlays",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Prefab '{prefab}' left out {items}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Prefab name...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Preset name",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Preset {name}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Preset:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Press Delete again to delete bake profile {profile} from the project. It cannot be undone",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Press Delete again to delete bake profile {profile}. It cannot be undone",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Press Delete again to delete structure preset {name} from the project. It cannot be undone",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Press Enter to execute, Esc to close  |  Ctrl+K",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Press Re-hollow again to rebuild over {count} reworked wall",
+"plural": "Press Re-hollow again to rebuild over {count} reworked walls",
+"ref": null
+},
+{
+"msgid": "Press Update again to rebuild over the painted faces",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Press Update again to rebuild over {count} edited copy",
+"plural": "Press Update again to rebuild over {count} edited copies",
+"ref": null
+},
+{
+"msgid": "Press the new key for {command}. Escape stops.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Press the new second key for {command}. Escape stops.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Preview",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Previous Visibility",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Profile",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Projection:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Propagate Prefab",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Propagated to {count} linked instance",
+"plural": "Propagated to {count} linked instances",
+"ref": null
+},
+{
+"msgid": "Properties",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Property, such as energy",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Prototype materials loaded",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Prototypes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Proud",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Proxy",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pulse every entity wired to the selected one.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Push to Source",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Pushed changes to prefab source",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Put back the last change undone.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Put each face's UV scale, offset and rotation back to none\nOff, the faces keep how their texture was laid",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Put each selected brush's corner, or entity's origin, on the grid.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Put every property back to its class default",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Put the class default back",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Put the drawing plane back at the level's origin, flat.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Put the selection in the group picked in the Groups list, or the open one, groups as groups.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Put the selection on the clipboard.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Quick Bake",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Quick Play",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Quick Play cancelled",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Quick Play — Spawn Warning",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Quick Save Linked Prefab",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Quick Save Prefab",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Quick Select",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Quick Wire:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "R",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Radial Array",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Radial Menu",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Radial menu",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Radial menu, coach marks and operation replay. Off by default to keep the core loop quiet.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Radial menu: {item}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Radius",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Railing Height",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Railing Thickness",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Raise",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Raise (Y)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Raise Painted Walls",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Raise the count",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Raise the drawing plane one grid step.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Raise the height, narrow the opening, or use a flat head",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Raise the rise, so it fits in {max_steps} steps or fewer",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Raise walls round the last painted footprint.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Ramp",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Ramp / Rect",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Ramp: smooth slope; Stairs: stepped; Auto: stairs once the height difference reaches the Stair Threshold",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Random Rotation",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Re-check",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Re-hollow",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Re-hollowed at wall thickness {thickness}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Re-pick",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Re-pick Trim Run",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Re-pick faces that have one, or switch Edge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Re-pick needs the HammerForge plugin running",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Re-pick without one of them",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Re-project UVs",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Re-run every check now, including the level scan, which is too slow to\nrun on the panel's own refresh.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Re-unwraps the base UV channel. Needed when a material expects a continuous unwrap rather than per-face projection.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Ready",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rebuild each brush with vertices selected from its convex hull, when it is no longer convex.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rebuild or redraw the brush and try again",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rebuild the selected linked copy from its prefab, dropping its changes.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rebuild the selected structure from the settings in its section.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Recent",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rect",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Redo",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Refresh",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Refresh Prototypes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rem Sel",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Remove",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Remove Array",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Remove Favorite",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Remove Output",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Remove Unused",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Remove Variant",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Remove Variant...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Remove displacement from selected face",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Remove from Group",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Remove scatter preview",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Remove selected brushes/entities from the highlighted visgroup",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Remove selected brushes/entities from their group",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Remove this cordon. The last one cannot go",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Removed duplicate array",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Removed output connection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Removed {count} I/O connection targeting deleted brush '{brush}'",
+"plural": "Removed {count} I/O connections targeting deleted brush '{brush}'",
+"ref": null
+},
+{
+"msgid": "Removed {count} I/O connection targeting deleted entity '{entity}'",
+"plural": "Removed {count} I/O connections targeting deleted entity '{entity}'",
+"ref": null
+},
+{
+"msgid": "Removed {count} unused material",
+"plural": "Removed {count} unused materials",
+"ref": null
+},
+{
+"msgid": "Rename",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rename Group",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rename Layer",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rename Preset",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rename Visgroup",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rename the highlighted visgroup",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Repeat Last Brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Repeat Last Command",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Repeat Run",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Repeat Run stopped at step {step} of {steps}, {command}: {reason}. Nothing was changed",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Repeat Run: {commands}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Repeat Run: {run}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Repeat stopped",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Repeat the last rectangle as a floor with walls round it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Repeat {brush}: click to place, Esc or right-click to stop",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Repeat: {command}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Repeats",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Replace Material",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Replace Material needs a level",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Replace Material...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Replace Prefab",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Replace Structure Preset",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Replace the selected brushes with one brush around them all, touching or not.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Replace with",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Replace {brushes} and {entities} with '{title}'?",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Replace {count} brush with one brush around it?",
+"plural": "Replace {count} brushes with one brush around them all?",
+"ref": null
+},
+{
+"msgid": "Replace...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Replaced {from} with {to} on {count} face",
+"plural": "Replaced {from} with {to} on {count} faces",
+"ref": null
+},
+{
+"msgid": "Replay",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Report a Problem",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rescan prefab directory",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Reset",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Reset Grid",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Reset Projected UVs",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Reset Rotation",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Reset Rotation (Alt+R)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Reset UVs",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Reset to Default",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rest the pointer on a vertex, a midpoint or a centre first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rest the pointer on a vertex, midpoint or centre and guides run from it along the world axes; a point placed near one lines up with it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Restart the interactive getting-started guide",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Restricts editing and baking to a box, for working on one room of a large level.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Right",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Ring Segments",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Ring: a piece {across} across is a sliver, too thin to build",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Ring: a sweep of {sweep} degrees is more than a full turn",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Ring: a tube of {tube_segments} sides cannot be built",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Ring: a tube radius of {tube} reaches the centre of a {radius} ring",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Ring: needs at least one segment",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Ring: radius must be greater than zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Ring: sweep must not be zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Ring: tube radius must be greater than zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Ring: {sweep} degrees across {count} segment is too coarse to stay convex",
+"plural": "Ring: {sweep} degrees across {count} segments is too coarse to stay convex",
+"ref": null
+},
+{
+"msgid": "Rings",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rise",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rise:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rise: each step climbs Rise. Total: Steps share the Total. Fit: the fewest steps no higher than Rise that climb the Total",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Risers in the first flight, the last onto the landing. Used by a turn",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Room (H)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rotate",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rotate 90",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rotate CCW",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rotate CW",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rotate clockwise about the locked axis, or Y",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rotate counter-clockwise about the locked axis, or Y",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rotate instances to match terrain normal",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rotate step is zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rotate: brush not found",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rotate: no brush ID provided",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rotate: the angle must be finite",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rotated {angle}°",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rotation and scale applied",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Rotation cleared",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Run Command Script",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Run Script...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Run Trim Along Faces",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Run Trim Along Faces: pick the wall faces first — enter Face Select and click them",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Run a skirting or cornice along the wall faces picked in Face Select.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Run a text file of commands, one a line, each its own undo step.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Run along the faces' bottom edges, a skirting, or their top edges, a cornice",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Run cleared: the next command starts a new one",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Run guides from the snap point under the pointer, or stop. Resting the pointer there does the same.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Run the last command again on the current selection, with the same settings.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Safety net",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Same plane only",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Sample a face's material and its whole look, for Apply Last Texture and Apply Picked Look.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save .hflevel",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save HammerForge log",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save Level refused: this level {newer}. Saving it here would drop what that build added.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save Library",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save Linked",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save Material Library",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save Selection as Prefab",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save View",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save View: name the view first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save a .tscn the game loads: the same geometry and the same real lights,\ndoors and triggers as a playtest, with no debug player, sun or environment",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save as live-linked prefab (edits propagate)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save current selection as prefab",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save failed: {file}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save into the project, so the team has it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save the material to disk before starring it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save the selected brushes and entities as a prefab.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save the selection as a prefab and make it a linked copy of the file.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save this entity's connections as a new preset",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save {structure} Preset",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Save...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Saved .hflevel",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Saved material library",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Saved prefab: {name}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Saved prefab: {name} (linked)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Saved settings",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Saved {saved} materials; {count} had no path and was left empty",
+"plural": "Saved {saved} materials; {count} had no path and were left empty",
+"ref": null
+},
+{
+"msgid": "Saved, but no material had a path to record",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Saved.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Saved: {file}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Saving .hflevel...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Scale",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Scale Vertices",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Scale Vertices...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Scale Vertices: select vertices first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Scale multiplier for displacement heights",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Scale rejected: each factor has to be more than 0",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Scale the selected vertices by typed factors, about their middle or the picked pivot.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Scan for bake problems: degenerate brushes, floating cuts, overlapping cuts",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Scatter",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Scatter preview: {count} instances ({filtered} filtered)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Scatter: {what} at this density is {count} instances",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Scattered {count} instance",
+"plural": "Scattered {count} instances",
+"ref": null
+},
+{
+"msgid": "Sculpt:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Search actions...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Search examples...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Search prefabs...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Search textures...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Searchable keyboard shortcut reference",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Seed",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Segments",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select (S)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select ({key})\nClick a brush; Shift adds to selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select All",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select Brushes Using This",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select Column",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select Faces Using This",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select Group",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select Group: select a linked face first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select Group: the selected face is not linked to any other",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select Inside",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select Inside, with the selected brush's footprint running from the bottom of the level to the top.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select Linked Copies",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select Linked Faces",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select Partly Inside",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select Similar",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select Terrain Texture",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select Touching",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select With This Brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select a brush first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select a brush or entity first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select a brush to clip",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select a brush to hollow",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select a brush to use these tools",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select a displaced face first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select a face first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select a face to cut along, then clip",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select a face, brush or entity first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select a group to open",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select a group to rename",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select a mesh resource for scattering",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select a piece of a structure to detach it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select a piece of a structure to update it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select a prefab in the Prefab Library first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select a quad face first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select all brushes in visgroup '{name}'",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select an edge first (edge sub-mode)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select an entity to add output",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select at least 2 brushes to intersect",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select at least 2 brushes to merge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select at least 2 brushes to wrap in a hull",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select brushes first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select brushes first to convert to heightmap",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select brushes or entities by a typed rule, such as class is light_point and energy > 2.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select brushes to bake",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select brushes to define play area",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select brushes to tie",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select every brush and entity in view.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select every brush at least partly inside the selected brush.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select every brush that touches or overlaps the selected brush.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select every brush wholly inside the selected brush, and every entity in it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select every copy linked to the selected copy's prefab.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select every face linked with the selected face.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select every one of the brushes inside another",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select every one of the cuts that cut nothing",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select every one of the later brushes of near pairs",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select multiple brushes before merging",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select nothing: brushes, entities and faces.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select only brushes to use brush editing tools.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select part of an array first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select the brushes whose faces against solids to hide",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select the faces for {command}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select the faces to give the picked look to",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select the faces to make Hidden",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select the faces to make Normal",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select the faces to put in a smoothing group",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select the faces, brushes or entities like the ones selected, on what Selection Filters ticks.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select the picked face's material in the material browser.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select two or more things to group: a group counts as one",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select what is not selected, and drop what is.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select what to repeat the run on",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select {name}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Select {name} and {other}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Selected brush is not part of an array",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Selected faces and brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Selected the {count} face linked with it",
+"plural": "Selected the {count} faces linked with it",
+"ref": null
+},
+{
+"msgid": "Selected {count} brush using {material}",
+"plural": "Selected {count} brushes using {material}",
+"ref": null
+},
+{
+"msgid": "Selected {count} face",
+"plural": "Selected {count} faces",
+"ref": null
+},
+{
+"msgid": "Selected {count} face using {material}",
+"plural": "Selected {count} faces using {material}",
+"ref": null
+},
+{
+"msgid": "Selected {count} node",
+"plural": "Selected {count} nodes",
+"ref": null
+},
+{
+"msgid": "Selected {count} object",
+"plural": "Selected {count} objects",
+"ref": null
+},
+{
+"msgid": "Selected {count} similar brush",
+"plural": "Selected {count} similar brushes",
+"ref": null
+},
+{
+"msgid": "Selected {count} similar entity",
+"plural": "Selected {count} similar entities",
+"ref": null
+},
+{
+"msgid": "Selected {count} similar face",
+"plural": "Selected {count} similar faces",
+"ref": null
+},
+{
+"msgid": "Selected {count} similar object",
+"plural": "Selected {count} similar objects",
+"ref": null
+},
+{
+"msgid": "Selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Selection Edge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Selection Filters",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Selection Filters...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Selection only",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Selection size hidden",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Selection size shown",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Selection: the centre of the selected objects. World Origin: (0, 0, 0). Active: the first selected object. Pick: a brush vertex, edge midpoint or face centre you click in the viewport, marked with a cross; Pick Pivot (Alt+P) picks again, Clear Pivot (Shift+Alt+P) goes back to Selection.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set 0 for a flush frame",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set Autosave Path",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set Before landing from 1 to {last}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set Grid Snap",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set Ring Segments to 1 or more",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set a grid size first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set a positive Total",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set a positive depth",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set a positive landing depth",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set a positive outer radius",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set a positive radius",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set a positive thickness",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set a positive tube radius",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set a positive wall thickness",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set a positive {field}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set an inner radius, or turn the post off",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set as Active Material",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set from Selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set rings to 1 or more",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set segments to 1 or more",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set steps to 1 or more",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set the grid step to a value.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Set this entity's values from a named preset, as one undo step",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Settings file not found",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Settings saved under a name for this command",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Settings: '{key}' is a {type}, not a value this setting takes. The current one is kept.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Sew",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Sew adjacent displacements sharing a sew group",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Sew group ID (-1 = none)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Shape",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Shape Box",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Shape Cone",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Shape Cylinder",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Shape Sphere",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Shear",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Shear Tool",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Shear: select brushes or entities first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Shell the selected brush into walls of the set thickness, after a preview.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Shift over a snap point starts or ends guides from it, in place of resting the pointer there.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Shift takes a guide point",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Shortcut HUD",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show All",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show Face Direction",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show Hidden",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show Material in Browser",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show Selection Size",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show accepted (0)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show accepted ({count})",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show agent changes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show annotations explaining the design",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show debug messages. The number is how many arrived this session.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show density preview at current selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show dimensions",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show errors. The number is how many arrived this session.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show every kind again",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show exactly that many repeats, ending at both edges",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show grid",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show info messages. The number is how many arrived this session.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show only lines containing this text.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show only the selection, whatever visgroups it is in.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show only the visgroups the selection is in.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show or Hide Brush Entities",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show or Hide Clip Brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show or Hide Cordons",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show or Hide Cut Brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show or Hide Decals",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show or Hide Hidden Faces",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show or Hide I/O Wires",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show or Hide Point Entities",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show or Hide Prefab Copies",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show or Hide Structures",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show or Hide Triggers",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show or Hide World Brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show or hide the grid.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show or hide the operation replay timeline, when Power-user overlays are on.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show or hide the texture gizmo, which slides, stretches and turns a face's texture by dragging.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show selection size",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show the Paint tab's count of whole repeats across the selected faces.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show the bake as a wireframe over the brushes, or stop showing it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show the selected Hidden faces again, in the material they had.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show the settings the last command ran with, to change them and make its step again.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show warnings. The number is how many arrived this session.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show what Hide Selection and an isolate hid.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show what an isolate hid.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show what changed since another .hflevel, outlined in the viewport and listed in the Console.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Show what each switch does under its name. Turn off to fit more on\nscreen — the same text stays on the tooltips.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Shown brushes only",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Shown in the editor. The level and the bake are not changed.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Shows what a cut brush will remove before you commit the cut.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Shrink Selection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Shrink dropped {count} brush",
+"plural": "Shrink dropped {count} brushes",
+"ref": null
+},
+{
+"msgid": "Shrink dropped {count} face",
+"plural": "Shrink dropped {count} faces",
+"ref": null
+},
+{
+"msgid": "Side",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Sides",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Sides around the tube. More sides, rounder tube",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Similar brushes must have the same {property}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Similar entities must have the same {property}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Similar faces must have the same {property}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Size",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Size at cursor",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Skip Step",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Skip This Version",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Skip hidden visgroups and invisible brushes during bake",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Skipped {count} unreadable entry in this level",
+"plural": "Skipped {count} unreadable entries in this level",
+"ref": null
+},
+{
+"msgid": "Skips hidden visgroups and invisible brushes. Fast iteration on one area.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Slab",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Slides the grid under the cursor along its current plane without changing its height.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Slot B",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Slot C",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Slot D",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Smaller .hflevel files. Turn off to read or diff a save as plain text.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Smooth",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Smooth entire displacement surface",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Smooth failed — face has no displacement",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Smoothing",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Smoothing group of the selected faces. 0 shades them flat; faces in the same group above 0 shade round where they meet, across brushes, in the bake",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Snap Vertices to Grid",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Snap Vertices to Grid: select vertices first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Snap presets, snap targets, axis locks, and collision layer.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Snap rejected: finish the drag first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Snap rejected: two vertices of a brush would land on one grid point",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Snap to Grid",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Snap to Grid (Ctrl+B)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Snap to Grid: grid snap is off",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Snap:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Snapped to the grid",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Solid",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Solid brush | Toggle Solid/Cut: {key}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Solid fills under each step to the base; Open leaves floating treads",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Some kinds are hidden by View Filters. Click to show them all",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spatial chunk size for bake grouping (0 = no chunking)\nThe status board recommends one once the level is big enough to want it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spatial grouping for baked meshes. 0 bakes the level as one piece.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spawn debug",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spawn fixed — launching playtest",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spawn is valid",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spawn issues: {issues}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spawn moved clear of the brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spawn preview cancelled because the level could not be baked",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spawn validation cancelled because the level could not be baked",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spawn warning: {issues}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spawn was removed during bake",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Sphere",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spiral stairs: a newel post needs an inner radius to occupy",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spiral stairs: a newel post {across} across is thinner than a brush can be",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spiral stairs: a tread turning {turn} degrees is not convex",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spiral stairs: a tread {narrowest} across at its narrowest is thinner than a brush can be",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spiral stairs: an inner radius of {inner} leaves no tread inside {outer}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spiral stairs: inner radius cannot be negative",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spiral stairs: needs at least one tread",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spiral stairs: outer radius must be greater than zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spiral stairs: rise cannot be negative",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spiral stairs: tread thickness must be greater than zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spiral stairs: treads that turn through zero degrees sit on top of each other",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spiral stairs: {steps} treads is more brushes than a staircase should be",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spline",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spline scatter requires 2+ selected nodes to define the path",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Split Edge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Split Edge: select one edge first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Split Edge: the edge is no longer on its brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Split the selected brush in two across its middle, after a preview.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Split the selected edge at its middle.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Spreads the bake across cores. Turn off only to rule threading out while chasing a bake bug.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Square",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stair Threshold:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stair step height (world units)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs: a landing after {before} of {steps} risers leaves no flight after it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs: a nosing cannot be negative",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs: a nosing of {nosing} reaches over the whole tread below",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs: a nosing {thickness} thick runs into the step below a {rise} riser",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs: a solid step's nosing {size} {measure} is thinner than a box can be",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs: a tread {thickness} thick is deeper than the whole {rise} climb",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs: an L landing {landing} deep is shallower than the {width} wide flight that leaves it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs: climbing {total} in risers of {rise} or less takes {steps} steps",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs: needs at least one step",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs: the gap cannot be negative",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs: the landing must be deeper than zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs: the total height must be greater than zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs: tread thickness must be greater than zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs: {field} must be greater than zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs: {pieces} pieces is more brushes than a staircase should be",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs: {steps} steps is more brushes than a staircase should be",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stairs: {steps} steps of {rise} make a solid first step thinner than a box can be",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stamp Painted Room",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stamp a room using the last Rect size",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Start",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Start Disabled",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Start building with HammerForge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Start here: create the Starter Level above.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Start the Clip tool, which cuts the selected brushes along a plane you place.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Start the Decal tool, which places a decal on the surface you click.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Start the Hull tool: click points, or a face's corners, and Enter makes one brush around them.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Start the Measure tool, which draws rulers between points.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Start the Path tool, which builds a corridor of brushes along the points you click.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Start the Polygon tool: click an outline on the ground, then drag its height.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Start the Shear tool: drag a handle on a side of the selection's box to lean everything between.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Starting at the nearest clear spot to the camera",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Static World (Layer 1) - the player walks on it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Status: Attention",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Status: Not measured",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Status: OK",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Status: Problem",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Step H:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Step Height",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Step the I/O wires through none, all, the selection's chain and its own.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Step {step} of {steps}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Step:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Steps",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Steps collide as they look. Ramp bakes a smooth slope over each flight, for a player that cannot step up",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Steps collide as they look. Ramp bakes a smooth slope up the treads, for a player that cannot step up",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Step°:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stop every guide from tracked points.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stop the drag in progress and clear any typed number.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stop these walls being re-shelled, and keep them as ordinary brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stop this array being rebuilt, and keep its copies as ordinary brushes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stop this structure being rebuilt, and keep its brushes as ordinary geometry",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stretch the texture across the selected faces' height only.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stretch the texture across the selected faces' width only.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Stretch the texture to fit the selected faces.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Strip",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Structure detached — its brushes are ordinary geometry now",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Structure preset {name} deleted",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Structure preset {name} saved. Commit {file} to share it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Structure preset {name} updated. Commit {file} to share it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Structure section set back to the selected {structure}. Change a setting and press Update",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Structure: '{type}' could not check those settings",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Structure: '{type}' is not a structure type",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Structure: '{type}' produced no geometry",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Structure: no structure with id '{generator_id}'",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Structure: system unavailable",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Structure: those settings produce no geometry",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Study This",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Study: {title}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Subdivision: 2=5x5, 3=9x9, 4=17x17\nUsed by Create, and by Apply for a face that already has a displacement",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Surface",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Surface Paint",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Swap",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Swap one material for another on every face that wears it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Sweep",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Sweep Faces",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Sweep: there are no faces to sweep",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Sweep: {folded} of {pieces} pieces fold back on themselves",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Swept into {count} piece, grouped as {group}",
+"plural": "Swept into {count} pieces, grouped as {group}",
+"ref": null
+},
+{
+"msgid": "Switch the next brush you draw between Solid and Cut.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Switch the selected prefab copy to its next variant.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Switch to Draw, which makes brushes with two clicks.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Switch to Extrude Down, outside Paint and Vertex modes.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Switch to Extrude Down: drag a face to push a cut into it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Switch to Extrude Up: drag a face to grow a brush out of it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Switch to Extrude, outside Paint and Vertex modes: up, or down when its Direction says so.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Switch to Select, which picks brushes and entities.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Tag:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Take a compare's outlines off the viewport.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Take back the last change.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Take the compare's outlines off the viewport",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Take the selected groups apart one level.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Take the selection out of the group picked in the Groups list, or the open one, and leave the rest of it.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Teleport spawn to current editor camera position and play",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Test",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Test Level  (Bake + Play)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Test cancelled because the level could not be baked",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Test cancelled because the selected area could not be baked",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Tex Pick",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Texel Size",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Texture Gizmo",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Texture Gizmo: drag in the viewport to slide, stretch and turn the texture",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Texture Gizmo: pick faces in Face Select Mode to see it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Texture Lock",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Texture Path",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Texture Picker",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Texture Picker cancelled",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Texture Picker: click a face to sample its material",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Texture lock",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Texture...",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "That array's brushes are no longer in the level",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "That brush is locked",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "That structure is no longer in the level",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The arrow keys move the selection along the world axis nearest their direction on screen. Off, Up is always -Z and Right +X.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The bake options are already on {profile}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The bake profile Export Game Scene bakes with. The level's own options\ncome back afterwards, with no undo step, so editing carries on as it was",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The brush's size beside the cursor while you draw, and the depth while you extrude. A typed number shows in brackets.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The cordon the bounds below edit",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The core loop is Draw -> Test Level. Paint and Objects are optional; open Learn or Actions whenever you want more.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The face on show had changed; drag the corner again",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The files of paint regions {regions} could not be brought up to date; they stay loaded so their old paint is not read back",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The form opens in your browser. Nothing is sent until you submit it there.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The height the stair climbs, floor to floor. Used by Total and Fit",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The highlighted visgroup stays visible and editable, and no bake or export takes it: guide brushes, a scale figure, a reference copy",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The highlighted visgroup's brushes and entities are drawn faded, and nothing selects or changes them: no tool, command or agent. Godot's lock in the Scene dock does the same",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The hole down the middle. Zero makes treads that meet at the axis",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The key reminders overlaid on the 3D viewport.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The level's entity definitions name no FGD to convert",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The list already uses {name}. Save under another name",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The materials the level's faces wear, and how many faces wear each",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The next click snaps only to a brush's centre, then every snap that was on returns.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The next click snaps only to a vertex, whatever snaps are on, then they all return.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The next click snaps only to the foot of a perpendicular on an edge, then every snap returns.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The next click snaps only to the grid, even with Grid off, then every snap that was on returns.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The next click snaps only to the middle of an edge, then every snap that was on returns.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The next pick takes X and Z from the snap point under the pointer, and its height from where it lands.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The palette is already empty",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The picked face's texture alignment cannot be laid on another face",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The picked material is no longer in the palette — pick it again with T",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The prefab file could not be read",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The property Property compares",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The selected entities' colours differ",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The selected faces already have the picked look",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The selected faces are edge on or Cylindrical; use the UV boxes for them",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The shape the trim shows cut square across",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The space between the two flights of a U, which the landing spans",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The steepest slope an agent can walk, in degrees. The same question for ramps.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "The tallest step an agent can walk up. Below the stair height this level builds, and nothing in the game can use its stairs.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "There is nowhere near to move it. Play anyway, or cancel and move it by hand?",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "This cordon's name",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "This is meant: stop listing it until what it names changes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "This level keeps only its baked geometry in the scene, and {file} is not there, so its brushes could not be loaded.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "This prefab has no variants beyond its base.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "This scene has no HammerForge level. Use Create Starter or Create Empty in the dock.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Those faces are Hidden already",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Those faces are Normal already",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Thumbnail size",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Tick what similar brushes match on in Selection Filters",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Tick what similar entities match on in Selection Filters",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Tick what similar faces match on in Selection Filters",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Tie",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Tie the selected brushes to a brush entity class, such as a trigger or a door.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "To Ceiling (Ctrl+Shift+C)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "To Floor (Ctrl+Shift+F)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "To:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Toggle Face X-ray",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Toggle Favorite",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Toggle Grid",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Toggle Highlight Connected — pulse linked entities",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Toggle Paint Mirror X",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Toggle Paint Mirror Z",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Toggle Paint Mode",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Toggle Paint Mode ({key})",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Toggle Solid / Cut",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Toggle Solid/Cut: click to switch",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Tool settings are back to their defaults",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Tools",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Top",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Total",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Track Point for Guides",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Transform",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Tread",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Treat as One",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Trigger Only (Layer 3) - the player falls through",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Trim Flip",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Trim Height",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Trim Material",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Trim Profile",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Trim Run: its faces have no bottom edge to run along",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Trim Run: its faces have no top edge to run along",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Trim Run: {face} is {length} long, too short for trim {width} wide to turn its corners",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Trim Run: {field} must be greater than zero",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Trim Run: {first} and {second} meet back to back, so the trim cannot turn there",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Trim Segments",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Trim Width",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Try 180 degrees for a half arch",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Try 30 degrees a step",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Try 360 degrees for a whole ring",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Try 360 for a whole dome",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Tube Radius",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Tube Segments",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Turn",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Turn Vertex mode on or off, to move the selected brushes' corners and edges.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Turn floor Paint mode on or off.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Turn floor Paint mode on.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Turn the floor grid about up. 0 is the world's grid",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Turn the selection a step clockwise.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Turn the selection a step counterclockwise.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Turn the selection back to no rotation.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Turn the texture a quarter turn on the selected faces.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Turn the texture to run along an edge of each selected face, the next edge each time.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Turn the texture to run along an edge of each selected face. Press again for the next edge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Type a command and its values, such as hollow 0.125",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Type a command and its values, such as hollow 0.125, on a line over the viewport.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Type a name to save the settings under",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Type a place and press Enter, or leave the field, to move the vertex there",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Type a place for one selected vertex at a time",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Type a size greater than 0",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Type number + Enter during drag for exact size",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Type:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "UV Flip",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "UV Flip U",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "UV Flip V",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "UV Justify",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "UV Operations",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "UV Rotate 90",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "UV Transform:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "UV offset X",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "UV offset Y",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "UV rotation in degrees",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "UV scale X",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "UV scale Y",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Un-accept",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Undo",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Ungroup",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Ungroup (Ctrl+U)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Unlink",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Unlink Faces",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Unlink Prefab Copy",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Unlink: none of the selected faces is linked",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Unlink: select the faces to unlink first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Unlinked the selected faces",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Unlinked: the copy is ordinary brushes and entities now",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Untick to hide every one in the editor",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Untie",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Untie the selected brushes from their brush entity, so they are plain world brushes.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Unwrap UV0",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Up",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Update Structure",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Update {structure}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use 0 for X, 1 for Y or 2 for Z",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use 0 for flights that touch",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use 0 for no nosing",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use 360 degrees or less",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use 90 for a hemisphere",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use Picked",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use a Slab of {rise} or less, or no nosing",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use a nosing under the {tread} tread",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use a thickness below the total rise",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use a thickness below {radius}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use a thickness less than {largest}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use a tube radius below {radius}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use an Inner R of {least} or more, or turn the post off",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use an inner radius below {outer}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use at least 3 segments",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use at least {needed} ring segments for this sweep",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use at least {needed} segments for this arc",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use fewer steps, or no nosing on a solid flight",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use fewer than {segments} segments, or a wider opening",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use zero for a flat fan of treads",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use zero for treads that meet",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use {field} of {min_piece} or more, or Open fill",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use {max_step_degrees} degrees or fewer a step",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use {max_steps} steps or fewer",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use {max_steps} steps or fewer, or build the flight in sections",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use {min_segments} to {max_segments} segments",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use {min_tube_segments} to {max_tube_segments} tube segments",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Use {radius} for a solid dome, or less for a shell",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Used on {count} face",
+"plural": "Used on {count} faces",
+"ref": null
+},
+{
+"msgid": "V",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Validate Level",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Validate first, then Bake or Quick Play",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Validate leaves out: {check}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Validate lists each To Do note not marked Done. Kept in the level, so everyone's check of it agrees.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Validate runs: {check}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Validate warns about open To Do notes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Validate, bake optimized, and launch as playable scene",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Validate: fixed {fixed}, no issues left",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Validate: fixed {fixed}, {count} remaining",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Validate: no issues found",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Validate: {count} issue",
+"plural": "Validate: {count} issues",
+"ref": null
+},
+{
+"msgid": "Valve 220",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Variant to remove:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Variant: {variant}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Vertex",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Vertex Clip Convex",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Vertex Edit",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Vertex Edit (V)\nSelect and drag brush vertices",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Vertex Edit ({key})\nSelect and drag brush vertices",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Vertex Editing",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Vertex Exit",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Vertex Merge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Vertex Split",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Vertex Split Edge",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Vertex Sub-mode",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Vertex Submode",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Vertex snap (brush corners)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "View name",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Viewport",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Views:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Visgroup name",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Visibility states saved with the level",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Visible only",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "WASD move\nShift sprint\nSpace jump\nCtrl crouch\nEsc capture mouse",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "WASD to move. Esc to release mouse.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wait Time",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wall",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wall thickness {wall_thickness} leaves no room inside the brush",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wall:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Warning  {message}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Warnings",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "What survives a crash, and what tells you why one happened.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "What to build",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "What you see while building. None of these change the level.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Where",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Whether toasts, the HUD and the context toolbar slide and fade\nFollow system does what the system's own setting asks",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Which kinds of check Validate runs. Kept for the whole project in hammerforge_presets/validation_checks.json",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Which physics layer the baked world is on. Godot's own bodies and rays default to layer 1, so anything else needs a game that looks there.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Which strip of the trim sheet, counted down from the top",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Which way the stair turns at a landing, seen walking up it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Whole level",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Whole repeats across; 0 keeps the texture's aspect",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Whole repeats down; 0 keeps the texture's aspect",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Why this is fine, such as decorative, not walked",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Widen the radius or cut more segments",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Widen the structure or add segments",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Width",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Width:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wire Connection",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wire I/O at bake",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wired: {output} → {target}.{input}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wireframe",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wires:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wiring below is for {name}, the first of them.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Workflow",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "World",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wrap",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wrap Texture",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wrap ended",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wrap ended: the face the texture came from is gone",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wrap needs the HammerForge plugin running",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wrap: click a face beside the selected one to carry its texture over. Esc or right click ends",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wrap: no face under the cursor",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wrap: open a level first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wrap: select the face whose texture to carry on first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wrap: the selected face's brush has no id to keep",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wrap: {reason}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wrapped, with the {axes} scale changed to meet the edge: this face measures it differently",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wrapped. Click the next face, or Esc to end",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Write Defaults",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Write every entity in this scope to a CSV, one row each, one column per property.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Write the entity classes the level reads from an FGD as an entities.json beside it, to edit them in that form.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Write the lines currently shown to a text file.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Write the selected linked copy's changes back to its prefab file.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Writes a .hflevel snapshot on a timer, separate from Godot's scene saving.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Wrote {count} entity class to {file}. Point the level's entity definitions at it to edit them as JSON",
+"plural": "Wrote {count} entity classes to {file}. Point the level's entity definitions at it to edit them as JSON",
+"ref": null
+},
+{
+"msgid": "X",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "X and Z from the point taken, height from here",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "X offset per copy",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "X-ray",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Y",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Y offset per copy",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "You have {count} pending cut — try 'Commit Cuts' before baking",
+"plural": "You have {count} pending cuts — try 'Commit Cuts' before baking",
+"ref": null
+},
+{
+"msgid": "You're ready",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Z",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "Z offset per copy",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "and {count} more",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "centre",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "could not read {file}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "e.g. wooden, metal, ornate",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "entity_name",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "func_detail",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "func_wall",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "left out {count} hidden",
+"plural": "left out {count} hidden",
+"ref": null
+},
+{
+"msgid": "midpoint",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "mixed",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "name (optional)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "none",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "of",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "paint on {count} face",
+"plural": "paint on {count} faces",
+"ref": null
+},
+{
+"msgid": "param",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "perpendicular",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "player_start already exists — select and move it instead",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "point",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "spacing = offset",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "the bake options of {count} brush",
+"plural": "the bake options of {count} brushes",
+"ref": null
+},
+{
+"msgid": "the hand laid UVs of {count} face",
+"plural": "the hand laid UVs of {count} faces",
+"ref": null
+},
+{
+"msgid": "the material of {count} face",
+"plural": "the material of {count} faces",
+"ref": null
+},
+{
+"msgid": "the properties of {count} entity",
+"plural": "the properties of {count} entities",
+"ref": null
+},
+{
+"msgid": "the sculpt of {count} face",
+"plural": "the sculpt of {count} faces",
+"ref": null
+},
+{
+"msgid": "the shape of {count} brush",
+"plural": "the shape of {count} brushes",
+"ref": null
+},
+{
+"msgid": "the smoothing of {count} face",
+"plural": "the smoothing of {count} faces",
+"ref": null
+},
+{
+"msgid": "the texture groups of {count} face",
+"plural": "the texture groups of {count} faces",
+"ref": null
+},
+{
+"msgid": "the texture settings of {count} face",
+"plural": "the texture settings of {count} faces",
+"ref": null
+},
+{
+"msgid": "the wires of {count} entity",
+"plural": "the wires of {count} entities",
+"ref": null
+},
+{
+"msgid": "trigger_multiple",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "trigger_once",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "vertex",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "x",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "x2",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{action}: select a visgroup first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{axis_a} from {source_a}, {axis_b} from {source_b}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{axis} must be a number.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{brushes} + {entities}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{brushes} selected",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{brushes}, {entities}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{chord} is already {commands}. Swap the keys, take it off {commands}, or leave it as it was.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{chord} is taken by {commands} ahead of every binding. Choose another key.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{command} needs the HammerForge plugin running",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{command} requires a brush-only selection; entities were left unchanged.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{command} requires an entity-only selection; brushes were left unchanged.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{command} will be available when the current bake finishes",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{command}: finish the drag first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{command}: select the faces to align first",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{command}: select the one brush to select with",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{command}: the selected faces are aligned that way already",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{command}: the selected {structure} is not built along faces",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{command}: two vertices of a brush would land on one point",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{command}: {count} selected",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{copies} copy of {brushes}",
+"plural": "{copies} copies of {brushes}",
+"ref": null
+},
+{
+"msgid": "{count} Hidden face",
+"plural": "{count} Hidden faces",
+"ref": null
+},
+{
+"msgid": "{count} bake option",
+"plural": "{count} bake options",
+"ref": null
+},
+{
+"msgid": "{count} brush",
+"plural": "{count} brushes",
+"ref": null
+},
+{
+"msgid": "{count} brush entity",
+"plural": "{count} brush entities",
+"ref": null
+},
+{
+"msgid": "{count} brush inside another",
+"plural": "{count} brushes inside another",
+"ref": null
+},
+{
+"msgid": "{count} copies",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{count} copy of {prefab} in the level",
+"plural": "{count} copies of {prefab} in the level",
+"ref": null
+},
+{
+"msgid": "{count} cordon",
+"plural": "{count} cordons",
+"ref": null
+},
+{
+"msgid": "{count} cut",
+"plural": "{count} cuts",
+"ref": null
+},
+{
+"msgid": "{count} cut that cuts nothing",
+"plural": "{count} cuts that cut nothing",
+"ref": null
+},
+{
+"msgid": "{count} entity",
+"plural": "{count} entities",
+"ref": null
+},
+{
+"msgid": "{count} entity. A value goes on each one that has it.",
+"plural": "{count} entities. A value goes on each one that has it.",
+"ref": null
+},
+{
+"msgid": "{count} face",
+"plural": "{count} faces",
+"ref": null
+},
+{
+"msgid": "{count} face made Hidden",
+"plural": "{count} faces made Hidden",
+"ref": null
+},
+{
+"msgid": "{count} face made Normal",
+"plural": "{count} faces made Normal",
+"ref": null
+},
+{
+"msgid": "{count} floor paint layer",
+"plural": "{count} floor paint layers",
+"ref": null
+},
+{
+"msgid": "{count} group",
+"plural": "{count} groups",
+"ref": null
+},
+{
+"msgid": "{count} hidden brush overlaps and is left alone.",
+"plural": "{count} hidden brushes overlap and are left alone.",
+"ref": null
+},
+{
+"msgid": "{count} later brush of a near pair",
+"plural": "{count} later brushes of near pairs",
+"ref": null
+},
+{
+"msgid": "{count} line",
+"plural": "{count} lines",
+"ref": null
+},
+{
+"msgid": "{count} locked brush overlaps and is left alone.",
+"plural": "{count} locked brushes overlap and are left alone.",
+"ref": null
+},
+{
+"msgid": "{count} locked: unlock its visgroup, or clear the lock in the Scene dock",
+"plural": "{count} locked: unlock their visgroups, or clear the locks in the Scene dock",
+"ref": null
+},
+{
+"msgid": "{count} note",
+"plural": "{count} notes",
+"ref": null
+},
+{
+"msgid": "{count} pending",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{count} piece",
+"plural": "{count} pieces",
+"ref": null
+},
+{
+"msgid": "{count} point entity",
+"plural": "{count} point entities",
+"ref": null
+},
+{
+"msgid": "{count} prefab copy",
+"plural": "{count} prefab copies",
+"ref": null
+},
+{
+"msgid": "{count} sculpt cannot follow this cut and will be dropped.",
+"plural": "{count} sculpts cannot follow this cut and will be dropped.",
+"ref": null
+},
+{
+"msgid": "{count} stair with Ramp collision kept the collision of its steps. The Console says why",
+"plural": "{count} stairs with Ramp collision kept the collision of their steps. The Console says why",
+"ref": null
+},
+{
+"msgid": "{count} structure",
+"plural": "{count} structures",
+"ref": null
+},
+{
+"msgid": "{count} visgroup",
+"plural": "{count} visgroups",
+"ref": null
+},
+{
+"msgid": "{entities} selected",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{entity}, placed with the {preset} preset",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{export} export left out {count} in visgroups kept out of the bake",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{export} export left out {items}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{faces} on {brushes}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{faces} selected",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{field}:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{file} already exists. Replace it?",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{file} could not be added to the palette",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{file} could not be loaded as a material",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{file} could not be read. Fix it before deleting from it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{file} could not be read. Fix it before saving to it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{file} has no entity classes to convert",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{file} is not a keymap file.",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{file} is not a prefab this build can read",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{file}: {problem}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{filter} hidden",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{filter} shown",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{folded} of {count} pieces fold back on themselves: widen the radius or cut more segments",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{kind} ({count} open)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{kind} only",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{label}  ({distance} m, Enter)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{label} ({have} of {count}):",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{label}:",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{message} — {hint}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{ms} ms",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{name} (self)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{operation}: produced no geometry",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{preset} is in the settings",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{preset} is in the settings. Press Update to rebuild with it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{profile} (project)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{reason}. The settings are unchanged",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{size} m",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{source}: on it",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{source}: {distance} m along {sign}{axis}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{step}  (click Replay to undo/redo to this point)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{structure} is not built along faces, so it has no run to re-pick",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{structure} rebuilt",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{structure} was not created",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{structure} was not rebuilt",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{structure}: those settings produce no geometry",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{structure}: {problem}",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{summary}, listed under Check Bake Issues",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{tool} cannot run right now",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "{walls} walls",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "↺ CCW (R)",
+"plural": null,
+"ref": null
+},
+{
+"msgid": "↻ CW (Shift+R)",
+"plural": null,
+"ref": null
+}
+]
