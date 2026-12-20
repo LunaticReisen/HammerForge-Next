@@ -65,6 +65,12 @@ static func prepare_transition(
 	var paint_tool = root.get("paint_tool")
 	if plugin._finish_stale_paint_strokes(root, root.input_state, paint_tool):
 		cancelled = true
+	var blend_tool = plugin.get("_blend_paint_tool")
+	if blend_tool != null and bool(blend_tool.get("active")):
+		blend_tool.set_active(false, root, plugin)
+		if plugin.get("_vertex_mode") != true and plugin.has_method("_sync_vertex_gizmo_visibility"):
+			plugin._sync_vertex_gizmo_visibility(false)
+		cancelled = true
 	if plugin._vertex_drag_active and root.vertex_system:
 		root.vertex_system.cancel_drag()
 		plugin._vertex_drag_active = false

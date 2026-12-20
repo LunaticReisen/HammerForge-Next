@@ -657,25 +657,27 @@ static func _check_crash(report: Dictionary) -> Dictionary:
 	return row
 
 
-## A newer HammerForge is out (#1656). Grey, as news rather than a fault, so it
+## A newer HammerForge Next release is out. Grey, as news rather than a fault, so it
 ## never colours the headline.
 static func _check_update(notice: Dictionary) -> Dictionary:
 	var row := _row(
 		"update",
-		"HammerForge %s is out" % str(notice.get("latest", "")),
+		"HammerForge Next v%s is available" % str(notice.get("latest", "")),
 		Severity.UNKNOWN,
 		"You have %s" % str(notice.get("current", "")),
-		"Install it from the Asset Library, as you installed this one.",
+		"Download from GitHub Releases (LunaticReisen/HammerForge-Next).",
 		(
-			"Asked of the Asset Library once a day, when the editor is online and its own\n"
-			+ "update check is on. Turn it off under Safety net in Controls."
+			"Checks GitHub Releases at most once a day when online.\n"
+			+ "Manage or disable from the version menu in the header or Preferences."
 		),
 		"update_notes",
 		"What's New"
 	)
 	row["more_actions"] = [
 		{"id": "update_skip", "label": "Skip This Version"},
-		{"id": "update_later", "label": "Later"},
+		{"id": "update_snooze_7d", "label": "Snooze 7 Days"},
+		{"id": "update_snooze_30d", "label": "Snooze 30 Days"},
+		{"id": "update_disable", "label": "Disable Update Checks"},
 	]
 	return row
 

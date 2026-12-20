@@ -58,6 +58,9 @@ const HFSelectionReadoutType = preload("hf_selection_readout.gd")
 const HFTextureGizmoType = preload("hf_texture_gizmo.gd")
 const HFPluginBrushStampType = preload("plugin_brush_stamp.gd")
 const HFPluginSweepHandlesType = preload("plugin_sweep_handles.gd")
+const HFBlendMaterialHelperType = preload("systems/hf_blend_material_helper.gd")
+const HFBlendPaintToolType = preload("systems/hf_blend_paint_tool.gd")
+var _blend_paint_tool: RefCounted = HFBlendPaintToolType.new()
 var dock: DockType
 ## The Console bottom panel and the lamp that opens it from the 3D toolbar.
 ## Optional surface: if the editor refuses either, the rest of the plugin
@@ -541,6 +544,16 @@ func _wire_dock() -> void:
 			dock.connect("overlay_colors_changed", Callable(self, "_on_overlay_colors_changed"))
 		if not _ensure_selection_readout().refreshed.is_connected(dock.set_selection_info):
 			_selection_readout.refreshed.connect(dock.set_selection_info)
+		if dock.material_browser and is_instance_valid(dock.material_browser):
+			var mb = dock.material_browser
+			if mb.has_signal("blend_material_create_requested") and not mb.blend_material_create_requested.is_connected(Callable(self, "_on_blend_material_create_requested")):
+				mb.blend_material_create_requested.connect(Callable(self, "_on_blend_material_create_requested"))
+			if mb.has_signal("blend_paint_requested") and not mb.blend_paint_requested.is_connected(Callable(self, "_on_blend_paint_requested")):
+				mb.blend_paint_requested.connect(Callable(self, "_on_blend_paint_requested"))
+			if mb.has_signal("blend_inspect_requested") and not mb.blend_inspect_requested.is_connected(Callable(self, "_on_blend_inspect_requested")):
+				mb.blend_inspect_requested.connect(Callable(self, "_on_blend_inspect_requested"))
+			if mb.has_signal("blend_slot_changed") and not mb.blend_slot_changed.is_connected(Callable(self, "_on_blend_slot_changed")):
+				mb.blend_slot_changed.connect(Callable(self, "_on_blend_slot_changed"))
 	_ensure_selection_readout().set_source(_selection_readout_source)
 	_selection_readout.set_show_size(bool(_user_prefs.get_pref("show_selection_size", false)))
 
@@ -961,21 +974,21 @@ func _on_floating_drag_ended(mod_id: String, screen_pos: Vector2) -> void:
 
 func _reset_all_workspaces_layout() -> void:
 	for mod_id in _popped_windows.keys().duplicate():
-		var dst := "bottom" if mod_id == "console" else "main"
-		_move_module_between_workspaces(str(mod_id), "floating", dst, 0, "merge", false)
+		var mid := str(mod_id)
+		var dst := "bottom" if (mid == "console" or mid in HFUserPrefs.DEFAULT_BOTTOM_MODULES) else "main"
+		_move_module_between_workspaces(mid, "floating", dst, 0, "merge", false)
 	if _bottom_workspace and is_instance_valid(_bottom_workspace):
 		for mod_id in ["uv", "materials", "objects", "level"]:
-			if _bottom_workspace.has_module(mod_id):
+			if _bottom_workspace.has_module(mod_id) and not (mod_id in HFUserPrefs.DEFAULT_BOTTOM_MODULES):
 				_move_module_between_workspaces(mod_id, "bottom", "main", 0, "merge", false)
-		_bottom_workspace.apply_state({"split_mode": 0, "pane_a": ["console"], "pane_b": [], "active_a": "console"})
 	if _workspace and is_instance_valid(_workspace):
-		_workspace.apply_state({
-			"split_mode": 1,
-			"pane_a": ["uv", "objects", "level"],
-			"pane_b": ["materials"],
-			"active_a": "uv",
-			"active_b": "materials",
-		})
+		for mod_id in HFUserPrefs.DEFAULT_BOTTOM_MODULES:
+			if _workspace.has_module(mod_id):
+				_move_module_between_workspaces(mod_id, "main", "bottom", 0, "merge", false)
+	if _bottom_workspace and is_instance_valid(_bottom_workspace):
+		_bottom_workspace.apply_state(HFUserPrefs.DEFAULT_BOTTOM_WORKSPACE_LAYOUT.duplicate(true))
+	if _workspace and is_instance_valid(_workspace):
+		_workspace.apply_state(HFUserPrefs.DEFAULT_WORKSPACE_LAYOUT.duplicate(true))
 	_save_workspace_module_prefs()
 	HFPluginConsoleType.focus_dock(self)
 
@@ -1309,6 +1322,8 @@ func _exit_tree():
 	HFPluginMcpType.teardown(self)
 	_clear_drag_preview()
 	cancel_inset_tool()
+	if _blend_paint_tool != null:
+		_blend_paint_tool.cleanup(active_root)
 	_clear_paint_overlay()
 	_cancel_selection_gesture()
 	_brush_reconcile_queued = false
@@ -2717,9 +2732,22 @@ func _set_godot_3d_mode_temporary(mode_idx: int) -> void:
 func _sync_vertex_gizmo_visibility(hide_handles: bool) -> void:
 	if brush_gizmo_plugin != null and "vertex_edit_hide_handles" in brush_gizmo_plugin:
 		brush_gizmo_plugin.set("vertex_edit_hide_handles", hide_handles)
+	var seen: Dictionary = {}
 	for node in hf_selection:
 		if is_instance_valid(node) and node is Node3D:
-			(node as Node3D).update_gizmos()
+			var id: int = node.get_instance_id()
+			if not seen.has(id):
+				seen[id] = true
+				(node as Node3D).update_gizmos()
+	if Engine.is_editor_hint():
+		var ei := EditorInterface.get_selection()
+		if ei != null:
+			for node in ei.get_selected_nodes():
+				if is_instance_valid(node) and node is Node3D:
+					var id: int = node.get_instance_id()
+					if not seen.has(id):
+						seen[id] = true
+						(node as Node3D).update_gizmos()
 
 
 func set_edit_submode(
@@ -2731,10 +2759,13 @@ func set_edit_submode(
 		cancel_object_stamp()
 	var already_object := (
 		not _vertex_mode
+		and (_blend_paint_tool == null or not bool(_blend_paint_tool.active))
 		and (dock == null or (not dock.is_face_select_mode_enabled() and dock.get_tool() == 1))
 	)
 	if already_object and mode_name != "object":
 		_sync_preferred_godot_object_mode()
+	if mode_name != "blend_paint" and _blend_paint_tool != null and bool(_blend_paint_tool.active):
+		_blend_paint_tool.set_active(false, root, self)
 	match mode_name:
 		"object":
 			if already_object and toggle_native_if_already_object:
@@ -2774,6 +2805,25 @@ func set_edit_submode(
 			if dock and dock.face_select_mode:
 				if not dock.face_select_mode.button_pressed:
 					dock.face_select_mode.button_pressed = true
+		"blend_paint":
+			var already_blend := _blend_paint_tool != null and bool(_blend_paint_tool.active)
+			if brush_gizmo_plugin != null and brush_gizmo_plugin.has_method("cancel_active_handle_action"):
+				brush_gizmo_plugin.call("cancel_active_handle_action")
+			HFPluginToolModes.close_face_select(self)
+			HFPluginToolModes.deactivate_external(self)
+			if _vertex_mode and root:
+				_toggle_vertex_mode(root)
+			_sync_vertex_gizmo_visibility(true)
+			if dock and dock.has_method("set_tool_button"):
+				dock.set_tool_button(1, false)
+			_set_godot_3d_mode_temporary(0)
+			if _blend_paint_tool == null:
+				_blend_paint_tool = HFBlendPaintToolType.new()
+			_blend_paint_tool.set_active(true, root, self)
+			if not already_blend and dock:
+				dock.show_toast(
+					"Blend Paint: LMB paint · Shift erase · 1-4 channel · B/V/Esc exit", 0
+				)
 	_update_hud_context()
 
 
@@ -2936,14 +2986,31 @@ func _paint_brushes_with_undo(root: Node, brushes: Array, mat: Material) -> int:
 func _commit_brush_placement(root: Node, info: Dictionary) -> void:
 	if info.is_empty():
 		return
+	if _user_prefs != null and root != null:
+		root.set(
+			"new_brush_default_nodraw", bool(_user_prefs.get_pref("new_brush_default_nodraw", false))
+		)
 	# New work joins the current visgroup, as part of the step so a redo does too
 	# (#1732).
+	var copied := false
 	var current: String = (
 		root.visgroup_system.get_current_visgroup() if root.get("visgroup_system") else ""
 	)
 	if current != "" and not info.has("visgroups"):
 		info = info.duplicate()
+		copied = true
 		info["visgroups"] = [current]
+	if (
+		not info.has("faces")
+		and not info.has("default_nodraw")
+		and int(info.get("operation", CSGShape3D.OPERATION_UNION)) == CSGShape3D.OPERATION_UNION
+		and not bool(info.get("committed", false))
+		and not bool(info.get("pending", false))
+		and bool(root.get("new_brush_default_nodraw"))
+	):
+		if not copied:
+			info = info.duplicate()
+		info["default_nodraw"] = true
 	HFUndoHelper.commit(
 		_get_undo_redo(),
 		root,
@@ -3241,12 +3308,136 @@ func _on_context_toolbar_action(action: String, args: Array) -> void:
 		"stamp_exit":
 			cancel_object_stamp()
 			return
+		"blend_paint_channel":
+			if _blend_paint_tool != null:
+				_blend_paint_tool.set_channel(int(args[0]) if not args.is_empty() else 1)
+				_update_hud_context()
+			return
+		"blend_paint_radius":
+			if _blend_paint_tool != null:
+				_blend_paint_tool.set_radius(float(args[0]) if not args.is_empty() else 1.5)
+			return
+		"blend_paint_strength":
+			if _blend_paint_tool != null:
+				_blend_paint_tool.set_strength(float(args[0]) if not args.is_empty() else 0.65)
+			return
+		"blend_paint_toggle_preview":
+			if _blend_paint_tool != null:
+				var r_prev = active_root if active_root else _get_level_root()
+				_blend_paint_tool.set_weight_preview(
+					bool(args[0]) if not args.is_empty() else false, r_prev
+				)
+				_update_hud_context()
+			return
+		"blend_paint_reset":
+			if _blend_paint_tool != null:
+				var r_rst = active_root if active_root else _get_level_root()
+				if _blend_paint_tool.reset_selected_or_hovered(self, r_rst) and dock:
+					dock.show_toast("Blend weights reset to Base", 0)
+			return
+		"blend_paint_exit":
+			var r_ex = active_root if active_root else _get_level_root()
+			set_edit_submode("object", r_ex)
+			return
 	var root = active_root if active_root else _get_level_root()
 	if not root:
 		return
 	if not _managed_action_surface_allowed(root, action):
 		return
 	HFPluginCommands.execute(self, action, args)
+
+
+func _on_blend_material_create_requested() -> void:
+	var slots: Array = []
+	var root = active_root if active_root else _get_level_root()
+	if dock and root and root.get("material_manager") != null:
+		var sel_idx: int = int(dock.get("_selected_material_index"))
+		if sel_idx >= 0 and sel_idx < root.material_manager.materials.size():
+			var sel_mat: Material = root.material_manager.get_material(sel_idx)
+			if sel_mat != null and not HFBlendMaterialHelperType.is_blend_material(sel_mat):
+				slots.append(sel_mat)
+	var blend_mat := HFBlendMaterialHelperType.create_blend_material("", slots)
+	if blend_mat == null:
+		if dock:
+			dock.show_toast("Failed to create Blend Material", 2)
+		return
+	if root and root.get("material_manager") != null:
+		var new_idx: int = root.material_manager.materials.size()
+		root.material_manager.materials.append(blend_mat)
+		if dock and dock.has_method("_refresh_material_browser"):
+			dock._refresh_material_browser()
+		if dock and dock.material_browser:
+			dock.material_browser.show_palette()
+			dock.material_browser.set_selected_index(new_idx)
+	elif dock and dock.material_browser:
+		dock.material_browser.show_blend_drawer_for(blend_mat)
+	if _blend_paint_tool != null:
+		_blend_paint_tool.set_active_blend_material(blend_mat)
+	if dock:
+		dock.show_toast("Created Blend Material: %s" % blend_mat.resource_path.get_file(), 0)
+
+
+func _on_blend_paint_requested(mat: Material) -> void:
+	var root = active_root if active_root else _get_level_root()
+	if mat is ShaderMaterial and _blend_paint_tool != null:
+		var sm := mat as ShaderMaterial
+		_blend_paint_tool.set_active_blend_material(sm)
+		_blend_paint_tool.set_channel(_blend_paint_tool.pick_default_paint_channel(sm))
+	# Auto-apply the blend material to selected faces/brushes that don't wear a blend material yet.
+	if root != null and mat is ShaderMaterial and root.get("material_manager") != null:
+		var mat_idx := -1
+		for i in range(root.material_manager.materials.size()):
+			if root.material_manager.materials[i] == mat:
+				mat_idx = i
+				break
+		if mat_idx < 0:
+			mat_idx = root.material_manager.materials.size()
+			root.material_manager.materials.append(mat)
+			if dock and dock.has_method("_refresh_material_browser"):
+				dock._refresh_material_browser()
+		var has_sel_faces: bool = root.get("face_selection") is Dictionary and not root.face_selection.is_empty()
+		var has_sel_brushes := false
+		var needs_apply := false
+		if has_sel_faces:
+			for key in root.face_selection.keys():
+				var fb = root._find_brush_by_id(str(key)) if root.has_method("_find_brush_by_id") else null
+				if fb == null:
+					continue
+				for fi in root.face_selection[key]:
+					var idx_i := int(fi)
+					if idx_i >= 0 and idx_i < fb.faces.size() and fb.faces[idx_i] != null:
+						var cur_m = root.material_manager.get_material(fb.faces[idx_i].material_idx) if fb.faces[idx_i].material_idx >= 0 else null
+						if cur_m == null or not HFBlendMaterialHelperType.is_blend_material(cur_m):
+							needs_apply = true
+		else:
+			for node in hf_selection:
+				if is_instance_valid(node) and node.get("faces") is Array:
+					has_sel_brushes = true
+					for f in node.faces:
+						if f == null:
+							continue
+						var cur_mb = root.material_manager.get_material(f.material_idx) if f.material_idx >= 0 else null
+						if cur_mb == null or not HFBlendMaterialHelperType.is_blend_material(cur_mb):
+							needs_apply = true
+							break
+		if needs_apply and (has_sel_faces or has_sel_brushes) and dock and dock.has_method("_on_browser_material_selected"):
+			dock._on_browser_material_selected(mat_idx)
+	if root:
+		set_edit_submode("blend_paint", root)
+
+
+func _on_blend_inspect_requested(mat: Material) -> void:
+	if mat != null and Engine.is_editor_hint():
+		EditorInterface.inspect_object(mat)
+
+
+func _on_blend_slot_changed(_mat: Material, _slot_idx: int) -> void:
+	var root = active_root if active_root else _get_level_root()
+	if root == null:
+		return
+	for node in root._iter_managed_brush_nodes():
+		if is_instance_valid(node) and node.has_method("rebuild_preview"):
+			node.rebuild_preview()
 
 
 func _on_context_toggle_operation() -> void:

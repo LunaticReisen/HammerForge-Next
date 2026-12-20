@@ -128,15 +128,15 @@ func _run() -> void:
 	)
 	_check("T5_horizontal_cut_through_supported", t5_ok)
 
-	# T6: Step 2 drag grid follows top face at corner projection & viewport delegates to it.
+	# T6: Step 2 hides dot grid cleanly & viewport delegates to sync_drag_grid_visual.
 	var vp_src := FileAccess.get_file_as_string("res://addons/hammerforge/plugin_viewport_input.gd")
 	var t6_ok := (
 		drag_src.contains("func sync_drag_grid_visual() -> void:")
-		and drag_src.contains("input_state.drag_origin.y + signed_h")
-		and drag_src.contains("input_state.drag_frame * Vector3(0.0, signed_h, 0.0)")
+		and drag_src.contains("if input_state.is_drag_height():")
+		and drag_src.contains("root.grid_system.set_cursor(Vector3.ZERO, false)")
 		and vp_src.contains("root.drag_system.sync_drag_grid_visual()")
 	)
-	_check("T6_step2_grid_follows_top_face", t6_ok)
+	_check("T6_step2_hides_dot_grid", t6_ok)
 
 	# T7: Saturated, high-opacity dot grid colors.
 	var t7_ok := (

@@ -11,6 +11,7 @@ const PASS := EditorPlugin.AFTER_GUI_INPUT_PASS
 const HFPluginVertexOps = preload("plugin_vertex_ops.gd")
 @warning_ignore_restore("shadowed_global_identifier")
 const HFKeymapType = preload("hf_keymap.gd")
+const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
 
 
 static func handle(
@@ -77,6 +78,11 @@ static func handle(
 			HFPluginVertexOps.connect_selected(plugin, root)
 			plugin._update_vertex_overlay(root, cam)
 			return STOP
+		# Ctrl+X: dissolve selected redundant vertices/edges while keeping closed solid
+		if keymap and keymap.matches("vertex_dissolve", event):
+			HFPluginVertexOps.dissolve_selected(plugin, root)
+			plugin._update_vertex_overlay(root, cam)
+			return STOP
 		# With corners selected, Delete, the arrows and the turn keys edit them
 		# rather than the whole brush (#1713).
 		if vs.has_selection() and not vs.is_dragging():
@@ -108,6 +114,16 @@ static func handle(
 						vs.clear_selection()
 					plugin._update_vertex_overlay(root, cam)
 					return PASS
+				var edge_brush = vs._find_brush(str(edge_pick.brush_id))
+				if edge_brush != null and vs.brush_has_blend_paint(edge_brush):
+					plugin._vertex_drag_active = false
+					if root.has_signal("user_message"):
+						root.emit_signal(
+							"user_message",
+							HFTranslationType.t("Blend-painted brush is locked for vertex edit — resize in Object mode or reset blend paint first"),
+							1
+						)
+					return STOP
 				vs.select_edge(edge_pick.brush_id, edge_pick.edge, event.shift_pressed)
 				# Begin drag using edge midpoint
 				plugin._vertex_drag_active = true
@@ -129,6 +145,16 @@ static func handle(
 					vs.clear_selection()
 				plugin._update_vertex_overlay(root, cam)
 				return PASS
+			var pick_brush = vs._find_brush(str(pick.brush_id))
+			if pick_brush != null and vs.brush_has_blend_paint(pick_brush):
+				plugin._vertex_drag_active = false
+				if root.has_signal("user_message"):
+					root.emit_signal(
+						"user_message",
+						HFTranslationType.t("Blend-painted brush is locked for vertex edit — resize in Object mode or reset blend paint first"),
+						1
+					)
+				return STOP
 			if event.alt_pressed:
 				# Just this brush's corner.
 				vs.select_vertex(pick.brush_id, pick.vertex_index, event.shift_pressed)
@@ -153,6 +179,8 @@ static func handle(
 			plugin._vertex_drag_active = true
 			plugin._vertex_drag_start = pos
 			vs.begin_drag(pick.world_pos)
+			if not vs.is_dragging():
+				plugin._vertex_drag_active = false
 			plugin._update_vertex_overlay(root, cam)
 			return STOP
 		# A canceled release means the OS/editor broke pointer capture. Restore the

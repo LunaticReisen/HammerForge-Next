@@ -27,7 +27,7 @@ static func drag_snap_text(plugin: Object, root: Node) -> String:
 		return ""
 	var dragging: bool = (
 		(root.input_state != null and root.input_state.is_dragging())
-		or bool(plugin.get("_vertex_drag_active"))
+		or plugin.get("_vertex_drag_active") == true
 		or (plugin.has_method("_brush_gizmo_action_active") and plugin._brush_gizmo_action_active())
 	)
 	if not dragging:
@@ -176,11 +176,13 @@ static func update_hud_context(plugin: Object) -> void:
 			var d = plugin.get("dock")
 			var face_m: bool = d != null and d.is_face_select_mode_enabled()
 			var paint_m: bool = d != null and d.is_paint_mode_enabled() and not face_m
-			var vert_m: bool = bool(plugin.get("_vertex_mode")) and not face_m
+			var vert_m: bool = plugin.get("_vertex_mode") == true and not face_m
+			var blend_t = plugin.get("_blend_paint_tool")
+			var blend_m: bool = blend_t != null and blend_t.get("active") == true
 			var reg_ctx = plugin.get("_tool_registry")
 			var has_ext: bool = reg_ctx != null and reg_ctx.has_active_external_tool()
-			var is_draw: bool = not face_m and not vert_m and not paint_m and (tool_id_ctx == 0 or has_ext)
-			var is_edit: bool = vert_m or face_m
+			var is_draw: bool = not face_m and not vert_m and not paint_m and not blend_m and (tool_id_ctx == 0 or has_ext)
+			var is_edit: bool = (vert_m or face_m) and not blend_m
 			var is_drag: bool = root.get("input_state") != null and root.input_state.is_dragging()
 			var prefs_ctx = plugin.get("_user_prefs")
 			var always_dot: bool = (
@@ -188,7 +190,13 @@ static func update_hud_context(plugin: Object) -> void:
 				if prefs_ctx != null and prefs_ctx.has_method("get_pref")
 				else true
 			)
-			var dot_on: bool = (is_draw or is_edit) and (always_dot or is_drag)
+			var dot_on: bool = (is_draw and (always_dot or is_drag)) or (is_edit and (
+				is_drag
+				or plugin.get("_vertex_drag_active") == true
+				or (root.get("vertex_system") != null and root.vertex_system.has_method("is_dragging") and bool(root.vertex_system.is_dragging()))
+				or (root.get("extrude_tool") != null and root.extrude_tool.get("active") == true and root.extrude_tool.get("modal_active") == true)
+				or (plugin.has_method("is_inset_tool_active") and bool(plugin.is_inset_tool_active()))
+			))
 			var dot_tint: Color = grid_ctx.DOT_COLOR_EDIT
 			if is_draw:
 				var is_cut_op := false

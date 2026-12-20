@@ -530,8 +530,23 @@ static func _handle_keyboard(
 		if not face_mode and plugin.has_method("set_edit_submode"):
 			plugin.set_edit_submode("face", root)
 		return STOP
+	if (
+		not paint_mode
+		and event.keycode == KEY_T
+		and not event.ctrl_pressed
+		and not event.alt_pressed
+		and not event.shift_pressed
+		and not event.meta_pressed
+	):
+		var bt = plugin.get("_blend_paint_tool")
+		if (bt == null or not bool(bt.get("active"))) and plugin.has_method("set_edit_submode"):
+			plugin.set_edit_submode("blend_paint", root)
+		return STOP
 	if plugin._vertex_mode and keymap.matches("vertex_connect", event):
 		HFPluginCommands.execute(plugin, "vertex_connect")
+		return STOP
+	if plugin._vertex_mode and keymap.matches("vertex_dissolve", event):
+		HFPluginCommands.execute(plugin, "vertex_dissolve")
 		return STOP
 	if keymap.matches("toggle_edit_mode", event):
 		if plugin.has_method("set_edit_submode"):
@@ -551,6 +566,9 @@ static func _handle_keyboard(
 		return STOP
 	# Face-mode modal actions (Blender convention: I=Inset, F=Bridge, E=Extrude in-place, G=Push/Pull)
 	if face_mode:
+		if keymap.matches("vertex_dissolve", event):
+			HFPluginCommands.execute(plugin, "merge_faces")
+			return STOP
 		if keymap.matches("inset_face_quick", event):
 			HFPluginCommands.execute(plugin, "inset_face_quick")
 			return STOP

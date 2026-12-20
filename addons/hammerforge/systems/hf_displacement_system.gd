@@ -122,6 +122,10 @@ func set_power(brush_id: String, face_index: int, power: int) -> bool:
 	new_disp.flip_diagonals = old_disp.flip_diagonals
 	var old_dim: int = old_disp.get_dim()
 	var new_dim: int = new_disp.get_dim()
+	var resample_alphas: bool = old_disp.alphas.size() == old_dim * old_dim
+	var resample_blend: bool = old_disp.blend_colors.size() == old_dim * old_dim
+	if resample_blend:
+		new_disp.ensure_blend_colors()
 	for row in range(new_dim):
 		for col in range(new_dim):
 			var u: float = float(col) / float(new_dim - 1) * float(old_dim - 1)
@@ -138,6 +142,18 @@ func set_power(brush_id: String, face_index: int, power: int) -> bool:
 			var d11: float = old_disp.get_distance(r1, c1)
 			var val: float = lerpf(lerpf(d00, d10, fu), lerpf(d01, d11, fu), fv)
 			new_disp.set_distance(row, col, val)
+			if resample_alphas:
+				var a00: float = old_disp.get_alpha(r0, c0)
+				var a10: float = old_disp.get_alpha(r0, c1)
+				var a01: float = old_disp.get_alpha(r1, c0)
+				var a11: float = old_disp.get_alpha(r1, c1)
+				new_disp.set_alpha(row, col, lerpf(lerpf(a00, a10, fu), lerpf(a01, a11, fu), fv))
+			if resample_blend:
+				var bc00: Color = old_disp.get_blend_color(r0, c0)
+				var bc10: Color = old_disp.get_blend_color(r0, c1)
+				var bc01: Color = old_disp.get_blend_color(r1, c0)
+				var bc11: Color = old_disp.get_blend_color(r1, c1)
+				new_disp.set_blend_color(row, col, bc00.lerp(bc10, fu).lerp(bc01.lerp(bc11, fu), fv))
 	face.displacement = new_disp
 	_mark_brush_dirty(brush)
 	return true

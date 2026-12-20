@@ -32,7 +32,7 @@ const GROUPS := [
 				"key": "grid_visible",
 				"dock": "show_grid",
 				"label": "Show grid",
-				"help": "A local BoxCutter-style dot grid around the cursor in Draw and Edit modes (auto-hidden in Object mode)."
+				"help": "A local dot grid around the cursor in Draw mode and while dragging in Edit modes (auto-hidden in Object mode)."
 			},
 			{
 				"pref": "dot_grid_always_on",
@@ -107,7 +107,7 @@ const GROUPS := [
 			},
 			{
 				"pref": "smart_guides",
-				"label": "Smart Guides (AI style)",
+				"label": "Smart Guides",
 				"help": "Transient alignment guides in Draw and Edit modes for nearby vertices, midpoints, centres, and sloped edge extensions, perpendiculars and parallels."
 			},
 			{
@@ -229,6 +229,11 @@ const GROUPS := [
 				"label": "Validate warns about open To Do notes",
 				"help":
 				"Validate lists each To Do note not marked Done. Kept in the level, so everyone's check of it agrees."
+			},
+			{
+				"pref": "check_for_updates",
+				"label": "Check for updates on startup",
+				"help": "Check LunaticReisen/HammerForge-Next GitHub Releases once a day when online."
 			},
 			{
 				"key": "debug_logging",

@@ -53,6 +53,7 @@ var height_stage_start_height: float = 2.0
 var drag_press_mouse := Vector2.ZERO
 var drag_base_click_mode := false
 var drag_height_wait_release := false
+var drag_mmb_navigating := false
 var drag_base_locked := false
 var drag_locked_min := Vector2.ZERO
 var drag_locked_max := Vector2.ZERO
@@ -142,6 +143,7 @@ func begin_drag(
 	drag_press_mouse = mouse_pos
 	drag_base_click_mode = false
 	drag_height_wait_release = false
+	drag_mmb_navigating = false
 	drag_base_locked = false
 	drag_locked_min = Vector2.ZERO
 	drag_locked_max = Vector2.ZERO
@@ -160,6 +162,7 @@ func advance_to_height(mouse_pos: Vector2, wait_release: bool = false) -> void:
 	mode = Mode.DRAG_HEIGHT
 	drag_base_click_mode = false
 	drag_height_wait_release = wait_release
+	drag_mmb_navigating = false
 	clear_numeric_override()
 	height_stage_start_mouse = mouse_pos
 	height_stage_start_height = drag_height
@@ -170,6 +173,7 @@ func end_drag() -> void:
 	lock_axis_active = 0
 	drag_base_click_mode = false
 	drag_height_wait_release = false
+	drag_mmb_navigating = false
 	drag_base_locked = false
 	drag_locked_min = Vector2.ZERO
 	drag_locked_max = Vector2.ZERO
@@ -186,6 +190,7 @@ func cancel() -> void:
 	lock_axis_active = 0
 	drag_base_click_mode = false
 	drag_height_wait_release = false
+	drag_mmb_navigating = false
 	drag_base_locked = false
 	drag_locked_min = Vector2.ZERO
 	drag_locked_max = Vector2.ZERO
@@ -200,6 +205,13 @@ func cancel() -> void:
 func _leave_face() -> void:
 	drag_on_face = false
 	drag_frame = Transform3D.IDENTITY
+
+
+func reanchor_height_stage(mouse_pos: Vector2) -> void:
+	if mode == Mode.DRAG_HEIGHT:
+		height_stage_start_mouse = mouse_pos
+		height_stage_start_height = drag_height
+	drag_mmb_navigating = false
 
 
 func begin_surface_paint() -> void:

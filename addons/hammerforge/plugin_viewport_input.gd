@@ -129,6 +129,23 @@ static func _post_input_sync_dot_grid(
 		return
 	var target_pos: Vector2 = event.position if event is InputEventMouse else plugin.last_3d_mouse_pos
 	var target_cam: Camera3D = camera if camera != null else plugin.last_3d_camera
+	var nav_active := false
+	if event is InputEventMouse:
+		if _pointer_over_overlay(plugin, target_pos):
+			nav_active = true
+		elif event is InputEventMouseMotion and ((event as InputEventMouseMotion).button_mask & (MOUSE_BUTTON_MASK_MIDDLE | MOUSE_BUTTON_MASK_RIGHT)) != 0:
+			nav_active = true
+		elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed and ((event as InputEventMouseButton).button_index == MOUSE_BUTTON_MIDDLE or (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT):
+			nav_active = true
+	var rmb_nav = plugin.get("_rmb_camera_navigation")
+	if rmb_nav != null and rmb_nav.get("active") == true:
+		nav_active = true
+	if nav_active:
+		var grid = root.get("grid_system")
+		if grid != null and grid.has_method("set_cursor"):
+			grid.set_cursor(Vector3.ZERO, false)
+		sync_dot_grid_context(plugin, root, target_cam, target_pos, false)
+		return
 	if (
 		event is InputEventMouse
 		and target_cam != null
@@ -211,6 +228,8 @@ static func _route(plugin: Object, camera: Camera3D, event: InputEvent) -> int:
 	):
 		var mod_kev := event as InputEventKey
 		if mod_kev.keycode in [KEY_SHIFT, KEY_ALT, KEY_CTRL, KEY_META]:
+			if root.input_state.drag_mmb_navigating:
+				return EditorPlugin.AFTER_GUI_INPUT_PASS
 			var shift_now := mod_kev.pressed if mod_kev.keycode == KEY_SHIFT else mod_kev.shift_pressed
 			var alt_now := mod_kev.pressed if mod_kev.keycode == KEY_ALT else mod_kev.alt_pressed
 			root.set_shift_pressed(shift_now)
@@ -277,7 +296,11 @@ static func _route(plugin: Object, camera: Camera3D, event: InputEvent) -> int:
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
 
 	var modal_et = root.get("extrude_tool")
-	if modal_et != null and bool(modal_et.get("active")) and bool(modal_et.get("modal_active")):
+	if modal_et != null and modal_et.get("active") == true and modal_et.get("modal_active") == true:
+		if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_MIDDLE:
+			return EditorPlugin.AFTER_GUI_INPUT_PASS
+		if event is InputEventMouseMotion and ((event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_MIDDLE) != 0:
+			return EditorPlugin.AFTER_GUI_INPUT_PASS
 		if event is InputEventMouseMotion and target_camera != null:
 			root.update_extrude(target_camera, target_pos)
 			plugin._update_hud_context()
@@ -360,6 +383,21 @@ static func _route(plugin: Object, camera: Camera3D, event: InputEvent) -> int:
 		var stamp_result: int = stamp.handle_input(plugin, event, root, target_camera, target_pos)
 		if stamp_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
 			return stamp_result
+
+	# Blend Paint mode owns the pointer while active (after modals/RMB/gizmos).
+	var blend_tool = plugin.get("_blend_paint_tool")
+	if blend_tool != null and blend_tool.get("active") == true:
+		if (
+			event is InputEventMouse
+			and blend_tool.get("_stroking") != true
+			and _pointer_over_overlay(plugin, target_pos)
+		):
+			if blend_tool.has_method("_hide_cursor"):
+				blend_tool._hide_cursor()
+			return EditorPlugin.AFTER_GUI_INPUT_PASS
+		var blend_result: int = blend_tool.handle_input(plugin, event, root, target_camera, target_pos)
+		if blend_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			return blend_result
 
 	if (
 		not face_select_mode
@@ -475,6 +513,20 @@ static func _route(plugin: Object, camera: Camera3D, event: InputEvent) -> int:
 		root.clear_hover()
 
 	if event is InputEventMouseButton:
+		var mmb_drag_nav: bool = (
+			tool_id == 0
+			and root.input_state != null
+			and (
+				root.input_state.is_drag_height()
+				or (root.input_state.is_drag_base() and root.input_state.drag_base_click_mode)
+			)
+		)
+		if mmb_drag_nav and event.button_index == MOUSE_BUTTON_MIDDLE:
+			if event.pressed:
+				root.input_state.drag_mmb_navigating = true
+			else:
+				root.input_state.reanchor_height_stage(target_pos)
+			return EditorPlugin.AFTER_GUI_INPUT_PASS
 		if tool_id != 1:
 			root.set_shift_pressed(event.shift_pressed)
 			root.set_alt_pressed(event.alt_pressed)
@@ -579,7 +631,7 @@ static func _drive_texture_gizmo(
 ## The UV Editor's boxes show the face on show again, after a drag moved it or
 ## put it back.
 static func _commit_modal_extrude(plugin: Object, root: Node, et: Object) -> void:
-	var was_push := bool(et.get("pushing"))
+	var was_push: bool = et.get("pushing") == true
 	var target_normal: Vector3 = et.get("source_face_normal") if et.get("source_face_normal") is Vector3 else Vector3.UP
 	var before_ids := {}
 	if not was_push and root.has_method("get_all_draft_brushes"):
@@ -625,27 +677,33 @@ static func sync_dot_grid_context(
 	var dock = plugin.get("dock")
 	var face_select_mode: bool = dock != null and dock.is_face_select_mode_enabled()
 	var paint_mode: bool = dock != null and dock.is_paint_mode_enabled() and not face_select_mode
-	var vertex_mode: bool = bool(plugin.get("_vertex_mode")) and not face_select_mode
+	var vertex_mode: bool = plugin.get("_vertex_mode") == true and not face_select_mode
 	var tool_id: int = dock.get_tool() if dock else 1
 	var reg = plugin.get("_tool_registry")
 	var has_ext_tool: bool = reg != null and reg.has_active_external_tool()
 	var ext_tool = reg.get_active_tool() if has_ext_tool else null
 	var modal_et = root.get("extrude_tool")
 	var modal_extrude_active: bool = (
-		modal_et != null and bool(modal_et.get("active")) and bool(modal_et.get("modal_active"))
+		modal_et != null and modal_et.get("active") == true and modal_et.get("modal_active") == true
 	)
 	var inset_active: bool = plugin.has_method("is_inset_tool_active") and bool(plugin.is_inset_tool_active())
+	var blend_tool = plugin.get("_blend_paint_tool")
+	var blend_paint_active: bool = blend_tool != null and blend_tool.get("active") == true
 	var is_draw_tool: bool = (
 		not face_select_mode
 		and not vertex_mode
 		and not paint_mode
+		and not blend_paint_active
 		and (tool_id == 0 or has_ext_tool)
 	)
-	var is_edit_mode: bool = vertex_mode or face_select_mode or modal_extrude_active or inset_active
+	var is_edit_mode: bool = (vertex_mode or face_select_mode or modal_extrude_active or inset_active) and not blend_paint_active
 	var input_state = root.get("input_state")
 	var is_dragging_draw: bool = input_state != null and input_state.is_dragging()
 	var vs = root.get("vertex_system")
-	var is_dragging_vertex: bool = vs != null and bool(vs.get("is_dragging"))
+	var is_dragging_vertex: bool = (
+		plugin.get("_vertex_drag_active") == true
+		or (vs != null and vs.has_method("is_dragging") and bool(vs.is_dragging()))
+	)
 	var is_actively_dragging: bool = (
 		is_dragging_draw
 		or is_dragging_vertex
@@ -657,7 +715,7 @@ static func sync_dot_grid_context(
 	var always_on: bool = true
 	if prefs != null and prefs.has_method("get_pref"):
 		always_on = bool(prefs.get_pref("dot_grid_always_on", true))
-	var context_active: bool = (is_draw_tool or is_edit_mode) and (always_on or is_actively_dragging)
+	var context_active: bool = (is_draw_tool and (always_on or is_actively_dragging)) or (is_edit_mode and is_actively_dragging)
 	var tint: Color = grid.DOT_COLOR_EDIT
 	if is_draw_tool:
 		var is_cut := false
@@ -699,7 +757,22 @@ static func sync_dot_grid_context(
 		var hover = root.get("draw_hover")
 		var hover_showing: bool = hover != null and hover.has_method("is_showing") and bool(hover.is_showing())
 		if not hover_showing and grid.has_method("set_cursor"):
-			if is_dragging_draw and input_state != null:
+			if is_dragging_vertex and vs != null:
+				var v_anchor: Variant = null
+				if snap != null and snap.get("shown_pick") is Dictionary and (snap.shown_pick as Dictionary).get("point") is Vector3:
+					v_anchor = (snap.shown_pick as Dictionary)["point"]
+				elif vs.has_method("get_selected_world_positions"):
+					var sel_pts: PackedVector3Array = vs.get_selected_world_positions()
+					if not sel_pts.is_empty():
+						var acc := Vector3.ZERO
+						for p in sel_pts:
+							acc += p
+						v_anchor = acc / float(sel_pts.size())
+				if v_anchor is Vector3:
+					grid.set_cursor(v_anchor as Vector3, true)
+				else:
+					grid.set_cursor(Vector3.ZERO, false)
+			elif is_dragging_draw and input_state != null:
 				if root.drag_system != null and root.drag_system.has_method("sync_drag_grid_visual"):
 					root.drag_system.sync_drag_grid_visual()
 				else:

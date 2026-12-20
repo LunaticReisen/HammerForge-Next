@@ -143,7 +143,4 @@ static func _journal(plugin: Object) -> Object:
 
 
 static func _version() -> String:
-	var config := ConfigFile.new()
-	if config.load("res://addons/hammerforge/plugin.cfg") != OK:
-		return ""
-	return str(config.get_value("plugin", "version", ""))
+	return preload("hf_version.gd").display()

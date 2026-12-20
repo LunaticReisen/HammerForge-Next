@@ -20,6 +20,7 @@ const HFSmoothing = preload("../hf_smoothing.gd")
 const HFPlayerMetrics = preload("../hf_player_metrics.gd")
 const HFHiddenFaces = preload("../hf_hidden_faces.gd")
 const HFHiddenFaceSearch = preload("../hf_hidden_face_search.gd")
+const HFBlendMaterialHelperType = preload("hf_blend_material_helper.gd")
 const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
 
 ## What a baked static body detects: nothing.
@@ -1658,6 +1659,8 @@ func _bake_impl(
 				root.draft_brushes_node.visible = false
 			if root.pending_node:
 				root.pending_node.visible = false
+			if root.get("subtract_preview") and root.subtract_preview.has_method("sync_visibility"):
+				root.subtract_preview.sync_visibility()
 		root._log("Bake finished (success=true)")
 		root._last_bake_preview_mode = preview_mode
 		_last_bake_success = true
@@ -3336,14 +3339,49 @@ func _csg_passes(sources: Array, options: Dictionary) -> Array:
 	var splits := _csg_split_settings(sources)
 	var passes: Array = []
 	var shading: Variant = options.get(Baker.SHADING_OPTION, null)
+	# Collect world AABBs of every subtractive brush so uncut blend-painted
+	# brushes can bypass CSG and preserve their full subdivided vertex colors.
+	var cut_aabbs: Array[AABB] = []
+	var seen_cuts: Dictionary = {}
+	_begin_walk()
+	for source: Array in sources:
+		var force_sub: bool = source[1]
+		for child in source[0]:
+			if seen_cuts.has(child) or not _csg_takes(child):
+				continue
+			var cd := child as DraftBrush
+			if force_sub or cd.operation == CSGShape3D.OPERATION_SUBTRACTION:
+				seen_cuts[child] = true
+				cut_aabbs.append(brush_world_aabb(cd, cd.global_transform).grow(0.02))
+	_end_walk()
 	for settings: Dictionary in splits:
 		var temp_csg := CSGCombiner3D.new()
 		temp_csg.hide()
 		temp_csg.use_collision = false
 		root.add_child(temp_csg)
 		var only: Dictionary = settings if splits.size() > 1 else {}
+		var direct_blend: Array = []
+		var csg_blend_brushes: Array = []
 		for source: Array in sources:
-			append_brush_list_to_csg(source[0], temp_csg, source[1], false, only)
+			var force_sub: bool = source[1]
+			var filtered: Array = []
+			for child in source[0]:
+				if not force_sub and child is DraftBrush and _csg_takes(child):
+					var db := child as DraftBrush
+					if db.operation != CSGShape3D.OPERATION_SUBTRACTION and _brush_has_blend_paint(db):
+						if only.is_empty() or HFBakeSplit.key_of(_split_settings(db)) == HFBakeSplit.key_of(only):
+							var db_box := brush_world_aabb(db, db.global_transform)
+							var hit_cut := false
+							for cab in cut_aabbs:
+								if db_box.intersects(cab):
+									hit_cut = true
+									break
+							if not hit_cut:
+								direct_blend.append(db)
+								continue
+							csg_blend_brushes.append(db)
+				filtered.append(child)
+			append_brush_list_to_csg(filtered, temp_csg, force_sub, false, only)
 		var pass_options: Dictionary
 		if bool(settings.get(HFBakeSplit.NO_COLLISION_OPTION, false)):
 			# A ramp stands in for these brushes' collision (#1416), so they have no
@@ -3359,8 +3397,89 @@ func _csg_passes(sources: Array, options: Dictionary) -> Array:
 		pass_options.erase(Baker.SHADING_OPTION)
 		if not (shading as HFSmoothing).is_empty():
 			pass_options[Baker.SHADING_OPTION] = shading
-		passes.append({"csg": temp_csg, "options": pass_options})
+		if not csg_blend_brushes.is_empty():
+			var blend_sources := _collect_blend_color_sources(
+				csg_blend_brushes, temp_csg.global_transform.affine_inverse()
+			)
+			if not blend_sources.is_empty():
+				pass_options[Baker.BLEND_COLORS_OPTION] = blend_sources
+		passes.append({
+			"csg": temp_csg,
+			"options": pass_options,
+			"direct_blend_brushes": direct_blend,
+			"settings": settings,
+		})
 	return passes
+
+
+static func _brush_has_blend_paint(brush: DraftBrush) -> bool:
+	if brush == null or not (brush.get("faces") is Array):
+		return false
+	for face in brush.faces:
+		if face != null and face.displacement != null and face.displacement.has_method("has_blend_weights") and bool(face.displacement.has_blend_weights()):
+			return true
+	return false
+
+
+func _collect_blend_color_sources(brushes: Array, into_csg: Transform3D) -> Array:
+	var out: Array = []
+	for item in brushes:
+		if not (item is DraftBrush):
+			continue
+		var draft := item as DraftBrush
+		var xform := into_csg * draft.global_transform
+		var n_basis := FaceData.normal_basis(xform.basis)
+		for face in draft.faces:
+			if face == null or face.local_verts.size() < 3:
+				continue
+			if face.displacement == null or not face.displacement.has_method("has_blend_weights") or not bool(face.displacement.has_blend_weights()):
+				continue
+			if face.local_verts.size() != 4:
+				continue
+			face.ensure_geometry()
+			var f_norm := (n_basis * face.normal).normalized()
+			if f_norm.length_squared() < 0.0001:
+				continue
+			var f_origin := xform * face.local_verts[0]
+			var plane_d := f_norm.dot(f_origin)
+			var disp = face.displacement
+			var dim: int = int(disp.get_dim())
+			var corners: Array[Vector3] = [
+				face.local_verts[0], face.local_verts[1], face.local_verts[3], face.local_verts[2]
+			]
+			var grid_pos := PackedVector3Array()
+			var grid_colors := PackedColorArray()
+			var has_bc: bool = disp.blend_colors.size() == dim * dim
+			var has_al: bool = disp.alphas.size() == dim * dim
+			var bounds := AABB()
+			var bounds_inited := false
+			for row in range(dim):
+				for col in range(dim):
+					var idx := row * dim + col
+					var lp: Vector3 = disp.get_displaced_position(row, col, corners, face.normal)
+					var wp: Vector3 = xform * lp
+					grid_pos.append(wp)
+					if has_bc:
+						grid_colors.append(disp.blend_colors[idx])
+					elif has_al:
+						var a: float = disp.alphas[idx]
+						grid_colors.append(Color(a, a, a, 1.0))
+					else:
+						grid_colors.append(Color(0.0, 0.0, 0.0, 1.0))
+					if not bounds_inited:
+						bounds = AABB(wp, Vector3.ZERO)
+						bounds_inited = true
+					else:
+						bounds = bounds.expand(wp)
+			out.append({
+				"normal": f_norm,
+				"plane_d": plane_d,
+				"bounds": bounds,
+				"has_disp_colors": true,
+				"grid_pos": grid_pos,
+				"grid_colors": grid_colors,
+			})
+	return out
 
 
 ## What a whole-level CSG bake takes, as `[brushes, forced to cut]` pairs.
@@ -3446,6 +3565,47 @@ func _bake_csg_passes(passes: Array, layer: int) -> Node3D:
 			visgroups.append_array(pass_options["brush_visgroups"])
 		else:
 			pieces_everywhere = false
+		var direct_blend: Array = csg_pass.get("direct_blend_brushes", [])
+		if not direct_blend.is_empty():
+			var direct_opts: Dictionary = pass_options.duplicate()
+			direct_opts.erase("per_brush_verts")
+			direct_opts.erase("brush_visgroups")
+			direct_opts.erase(Baker.BLEND_COLORS_OPTION)
+			direct_opts.erase(Baker.SHADING_OPTION)
+			# Keep full face-baked vertex colors for uncut blend-painted brushes
+			# (material atlasing cannot pack arbitrary 4-layer shader materials).
+			direct_opts["use_atlas"] = false
+			var direct_made: Node3D = root.baker.bake_from_faces(
+				direct_blend,
+				root.material_manager,
+				root.bake_material_override,
+				layer,
+				STATIC_BODY_MASK,
+				direct_opts,
+			)
+			if direct_made != null:
+				if bool(pass_options.get(HFBakeSplit.NO_COLLISION_OPTION, false)):
+					_drop_collision(direct_made)
+				else:
+					for db in direct_blend:
+						if db is DraftBrush:
+							var db_verts := PackedVector3Array()
+							for df in db.faces:
+								if df != null:
+									for lv in df.local_verts:
+										db_verts.append(db.global_transform * lv)
+							hull_verts.append(db_verts)
+							var vgs := PackedStringArray()
+							if db.get("visgroups") is PackedStringArray:
+								vgs = db.visgroups
+							elif db.get("visgroups") is Array:
+								for vg in db.visgroups:
+									vgs.append(str(vg))
+							visgroups.append(vgs)
+				for dc in direct_made.get_children():
+					if dc is MeshInstance3D:
+						HFBakeSplit.apply(dc, pass_options)
+				parts.append(direct_made)
 	var baked := Baker.gather_parts(parts)
 	if baked and not passes.is_empty():
 		var partition_options: Dictionary = (passes[0]["options"] as Dictionary).duplicate()

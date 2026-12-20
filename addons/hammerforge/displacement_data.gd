@@ -23,6 +23,11 @@ class_name HFDisplacementData
 ## and Power changes.
 @export var alphas: PackedFloat32Array = PackedFloat32Array()
 
+## Per-vertex 4-layer blend weights encoded as RGBA (Base = 1-(R+G+B), R/G/B layers).
+## Used by Source 2-style vertex-color blend shaders (e.g. hf_vertex_blend.gdshader).
+## Empty when unused so legacy levels and alpha-only displacements remain unchanged.
+@export var blend_colors: PackedColorArray = PackedColorArray()
+
 ## Sew group ID. Displacements sharing a sew group along an edge will have
 ## their boundary vertices snapped together during sew().
 @export var sew_group: int = -1
@@ -81,6 +86,7 @@ func init_flat(p_power: int = 3) -> void:
 	alphas = PackedFloat32Array()
 	alphas.resize(count)
 	alphas.fill(0.0)
+	blend_colors = PackedColorArray()
 	sew_group = -1
 	elevation = 1.0
 	flip_diagonals = false
@@ -131,6 +137,59 @@ func get_alpha(row: int, col: int) -> float:
 	if idx >= 0 and idx < alphas.size():
 		return alphas[idx]
 	return 0.0
+
+
+## Ensure `blend_colors` is allocated to match the grid vertex count,
+## seeding the R channel from any existing legacy `alphas` values.
+func ensure_blend_colors() -> void:
+	var count: int = get_vertex_count()
+	if blend_colors.size() == count:
+		return
+	var next := PackedColorArray()
+	next.resize(count)
+	for i in range(count):
+		var a := alphas[i] if i < alphas.size() else 0.0
+		next[i] = Color(a, 0.0, 0.0, 1.0)
+	blend_colors = next
+
+
+## Set 4-layer blend weight color at grid position (row, col).
+## Keeps `alphas[idx]` mirrored with R for legacy shader compatibility.
+func set_blend_color(row: int, col: int, color_val: Color) -> void:
+	ensure_blend_colors()
+	var d: int = get_dim()
+	var idx: int = row * d + col
+	if idx >= 0 and idx < blend_colors.size():
+		var c := Color(
+			clampf(color_val.r, 0.0, 1.0),
+			clampf(color_val.g, 0.0, 1.0),
+			clampf(color_val.b, 0.0, 1.0),
+			1.0
+		)
+		blend_colors[idx] = c
+		if idx < alphas.size():
+			alphas[idx] = c.r
+
+
+## Get 4-layer blend weight color at grid position (row, col).
+func get_blend_color(row: int, col: int) -> Color:
+	var d: int = get_dim()
+	var idx: int = row * d + col
+	if idx >= 0 and idx < blend_colors.size():
+		return blend_colors[idx]
+	var a := alphas[idx] if (idx >= 0 and idx < alphas.size()) else 0.0
+	return Color(a, 0.0, 0.0, 1.0)
+
+
+## Return true if this displacement holds any non-zero vertex blend weight.
+func has_blend_weights() -> bool:
+	for c in blend_colors:
+		if c.r > 0.0001 or c.g > 0.0001 or c.b > 0.0001:
+			return true
+	for a in alphas:
+		if a > 0.0001:
+			return true
+	return false
 
 
 ## Compute the displaced world position for grid cell (row, col) given
@@ -208,15 +267,18 @@ func triangulate_displaced(
 		else:
 			accum[i] = face_normal
 
-	# Emit the triangles with smooth vertex normals, and the blend alpha as a
-	# vertex colour so the bake hands it on to a two-material blend shader. Godot
-	# keeps only one colour per vertex, so R = G = B = alpha.
+	# Emit the triangles with smooth vertex normals, and vertex blend weights as
+	# vertex colours for 2-layer (legacy alpha) or 4-layer (RGBA) blend shaders.
+	var has_blend_colors: bool = blend_colors.size() == d * d
 	for index in triangles:
 		verts.append(grid_pos[index])
 		uvs.append(grid_uv[index])
 		normals.append(accum[index])
-		var alpha: float = alphas[index] if has_alphas else 0.0
-		colors.append(Color(alpha, alpha, alpha, 1.0))
+		if has_blend_colors:
+			colors.append(blend_colors[index])
+		else:
+			var alpha: float = alphas[index] if has_alphas else 0.0
+			colors.append(Color(alpha, alpha, alpha, 1.0))
 
 	return {"verts": verts, "uvs": uvs, "normals": normals, "colors": colors}
 
@@ -328,12 +390,14 @@ func remapped(corner_from: PackedInt32Array, reflect_axis: int = -1) -> HFDispla
 	var count := get_vertex_count()
 	var carry_distances := distances.size() == count
 	var carry_alphas := alphas.size() == count
+	var carry_blend_colors := blend_colors.size() == count
 	var carry_offsets := offsets.size() == count
 	# Start from copies and overwrite what moves. An array the wrong length for
 	# this power is carried over untouched, so a grid that was already unreadable
 	# stays unreadable in the same way rather than being read past its end.
 	out.distances = distances.duplicate()
 	out.alphas = alphas.duplicate()
+	out.blend_colors = blend_colors.duplicate()
 	out.offsets = offsets.duplicate()
 	for row in range(last + 1):
 		for col in range(last + 1):
@@ -344,6 +408,8 @@ func remapped(corner_from: PackedInt32Array, reflect_axis: int = -1) -> HFDispla
 				out.distances[target] = distances[source]
 			if carry_alphas:
 				out.alphas[target] = alphas[source]
+			if carry_blend_colors:
+				out.blend_colors[target] = blend_colors[source]
 			if carry_offsets:
 				var direction: Vector3 = offsets[source]
 				if reflect_axis >= 0 and reflect_axis <= 2:
@@ -631,6 +697,13 @@ func to_dict() -> Dictionary:
 		data["offsets"] = off_arr
 	if alphas.size() > 0:
 		data["alphas"] = Array(alphas)
+	if blend_colors.size() > 0:
+		var bc_arr: Array = []
+		bc_arr.resize(blend_colors.size())
+		for i in range(blend_colors.size()):
+			var c: Color = blend_colors[i]
+			bc_arr[i] = [c.r, c.g, c.b, c.a]
+		data["blend_colors"] = bc_arr
 	if flip_diagonals:
 		data["flip_diagonals"] = true
 	return data
@@ -694,6 +767,29 @@ static func from_dict(data: Dictionary) -> HFDisplacementData:
 			(
 				"Displacement: %d alphas for a power %d face, which needs %d. Alphas dropped."
 				% [alpha_arr.size(), power_value, expected]
+			)
+		)
+	var bc_arr: Array = data.get("blend_colors", [])
+	if bc_arr.size() == expected:
+		disp.blend_colors = PackedColorArray()
+		disp.blend_colors.resize(expected)
+		for i in range(expected):
+			var entry: Variant = bc_arr[i]
+			if entry is Array and (entry as Array).size() >= 3:
+				var ea: Array = entry as Array
+				disp.blend_colors[i] = Color(
+					float(ea[0]),
+					float(ea[1]),
+					float(ea[2]),
+					float(ea[3]) if ea.size() >= 4 else 1.0
+				)
+			elif entry is Color:
+				disp.blend_colors[i] = entry as Color
+	elif bc_arr.size() > 0:
+		HFLog.warn(
+			(
+				"Displacement: %d blend_colors for a power %d face, which needs %d. Dropped."
+				% [bc_arr.size(), power_value, expected]
 			)
 		)
 	return disp

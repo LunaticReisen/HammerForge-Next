@@ -404,6 +404,14 @@ const COMMANDS := [
 		"repeat": true
 	},
 	{
+		"id": "vertex_dissolve",
+		"label": "Dissolve Vertices/Edges",
+		"help": "Dissolve selected redundant vertices or edges while keeping a closed solid.",
+		"aliases": ["dissolve", "dissolve edge", "dissolve vertex"],
+		"category": "Editing",
+		"needs_level": true
+	},
+	{
 		"id": "bridge_faces",
 		"label": "Bridge Faces",
 		"help": "Connect 2 selected faces on separate brushes with a convex bridge brush.",

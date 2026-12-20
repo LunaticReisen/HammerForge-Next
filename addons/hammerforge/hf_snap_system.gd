@@ -29,9 +29,10 @@ const KIND_GUIDE := "guide"
 const KIND_GUIDE_CROSS := "guides"
 ## Where a guide meets a brush's edge.
 const KIND_GUIDE_EDGE := "guide edge"
-## Adobe AI-style transient Smart Guides (Patch 17).
+## Transient Smart Guides.
 const KIND_SMART_ALIGN := "smart_align"
 const KIND_SMART_EDGE := "smart_edge"
+const KIND_SMART_HEIGHT := "smart_height"
 const SMART_GUIDE_MAX_BRUSHES := 24
 const SMART_GUIDE_PARALLEL_DEG := 2.8
 ## How many points guides run from at once. A new one past this lets the oldest
@@ -609,7 +610,7 @@ static func kind_name(kind: String) -> String:
 
 
 # ---------------------------------------------------------------------------
-# Transient Adobe AI-style Smart Guides (Patch 17)
+# Transient Smart Guides
 # ---------------------------------------------------------------------------
 
 
@@ -627,11 +628,96 @@ func clear_smart_guides() -> void:
 	active_smart_guides.clear()
 
 
+func evaluate_height_smart_guide(
+	world_point: Vector3, normal_dir: Vector3 = Vector3.UP, exclude_ids: Array = []
+) -> Dictionary:
+	if not smart_guides_enabled or not smart_guides_context_active or invert_held:
+		return {}
+	if root == null or not root.has_method("_iter_pick_nodes"):
+		return {}
+	var n_dir := normal_dir.normalized() if normal_dir.length_squared() > 0.0001 else Vector3.UP
+	var thresh := _effective_threshold(world_point)
+	var max_scan := clampf(thresh * 45.0, 8.0, 32.0)
+	var preview = root.get("preview_brush")
+	var candidates: Array = []
+	for node in root._iter_pick_nodes():
+		if not (node is DraftBrush) or node == preview:
+			continue
+		var brush := node as DraftBrush
+		if exclude_ids.has(str(brush.brush_id)) or not brush.is_visible_in_tree():
+			continue
+		var origin := brush.global_position
+		var dist := world_point.distance_to(origin)
+		var reach := _world_reach(brush.global_transform.basis, _snap_half_extent(brush))
+		if dist > max_scan + reach:
+			continue
+		candidates.append({"brush": brush, "dist": maxf(0.0, dist - reach)})
+	if candidates.is_empty():
+		return {}
+	candidates.sort_custom(func(a, b): return float(a["dist"]) < float(b["dist"]))
+	if candidates.size() > SMART_GUIDE_MAX_BRUSHES:
+		candidates.resize(SMART_GUIDE_MAX_BRUSHES)
+
+	var h_cur := world_point.dot(n_dir)
+	var best := {}
+	for entry in candidates:
+		var brush: DraftBrush = entry["brush"]
+		var xform := brush.global_transform
+		var geom := _snap_geometry_local(brush)
+		var lverts: PackedVector3Array = geom["verts"]
+		var wverts := PackedVector3Array()
+		for lv in lverts:
+			wverts.append(xform * lv)
+		var feats: Array[Vector3] = [brush.global_position]
+		for wv in wverts:
+			feats.append(wv)
+		for edge in geom["edges"]:
+			var i0: int = int(edge[0])
+			var i1: int = int(edge[1])
+			if i0 >= 0 and i0 < wverts.size() and i1 >= 0 and i1 < wverts.size():
+				feats.append((wverts[i0] + wverts[i1]) * 0.5)
+		for feat_w in feats:
+			var h_feat := feat_w.dot(n_dir)
+			var err := absf(h_cur - h_feat)
+			if err >= thresh:
+				continue
+			var lateral := (world_point - feat_w) - n_dir * (h_cur - h_feat)
+			var lat_len := lateral.length()
+			if lat_len <= 0.08 or lat_len > max_scan:
+				continue
+			var score := err + lat_len * 0.002
+			if best.is_empty() or score < float(best["score"]):
+				best = {
+					"score": score,
+					"h": h_feat,
+					"from": feat_w,
+				}
+	if best.is_empty():
+		return {}
+	var snap_w := world_point + n_dir * (float(best["h"]) - h_cur)
+	var h_label := HFTranslationType.message("Height align")
+	return {
+		"point": snap_w,
+		"kind": KIND_SMART_HEIGHT,
+		"label": h_label,
+		"guides": [
+			{
+				"kind": "height_align",
+				"color_role": "height",
+				"from": best["from"],
+				"to": snap_w,
+				"label": h_label,
+			}
+		],
+	}
+
+
 func evaluate_smart_guides(
 	raw_point: Vector3,
 	exclude_ids: Array = [],
 	plane_frame: Transform3D = smart_guide_frame,
-	anchor: Variant = smart_guide_anchor
+	anchor: Variant = smart_guide_anchor,
+	include_height: bool = false
 ) -> Dictionary:
 	if not smart_guides_enabled or not smart_guides_context_active or invert_held:
 		return {}
@@ -817,6 +903,7 @@ func evaluate_smart_guides(
 								},
 							}
 
+	var horiz_result := {}
 	# Dual-axis U+V alignment wins first (max 2 magenta guides).
 	if not best_u.is_empty() and not best_v.is_empty():
 		var snap_l := Vector3(float(best_u["coord"]), lp.y, float(best_v["coord"]))
@@ -825,38 +912,60 @@ func evaluate_smart_guides(
 		var g_v: Dictionary = best_v["guide"].duplicate()
 		g_u["to"] = snap_w
 		g_v["to"] = snap_w
-		return {
+		horiz_result = {
 			"point": snap_w,
 			"kind": KIND_SMART_ALIGN,
 			"label": HFTranslationType.message("Align intersection"),
 			"guides": [g_u, g_v],
 		}
-
-	var best_align := best_u if (not best_u.is_empty() and (best_v.is_empty() or float(best_u["err"]) <= float(best_v["err"]))) else best_v
-	if not best_edge.is_empty() and (best_align.is_empty() or float(best_edge["err"]) * 0.75 <= float(best_align["err"]) * 0.85):
-		var eg: Dictionary = best_edge["guide"]
-		return {
-			"point": best_edge["point"],
-			"kind": KIND_SMART_EDGE,
-			"label": str(eg.get("label", "")),
-			"guides": [eg],
-		}
-	if not best_align.is_empty():
-		var snap_l := lp
-		if bool(best_align["is_u"]):
-			snap_l.x = float(best_align["coord"])
-		else:
-			snap_l.z = float(best_align["coord"])
-		var snap_w := frame * snap_l
-		var ag: Dictionary = best_align["guide"].duplicate()
-		ag["to"] = snap_w
-		return {
-			"point": snap_w,
-			"kind": KIND_SMART_ALIGN,
-			"label": str(ag.get("label", "")),
-			"guides": [ag],
-		}
-	return {}
+	else:
+		var best_align := best_u if (not best_u.is_empty() and (best_v.is_empty() or float(best_u["err"]) <= float(best_v["err"]))) else best_v
+		if not best_edge.is_empty() and (best_align.is_empty() or float(best_edge["err"]) * 0.75 <= float(best_align["err"]) * 0.85):
+			var eg: Dictionary = best_edge["guide"]
+			horiz_result = {
+				"point": best_edge["point"],
+				"kind": KIND_SMART_EDGE,
+				"label": str(eg.get("label", "")),
+				"guides": [eg],
+			}
+		elif not best_align.is_empty():
+			var snap_l := lp
+			if bool(best_align["is_u"]):
+				snap_l.x = float(best_align["coord"])
+			else:
+				snap_l.z = float(best_align["coord"])
+			var snap_w := frame * snap_l
+			var ag: Dictionary = best_align["guide"].duplicate()
+			ag["to"] = snap_w
+			horiz_result = {
+				"point": snap_w,
+				"kind": KIND_SMART_ALIGN,
+				"label": str(ag.get("label", "")),
+				"guides": [ag],
+			}
+	if not include_height:
+		return horiz_result
+	var n_dir := frame.basis.y.normalized() if frame.basis.y.length_squared() > 0.0001 else Vector3.UP
+	var hsg := evaluate_height_smart_guide(raw_point, n_dir, exclude_ids)
+	if hsg.is_empty():
+		return horiz_result
+	if horiz_result.is_empty():
+		return hsg
+	var combined_pt: Vector3 = horiz_result["point"]
+	var h_delta: float = ((hsg["point"] as Vector3) - combined_pt).dot(n_dir)
+	combined_pt += n_dir * h_delta
+	var guides_out: Array = (horiz_result["guides"] as Array).duplicate()
+	for i in range(guides_out.size()):
+		var gd: Dictionary = (guides_out[i] as Dictionary).duplicate()
+		gd["to"] = combined_pt
+		guides_out[i] = gd
+	if guides_out.size() < 2:
+		var hg: Dictionary = (hsg["guides"][0] as Dictionary).duplicate()
+		hg["to"] = combined_pt
+		guides_out.append(hg)
+	horiz_result["point"] = combined_pt
+	horiz_result["guides"] = guides_out
+	return horiz_result
 
 
 static func _consider_align_feature(
@@ -1083,6 +1192,28 @@ func end_pointer_event(motion: bool) -> bool:
 		active_smart_guides.clear()
 		return true
 	return _picked_in_event
+
+
+## Store Smart Guides evaluated outside `_snap()` and keep them alive through
+## `end_pointer_event()`.
+func show_smart_guides_result(sg: Dictionary) -> void:
+	if sg.is_empty():
+		active_smart_guides.clear()
+		return
+	var guides: Variant = sg.get("guides", [])
+	active_smart_guides = guides if guides is Array else []
+	if not active_smart_guides.is_empty():
+		if _pointer_event:
+			_picked_in_event = true
+		if sg.get("point") is Vector3:
+			var kind := str(sg.get("kind", KIND_SMART_ALIGN))
+			if _pointer_event:
+				shown_pick = {
+					"point": sg["point"],
+					"kind": kind,
+					"label": str(sg.get("label", "")),
+				}
+				last_choices = [shown_pick]
 
 
 ## Mark a pick a drag made without `_snap()`, such as a vertex landing on another

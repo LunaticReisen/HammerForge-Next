@@ -1136,6 +1136,9 @@ func _apply_user_prefs() -> void:
 	if level_root:
 		HFLiveBakeSync.sync_display(level_root, _live_sync_enabled)
 		HFLiveBakeSync.sync_baked_lock(level_root, _lock_baked_enabled)
+		level_root.set(
+			"new_brush_default_nodraw", bool(_user_prefs.get_pref("new_brush_default_nodraw", false))
+		)
 	# Each tool setting the mapper last used (#1406).
 	HFDockToolMemory.apply(self)
 	# Restore collapsed section state
@@ -3431,6 +3434,11 @@ func _process(delta: float):
 		HFDockManageHandler.sync_bake_state_to_root(self)
 		HFLiveBakeSync.sync_display(level_root, _live_sync_enabled)
 		HFLiveBakeSync.sync_baked_lock(level_root, _lock_baked_enabled)
+		if level_root and _user_prefs:
+			level_root.set(
+				"new_brush_default_nodraw",
+				bool(_user_prefs.get_pref("new_brush_default_nodraw", false))
+			)
 		# A root can point at its own definitions file, so rebuild both entity
 		# pickers when the one we loaded from is no longer the active one.
 		if _effective_entity_defs_path() != _loaded_entity_defs_path:
@@ -4872,11 +4880,8 @@ func _on_hf_menu_about_to_popup() -> void:
 		)
 	var ver_idx := popup.get_item_index(10)
 	if ver_idx >= 0:
-		var cfg := ConfigFile.new()
-		var ver := "0.3.1a"
-		if cfg.load("res://addons/hammerforge/plugin.cfg") == OK:
-			ver = str(cfg.get_value("plugin", "version", ver))
-		popup.set_item_text(ver_idx, "HammerForge Next v%s" % ver)
+		var ver: String = preload("hf_version.gd").display()
+		popup.set_item_text(ver_idx, "HammerForge Next v%s" % (ver if ver != "" else "?"))
 
 
 func _on_hf_menu_id_pressed(id: int) -> void:
@@ -7649,15 +7654,52 @@ func make_selected_faces_hidden(make_hidden: bool) -> bool:
 		return false
 	var count := _count_selected_faces()
 	if count == 0:
-		show_toast(
-			(
-				HFTranslationType.t("Select the faces to make Hidden")
-				if make_hidden
-				else HFTranslationType.t("Select the faces to make Normal")
-			),
-			1
+		var brush_ids: Array = []
+		var seen := {}
+		var total_faces := 0
+		for n in _selection_nodes:
+			if n is DraftBrush and is_instance_valid(n):
+				var b := n as DraftBrush
+				var bid := str(b.brush_id)
+				if bid == "" or seen.has(bid):
+					continue
+				seen[bid] = true
+				brush_ids.append(bid)
+				if b.faces.is_empty():
+					b.get_faces()
+				for f in b.faces:
+					if f != null:
+						total_faces += 1
+		if brush_ids.is_empty():
+			show_toast(
+				(
+					HFTranslationType.t("Select a brush or faces to make Hidden")
+					if make_hidden
+					else HFTranslationType.t("Select a brush or faces to make Normal")
+				),
+				1
+			)
+			return false
+		var brush_action := "Make Brushes Hidden" if make_hidden else "Make Brushes Normal"
+		if not _commit_state_action_if_changed(
+			brush_action, "set_brushes_hidden", [brush_ids, make_hidden], brush_ids
+		):
+			show_toast(
+				(
+					HFTranslationType.t("Those faces are Hidden already")
+					if make_hidden
+					else HFTranslationType.t("Those faces are Normal already")
+				),
+				0
+			)
+			return false
+		var made_brushes := (
+			HFTranslationType.tn("{count} face made Hidden", "{count} faces made Hidden", total_faces)
+			if make_hidden
+			else HFTranslationType.tn("{count} face made Normal", "{count} faces made Normal", total_faces)
 		)
-		return false
+		show_toast(made_brushes.format({"count": total_faces}), 0)
+		return true
 	var brush_ids: Array = []
 	for key in level_root.face_selection.keys():
 		brush_ids.append(str(key))
@@ -9457,14 +9499,14 @@ func _on_apply_picked_look() -> void:
 		return
 	if not _guard_selection_action("Apply Picked Look", DockSelectionRequirement.BRUSHES_ONLY):
 		return
-	var face_count := _count_selected_faces()
-	if face_count == 0:
-		show_toast("Select the faces to give the picked look to", 1)
-		return
 	# A picked Hidden face's look is Hidden, and each face keeps its own slot under
 	# it for when it is shown again (#1719).
 	if _picked_look.is_hidden():
 		make_selected_faces_hidden(true)
+		return
+	var face_count := _count_selected_faces()
+	if face_count == 0:
+		show_toast("Select the faces to give the picked look to", 1)
 		return
 	if not level_root.is_usable_material_slot(_picked_look.material_idx):
 		show_toast("The picked material is no longer in the palette — pick it again with T", 1)

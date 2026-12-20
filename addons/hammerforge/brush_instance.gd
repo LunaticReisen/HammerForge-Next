@@ -16,6 +16,7 @@ const HFSmoothing = preload("hf_smoothing.gd")
 const HFOutlineUtil = preload("hf_outline_util.gd")
 const HFOverlayColors = preload("hf_overlay_colors.gd")
 const HFFaceDirection = preload("hf_face_direction.gd")
+const HFBlendMaterialHelperType = preload("systems/hf_blend_material_helper.gd")
 
 @export var shape: int = BrushShape.BOX:
 	set = set_shape
@@ -486,9 +487,21 @@ func rebuild_preview(base_mesh: Mesh = null, mesh_scale: Vector3 = Vector3.ONE) 
 				"material": mat,
 				"verts": PackedVector3Array(),
 				"uvs": PackedVector2Array(),
-				"normals": PackedVector3Array()
+				"normals": PackedVector3Array(),
+				"colors": PackedColorArray(),
+				"has_colors": false,
 			}
 		var group = groups[key]
+		var prev_vert_count: int = (group["verts"] as PackedVector3Array).size()
+		var face_colors: PackedColorArray = tri.get("colors", PackedColorArray())
+		var force_blend_colors: bool = mat != null and HFBlendMaterialHelperType.is_blend_material(mat)
+		var face_has_colors: bool = face_colors.size() == verts.size() and not verts.is_empty()
+		if (face_has_colors or force_blend_colors) and not bool(group["has_colors"]):
+			var g_colors: PackedColorArray = group["colors"]
+			for _pad in range(prev_vert_count):
+				g_colors.append(Color(0.0, 0.0, 0.0, 1.0))
+			group["colors"] = g_colors
+			group["has_colors"] = true
 		var smoothed := HFSmoothing.fan(shading.corner_normals(handles[face]))
 		# A sculpted face's own normals, worked out over its grid, as the bake
 		# takes them. With only the face's normal the relief shaded flat (#1597).
@@ -496,6 +509,10 @@ func rebuild_preview(base_mesh: Mesh = null, mesh_scale: Vector3 = Vector3.ONE) 
 		for i in range(verts.size()):
 			group["verts"].append(verts[i])
 			group["uvs"].append(uvs[i] if uvs.size() > i else Vector2.ZERO)
+			if bool(group["has_colors"]):
+				group["colors"].append(
+					face_colors[i] if face_has_colors else Color(0.0, 0.0, 0.0, 1.0)
+				)
 			if smoothed.size() > i:
 				group["normals"].append(smoothed[i])
 			elif own.size() > i:
@@ -516,11 +533,15 @@ func rebuild_preview(base_mesh: Mesh = null, mesh_scale: Vector3 = Vector3.ONE) 
 		var verts: PackedVector3Array = group.get("verts", PackedVector3Array())
 		var uvs: PackedVector2Array = group.get("uvs", PackedVector2Array())
 		var normals: PackedVector3Array = group.get("normals", PackedVector3Array())
+		var colors: PackedColorArray = group.get("colors", PackedColorArray())
+		var has_colors: bool = bool(group.get("has_colors", false)) and colors.size() == verts.size()
 		for i in range(verts.size()):
 			if normals.size() > i:
 				st.set_normal(normals[i])
 			if uvs.size() > i:
 				st.set_uv(uvs[i])
+			if has_colors:
+				st.set_color(colors[i])
 			st.add_vertex(verts[i])
 		# As the bake does, so a normal map looks the same here and baked (#1883).
 		if not uvs.is_empty() and not normals.is_empty():
@@ -2654,7 +2675,7 @@ func _face_direction_look() -> Material:
 
 func _face_direction_shown() -> bool:
 	var root := _level_root()
-	return root != null and bool(root.get("face_direction_view"))
+	return root != null and root.get("face_direction_view") == true
 
 
 func _sync_visual_overlays() -> void:

@@ -10,6 +10,24 @@ extends RefCounted
 
 const HFOverlayColors = preload("hf_overlay_colors.gd")
 
+const DEFAULT_WORKSPACE_LAYOUT := {
+	"active_a": "uv",
+	"active_b": "level",
+	"pane_a": ["uv", "objects"],
+	"pane_b": ["level"],
+	"split_mode": 2,
+	"split_offset": 11,
+}
+const DEFAULT_BOTTOM_WORKSPACE_LAYOUT := {
+	"active_a": "console",
+	"active_b": "materials",
+	"pane_a": ["console"],
+	"pane_b": ["materials"],
+	"split_mode": 3,
+	"split_offset": -128,
+}
+const DEFAULT_BOTTOM_MODULES := ["materials"]
+
 const PREFS_PATH := "user://hammerforge_prefs.json"
 ## Where the preferences are read and written: `PREFS_PATH`, unless something
 ## points them elsewhere first. The editor never does. A test run does, before its
@@ -334,8 +352,8 @@ static func _defaults() -> Dictionary:
 		"enable_viewport_shortcuts": true,
 		"keymap_preset_version": 2,
 		"object_thumb_size": 56,
-		"object_grid_height": 300,
-		"material_grid_height": 220,
+		"object_grid_height": 436,
+		"material_grid_height": 372,
 		"uv_canvas_height": 248,
 		"show_prototype_materials": false,
 		"material_scan_dirs": ["res://materials", "res://textures"],
@@ -344,9 +362,9 @@ static func _defaults() -> Dictionary:
 		"favorite_objects": [],
 		"custom_object_scenes": [],
 		"object_scan_dirs": ["res://prefab"],
-		"workspace_layout": {},
-		"bottom_workspace_layout": {},
-		"bottom_modules": [],
+		"workspace_layout": DEFAULT_WORKSPACE_LAYOUT.duplicate(true),
+		"bottom_workspace_layout": DEFAULT_BOTTOM_WORKSPACE_LAYOUT.duplicate(true),
+		"bottom_modules": DEFAULT_BOTTOM_MODULES.duplicate(),
 		"popped_modules": [],
 		TOOL_SETTINGS: {},
 		BUILD_SETTINGS: {},

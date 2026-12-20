@@ -450,8 +450,7 @@ func build(parent: Control) -> void:
 		["Delete", "Close"], "Clear", "Clr", dock.editor_base_control, dock
 	)
 	mat_bar.add_child(dock.material_clear)
-	var mat_spacer := Control.new()
-	mat_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var mat_spacer := VSeparator.new()
 	mat_bar.add_child(mat_spacer)
 	dock.material_save_library = HFUIFactoryType.make_flat_icon_button(
 		["Save"], "Save Library", "Save", dock.editor_base_control, dock
@@ -461,6 +460,8 @@ func build(parent: Control) -> void:
 		["Load", "FileList"], "Load Library", "Load", dock.editor_base_control, dock
 	)
 	mat_bar.add_child(dock.material_load_library)
+	if dock.material_browser and dock.material_browser.has_method("attach_footer_controls"):
+		dock.material_browser.attach_footer_controls(mat_bar, mat_spacer)
 	mc.add_child(mat_bar)
 
 	dock._uv_hint_label = null

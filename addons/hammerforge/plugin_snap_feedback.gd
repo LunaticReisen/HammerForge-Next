@@ -36,10 +36,12 @@ const SHAPES := {
 	HFSnapSystemType.KIND_GUIDE_EDGE: "bowtie",
 	HFSnapSystemType.KIND_SMART_ALIGN: "diamond",
 	HFSnapSystemType.KIND_SMART_EDGE: "triangle",
+	HFSnapSystemType.KIND_SMART_HEIGHT: "diamond",
 }
-## Adobe AI-style Smart Guide palette (magenta for align, cyan for edge triad).
+## Transient Smart Guide palette (magenta for align, cyan for edge triad, green for height).
 const SMART_ALIGN_COLOR := Color(1.0, 0.28, 0.78, 0.94)
 const SMART_EDGE_COLOR := Color(0.18, 0.92, 1.0, 0.94)
+const SMART_HEIGHT_COLOR := Color(0.32, 0.96, 0.56, 0.94)
 const SMART_DASH := 5.0
 ## How long the pointer rests on a snap point before guides run from it (#1692).
 const REST_SECONDS := 0.5
@@ -494,7 +496,7 @@ static func _ask_again(plugin: Object) -> void:
 		plugin.update_overlays()
 
 
-## Draw transient Adobe AI-style Smart Guides (finite segments, max 2).
+## Draw transient Smart Guides (finite segments, max 2).
 static func draw_smart_guides(
 	overlay: Control, camera: Camera3D, snap: Object, show_labels: bool = true
 ) -> void:
@@ -513,7 +515,11 @@ static func draw_smart_guides(
 		var from_w: Vector3 = g["from"]
 		var to_w: Vector3 = g["to"]
 		var role := str(g.get("color_role", "align"))
-		var col: Color = SMART_EDGE_COLOR if role == "edge" else SMART_ALIGN_COLOR
+		var col: Color = (
+			SMART_EDGE_COLOR
+			if role == "edge"
+			else (SMART_HEIGHT_COLOR if role == "height" else SMART_ALIGN_COLOR)
+		)
 		var gkind := str(g.get("kind", ""))
 
 		# Highlight parallel reference edge with subtle cyan line and // mark.
@@ -641,7 +647,20 @@ static func draw(plugin: Object, overlay: Control) -> void:
 	overlay.draw_multiline(placed, color, LINE_WIDTH)
 	if not show_labels:
 		return
-	var text := label_text(str(pick.get("kind", "")), snap.next_pick_limit())
+	var active_guides: Variant = snap.get("active_smart_guides")
+	var pick_kind := str(pick.get("kind", ""))
+	if (
+		active_guides is Array
+		and not (active_guides as Array).is_empty()
+		and pick_kind in [
+			HFSnapSystemType.KIND_SMART_ALIGN,
+			HFSnapSystemType.KIND_SMART_EDGE,
+			HFSnapSystemType.KIND_SMART_HEIGHT,
+		]
+		and str(snap.guide_text) == ""
+	):
+		return
+	var text := label_text(pick_kind, snap.next_pick_limit())
 	# A guide says where it runs from and how far along it the point is (#1692).
 	if str(pick.get("label", "")) != "":
 		text = str(pick["label"])

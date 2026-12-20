@@ -90,6 +90,14 @@ static func build_command_state(plugin: Object, root: Node, tool_id: int) -> Dic
 	state["paint_mirror_x"] = dock.get_paint_mirror_x_enabled() if dock else false
 	state["paint_mirror_z"] = dock.get_paint_mirror_z_enabled() if dock else false
 	state["vertex_mode"] = plugin._vertex_mode
+	var blend_tool = plugin.get("_blend_paint_tool")
+	var blend_on: bool = blend_tool != null and bool(blend_tool.get("active"))
+	state["blend_paint_mode"] = blend_on
+	if blend_tool != null:
+		state["blend_paint_channel"] = int(blend_tool.active_channel)
+		state["blend_paint_radius"] = float(blend_tool.radius)
+		state["blend_paint_strength"] = float(blend_tool.strength)
+		state["blend_paint_weight_preview"] = bool(blend_tool.weight_preview)
 	var inset_tool = plugin.get("_inset_tool")
 	state["inset_active"] = inset_tool != null and bool(inset_tool.active)
 	state["inset_hud_text"] = inset_tool.get_hud_text() if state["inset_active"] else ""
@@ -644,6 +652,9 @@ static func execute(
 		"vertex_connect":
 			if root and root.vertex_system:
 				HFPluginVertexOps.connect_selected(plugin, root)
+		"vertex_dissolve":
+			if root and root.vertex_system:
+				HFPluginVertexOps.dissolve_selected(plugin, root)
 		"vertex_force_slice":
 			if root and root.vertex_system:
 				HFPluginVertexOps.force_slice_selected(plugin, root, plugin.get("last_3d_camera"))
@@ -1115,32 +1126,69 @@ static func _run_mark_faces_nodraw(plugin: Object, root: Node) -> void:
 	if not (root is Node3D):
 		return
 	var sel: Dictionary = root.get("face_selection") if root.get("face_selection") is Dictionary else {}
-	if sel.is_empty():
+	if not sel.is_empty():
+		var before: Dictionary = root.capture_state()
+		var count := 0
+		for k in sel.keys():
+			var brush = root.find_brush_by_id(str(k)) if root.has_method("find_brush_by_id") else null
+			if not (brush is DraftBrush) or not is_instance_valid(brush):
+				continue
+			var arr: Array = sel[k]
+			var changed := false
+			for fi in arr:
+				var idx := int(fi)
+				if idx >= 0 and idx < brush.faces.size() and brush.faces[idx] != null:
+					brush.faces[idx].face_type = 1  # FaceData.FaceType.HIDDEN
+					count += 1
+					changed = true
+			if changed:
+				if brush.has_method("rebuild_preview"):
+					brush.rebuild_preview()
+				if root.get("brush_system") != null:
+					root.brush_system._tag_brush_node_dirty(brush)
+		if count > 0:
+			HFUndoHelper.commit_completed(
+				plugin._get_undo_redo(), root, "Mark Faces NoDraw", before, Callable(plugin, "_record_history")
+			)
 		if dock:
-			dock.show_toast(HFTranslationType.t("Select a face first"), 1)
+			dock.show_toast("%s: %d" % [HFTranslationType.t("NoDraw"), count], 0)
 		return
-	var before: Dictionary = root.capture_state()
-	var count := 0
-	for k in sel.keys():
-		var brush = root.find_brush_by_id(str(k)) if root.has_method("find_brush_by_id") else null
-		if not (brush is DraftBrush) or not is_instance_valid(brush):
-			continue
-		var arr: Array = sel[k]
+	var selected_brushes: Array = []
+	var nodes: Array = plugin._hammerforge_selection_nodes(root, true)
+	for n in nodes:
+		if n is DraftBrush and is_instance_valid(n):
+			selected_brushes.append(n)
+	if selected_brushes.is_empty():
+		if dock:
+			dock.show_toast(HFTranslationType.t("Select a face or brush first"), 1)
+		return
+	var before_brushes: Dictionary = root.capture_state()
+	var brush_face_count := 0
+	for b in selected_brushes:
+		var brush := b as DraftBrush
+		if brush.faces.is_empty():
+			brush.get_faces()
 		var changed := false
-		for fi in arr:
-			var idx := int(fi)
-			if idx >= 0 and idx < brush.faces.size() and brush.faces[idx] != null:
-				brush.faces[idx].face_type = 1  # FaceData.FaceType.HIDDEN
-				count += 1
+		for f in brush.faces:
+			if f != null:
+				f.face_type = 1  # FaceData.FaceType.HIDDEN
+				brush_face_count += 1
 				changed = true
-		if changed and brush.has_method("rebuild_preview"):
-			brush.rebuild_preview()
-	if count > 0:
+		if changed:
+			if brush.has_method("rebuild_preview"):
+				brush.rebuild_preview()
+			if root.get("brush_system") != null:
+				root.brush_system._tag_brush_node_dirty(brush)
+	if brush_face_count > 0:
 		HFUndoHelper.commit_completed(
-			plugin._get_undo_redo(), root, "Mark Faces NoDraw", before, Callable(plugin, "_record_history")
+			plugin._get_undo_redo(),
+			root,
+			"Mark Brushes NoDraw",
+			before_brushes,
+			Callable(plugin, "_record_history")
 		)
 	if dock:
-		dock.show_toast("%s: %d" % [HFTranslationType.t("NoDraw"), count], 0)
+		dock.show_toast("%s: %d" % [HFTranslationType.t("NoDraw"), brush_face_count], 0)
 
 
 static func _open_inset_dialog(plugin: Object, root: Node) -> void:

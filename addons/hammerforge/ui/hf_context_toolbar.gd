@@ -26,6 +26,7 @@ enum Context {
 	DRAGGING,
 	VERTEX_EDIT,
 	PAINT,
+	BLEND_PAINT,
 	OBJECT_STAMP,
 	INSET,
 }
@@ -62,6 +63,7 @@ var _uv_subbar: PanelContainer = null
 var _uv_subbar_row: HBoxContainer = null
 var _face_uv_toggle_btn: Button = null
 var _tex_gizmo_btn: Button = null
+var _blend_slider_dragging := false
 
 
 func _init() -> void:
@@ -113,6 +115,7 @@ func _init() -> void:
 	_build_drag_section()
 	_build_vertex_section()
 	_build_paint_section()
+	_build_blend_paint_section()
 	_build_stamp_section()
 	_build_inset_section()
 	_build_popups()
@@ -540,6 +543,7 @@ func _build_vertex_section() -> void:
 	var sec := _make_section(Context.VERTEX_EDIT)
 
 	_add_tool_button(sec, "Merge", "Merge vertices ({vertex_merge})", "vertex_merge", ["Merge", "Signals"])
+	_add_tool_button(sec, "Dissolve", "Dissolve redundant vertices/edges ({vertex_dissolve})", "vertex_dissolve", ["Remove", "Clear"])
 	_add_tool_button(sec, "Split", "Split edge ({vertex_split_edge})", "vertex_split", ["ActionCut"])
 	_add_tool_button(sec, "Connect", "Connect 2 selected vertices to split a face ({vertex_connect})", "vertex_connect", ["CurveLinear", "ActionCut"])
 	_add_tool_button(sec, "Force Slice", "Force slice brush through 2 selected vertices ({vertex_force_slice})", "vertex_force_slice", ["ActionCut"])
@@ -828,6 +832,92 @@ func _build_inset_section() -> void:
 	sec.add_child(cancel_btn)
 
 
+func _build_blend_paint_section() -> void:
+	var sec := _make_section(Context.BLEND_PAINT)
+	var ch_names := ["1 Base", "2 R", "3 G", "4 B"]
+	for i in range(4):
+		var btn := Button.new()
+		btn.name = "BlendChBtn%d" % i
+		btn.text = HFTranslationType.t(ch_names[i])
+		btn.toggle_mode = true
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.tooltip_text = HFTranslationType.t("Blend layer channel %d") % (i + 1)
+		btn.pressed.connect(func(): action_requested.emit("blend_paint_channel", [i]))
+		sec.add_child(btn)
+
+	_add_sep(sec)
+
+	var r_lbl := Label.new()
+	r_lbl.text = HFTranslationType.t("Radius")
+	r_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	r_lbl.add_theme_font_size_override("font_size", 11)
+	sec.add_child(r_lbl)
+
+	var r_slider := HSlider.new()
+	r_slider.name = "BlendRadiusSlider"
+	r_slider.min_value = 0.2
+	r_slider.max_value = 12.0
+	r_slider.step = 0.1
+	r_slider.value = 1.5
+	r_slider.custom_minimum_size = Vector2(76, 22)
+	r_slider.mouse_filter = Control.MOUSE_FILTER_STOP
+	r_slider.focus_mode = Control.FOCUS_NONE
+	r_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r_slider.tooltip_text = HFTranslationType.t("Brush radius (Ctrl+Wheel or [ / ])")
+	r_slider.drag_started.connect(func(): _blend_slider_dragging = true)
+	r_slider.drag_ended.connect(func(_changed: bool): _blend_slider_dragging = false)
+	r_slider.value_changed.connect(func(v: float): action_requested.emit("blend_paint_radius", [v]))
+	sec.add_child(r_slider)
+
+	var s_lbl := Label.new()
+	s_lbl.text = HFTranslationType.t("Strength")
+	s_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	s_lbl.add_theme_font_size_override("font_size", 11)
+	sec.add_child(s_lbl)
+
+	var s_slider := HSlider.new()
+	s_slider.name = "BlendStrengthSlider"
+	s_slider.min_value = 0.05
+	s_slider.max_value = 1.0
+	s_slider.step = 0.05
+	s_slider.value = 0.65
+	s_slider.custom_minimum_size = Vector2(68, 22)
+	s_slider.mouse_filter = Control.MOUSE_FILTER_STOP
+	s_slider.focus_mode = Control.FOCUS_NONE
+	s_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s_slider.drag_started.connect(func(): _blend_slider_dragging = true)
+	s_slider.drag_ended.connect(func(_changed: bool): _blend_slider_dragging = false)
+	s_slider.value_changed.connect(func(v: float): action_requested.emit("blend_paint_strength", [v]))
+	sec.add_child(s_slider)
+
+	_add_sep(sec)
+
+	var prev_btn := Button.new()
+	prev_btn.name = "BlendWeightsBtn"
+	prev_btn.text = HFTranslationType.t("Weights")
+	prev_btn.toggle_mode = true
+	prev_btn.focus_mode = Control.FOCUS_NONE
+	prev_btn.tooltip_text = HFTranslationType.t("Toggle vertex blend weight heatmap preview")
+	prev_btn.toggled.connect(func(p: bool): action_requested.emit("blend_paint_toggle_preview", [p]))
+	sec.add_child(prev_btn)
+
+	var reset_btn := Button.new()
+	reset_btn.name = "BlendResetBtn"
+	reset_btn.text = HFTranslationType.t("Reset")
+	reset_btn.focus_mode = Control.FOCUS_NONE
+	reset_btn.tooltip_text = HFTranslationType.t("Reset blend weights to Base on selected/hovered face")
+	reset_btn.pressed.connect(func(): action_requested.emit("blend_paint_reset", []))
+	sec.add_child(reset_btn)
+
+	var done_btn := Button.new()
+	done_btn.name = "BlendDoneBtn"
+	done_btn.text = HFTranslationType.t("Done")
+	done_btn.focus_mode = Control.FOCUS_NONE
+	done_btn.tooltip_text = HFTranslationType.t("Exit Blend Paint (T / B / V / Esc)")
+	done_btn.pressed.connect(func(): action_requested.emit("blend_paint_exit", []))
+	sec.add_child(done_btn)
+
+
 func update_state(state: Dictionary) -> void:
 	if state == _last_state and not state.is_empty():
 		return
@@ -861,6 +951,8 @@ func _determine_context(state: Dictionary) -> Context:
 		return Context.OBJECT_STAMP
 	if state.get("mixed_selection", false):
 		return Context.NONE
+	if state.get("blend_paint_mode", false):
+		return Context.BLEND_PAINT
 	if state.get("paint_mode", false):
 		return Context.PAINT
 	var mode: int = state.get("input_mode", 0)
@@ -882,9 +974,9 @@ func _determine_context(state: Dictionary) -> Context:
 
 func _apply_context(state: Dictionary) -> void:
 	for ctx_key in _sections:
-		_sections[ctx_key].visible = false
-	if _sections.has(_context):
-		_sections[_context].visible = true
+		var want_vis: bool = (ctx_key == _context)
+		if _sections[ctx_key].visible != want_vis:
+			_sections[ctx_key].visible = want_vis
 	if _context != Context.FACE_SELECTED:
 		_set_uv_subbar_open(false)
 	_update_favorites_strip()
@@ -925,6 +1017,8 @@ func _apply_context(state: Dictionary) -> void:
 			_mode_chip.text = HFTranslationType.t("Vertex")
 		Context.PAINT:
 			_mode_chip.text = HFTranslationType.t("Sculpt")
+		Context.BLEND_PAINT:
+			_mode_chip.text = HFTranslationType.t("Blend Paint")
 		Context.OBJECT_STAMP:
 			_mode_chip.text = str(state.get("object_stamp_label", HFTranslationType.t("Place")))
 		Context.INSET:
@@ -934,6 +1028,35 @@ func _apply_context(state: Dictionary) -> void:
 
 
 func _update_dynamic_content(state: Dictionary) -> void:
+	if _context == Context.BLEND_PAINT:
+		var bsec = _sections.get(Context.BLEND_PAINT)
+		if bsec:
+			var active_ch := int(state.get("blend_paint_channel", 1))
+			for i in range(4):
+				var cbtn := bsec.get_node_or_null("BlendChBtn%d" % i) as Button
+				if cbtn:
+					cbtn.set_pressed_no_signal(i == active_ch)
+					HFEditorTheme.style_hud_button(
+						cbtn, _base_control, self, "active" if i == active_ch else "normal"
+					)
+			var r_sl := bsec.get_node_or_null("BlendRadiusSlider") as HSlider
+			if r_sl and not _blend_slider_dragging:
+				var rv := float(state.get("blend_paint_radius", 1.5))
+				if not is_equal_approx(r_sl.value, rv):
+					r_sl.set_value_no_signal(rv)
+			var s_sl := bsec.get_node_or_null("BlendStrengthSlider") as HSlider
+			if s_sl and not _blend_slider_dragging:
+				var sv := float(state.get("blend_paint_strength", 0.65))
+				if not is_equal_approx(s_sl.value, sv):
+					s_sl.set_value_no_signal(sv)
+			var p_btn := bsec.get_node_or_null("BlendWeightsBtn") as Button
+			if p_btn:
+				var p_on := bool(state.get("blend_paint_weight_preview", false))
+				p_btn.set_pressed_no_signal(p_on)
+				HFEditorTheme.style_hud_button(
+					p_btn, _base_control, self, "active" if p_on else "normal"
+				)
+		return
 	if _context == Context.INSET:
 		var isec = _sections.get(Context.INSET)
 		if isec:

@@ -100,9 +100,11 @@ func place_brush(
 static func apply_default_nodraw(brush: DraftBrush) -> void:
 	if brush == null or not is_instance_valid(brush):
 		return
+	if brush.faces.is_empty():
+		brush.get_faces()
 	for f in brush.faces:
 		if f != null:
-			f.face_type = 1  # FaceData.FaceType.HIDDEN
+			f.face_type = FaceData.FaceType.HIDDEN
 	if brush.has_method("rebuild_preview"):
 		brush.rebuild_preview()
 
@@ -228,6 +230,13 @@ func create_brush_from_info(info: Dictionary) -> Node:
 		brush.name = _readable_name(int(shape), str(brush_id))
 	if info.has("faces"):
 		brush.apply_serialized_faces(info.get("faces", []))
+	elif (
+		bool(info.get("default_nodraw", false))
+		and operation == CSGShape3D.OPERATION_UNION
+		and not committed
+		and not pending
+	):
+		apply_default_nodraw(brush)
 	# This is the single door for undo restore, duplication, prefab instancing,
 	# .map import and .hflevel load, so it is the one place a stored transform
 	# becomes a live brush. A stored mirror bakes inside out and a stored mirrored
@@ -4389,7 +4398,7 @@ func _op_fail(msg: String, hint: String = "") -> HFOpResult:
 
 
 # ---------------------------------------------------------------------------
-# Coplanar face merge (AME-148)
+# Coplanar face merge
 # ---------------------------------------------------------------------------
 
 

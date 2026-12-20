@@ -10,7 +10,7 @@ extends RefCounted
 ## clipboard instead. HammerForge sends nothing: the person reads the form in
 ## the browser and submits it there.
 
-const ISSUE_URL := "https://github.com/saworbit/hammerforge/issues/new"
+const ISSUE_URL := "https://github.com/LunaticReisen/HammerForge-Next/issues/new"
 const TEMPLATE := "bug_report.yml"
 const URL_LIMIT := 2000
 const TITLE_LIMIT := 80
@@ -79,12 +79,9 @@ static func as_text(report: Dictionary) -> String:
 	return "\n".join(lines).strip_edges() + "\n"
 
 
-## The plugin's version, from `plugin.cfg`.
+## The plugin's version, from `HFVersion`.
 static func hammerforge_version() -> String:
-	var config := ConfigFile.new()
-	if config.load("res://addons/hammerforge/plugin.cfg") != OK:
-		return ""
-	return str(config.get_value("plugin", "version", ""))
+	return preload("hf_version.gd").display()
 
 
 ## A title from what happened: its first line, cut short.

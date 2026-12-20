@@ -371,6 +371,7 @@ static func _default_bindings() -> Dictionary:
 		"vertex_split_edge": {"keycode": KEY_E, "ctrl": true},
 		"vertex_connect": {"keycode": KEY_J},
 		"vertex_force_slice": {"keycode": KEY_J, "shift": true},
+		"vertex_dissolve": {"keycode": KEY_X, "ctrl": true},
 		"vertex_snap_to_grid": {"keycode": KEY_S, "shift": true},
 		"texture_picker": {"keycode": KEY_I, "second": {"keycode": KEY_I, "shift": true}},
 		"apply_last_texture": {},

@@ -77,6 +77,19 @@ static func delete_selected(plugin: Object, root: Node) -> bool:
 	return _committed(plugin, root, vs.delete_selected(), "Delete Vertices")
 
 
+static func dissolve_selected(plugin: Object, root: Node) -> bool:
+	var vs = root.vertex_system if root else null
+	if vs == null or not vs.has_selection():
+		if plugin and plugin.get("dock"):
+			plugin.dock.show_toast(HFTranslationType.t("Select vertices or edges to dissolve"), 1)
+		return false
+	var snapshots: Dictionary = vs.dissolve_selected()
+	var ok := _committed(plugin, root, snapshots, "Dissolve Selection")
+	if ok and plugin and plugin.get("dock"):
+		plugin.dock.show_toast(HFTranslationType.t("Dissolved selection"), 0)
+	return ok
+
+
 static func connect_selected(plugin: Object, root: Node) -> bool:
 	var vs = root.vertex_system if root else null
 	if vs == null or not vs.has_selection():

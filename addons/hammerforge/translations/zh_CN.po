@@ -10449,7 +10449,7 @@ msgstr "已沿选中顶点平面切分笔刷"
 msgid "Force Slice"
 msgstr "强制切分"
 
-# Patch 10 (AME-98 / AME-112 / AME-139 / AME-140)
+# Material browser and workspace UI entries
 msgid "Shortcuts"
 msgstr "快捷键"
 
@@ -10592,11 +10592,11 @@ msgstr "点阵网格常驻跟随光标"
 msgid "In Draw and Edit modes, keep the local dot grid lit around the cursor. Turn off to show it only while dragging. Always hidden in Object mode."
 msgstr "在绘制和编辑模式下，点阵网格始终在光标周围亮起；关闭后仅在拖拽时显示。物体模式自动隐藏（使用 Godot 原生网格）。"
 
-msgid "A local BoxCutter-style dot grid around the cursor in Draw and Edit modes (auto-hidden in Object mode)."
-msgstr "在绘制和编辑模式下围绕光标显示的 BoxCutter 风格局部点阵网格（物体模式自动隐藏）。"
+msgid "A local dot grid around the cursor in Draw mode and while dragging in Edit modes (auto-hidden in Object mode)."
+msgstr "在绘制模式及编辑模式拖拽时围绕光标显示的局部点阵网格（物体模式自动隐藏）。"
 
-msgid "Smart Guides (AI style)"
-msgstr "智能辅助线（AI 风格）"
+msgid "Smart Guides"
+msgstr "智能辅助线"
 
 msgid "Transient alignment guides in Draw and Edit modes for nearby vertices, midpoints, centres, and sloped edge extensions, perpendiculars and parallels."
 msgstr "在绘制和编辑模式下，靠近附近刷子的顶点、中点、中心或斜边延长/垂直/平行方向时自动显示瞬态对齐辅助线。"
@@ -10630,3 +10630,195 @@ msgstr "平行"
 
 msgid "Edge Guide"
 msgstr "斜边参考线"
+
+msgid "+ Blend"
+msgstr "+ 混合材质"
+
+msgid "Create a 4-layer vertex-color Blend ShaderMaterial (.tres)"
+msgstr "创建 4 层顶点色混合 ShaderMaterial (.tres)"
+
+msgid "Close blend drawer"
+msgstr "收起混合配方抽屉"
+
+msgid "Height Blend"
+msgstr "高度混合锐度"
+
+msgid "Paint in 3D"
+msgstr "去 3D 涂刷"
+
+msgid "Inspector"
+msgstr "检查器"
+
+msgid "Inspect ShaderMaterial in Godot Inspector (supports custom shaders)"
+msgstr "在 Godot 检查器中打开 ShaderMaterial（支持自定义 Shader）"
+
+msgid "Drop a material or texture here. Right-click to clear."
+msgstr "将材质或贴图拖到这里，右键清空该槽"
+
+msgid "Blend Paint (4)"
+msgstr "混合涂刷 (4)"
+
+msgid "Blend Paint"
+msgstr "混合涂刷"
+
+msgid "1 Base"
+msgstr "1 基础"
+
+msgid "2 R"
+msgstr "2 红 R"
+
+msgid "3 G"
+msgstr "3 绿 G"
+
+msgid "4 B"
+msgstr "4 蓝 B"
+
+msgid "Blend layer channel %d"
+msgstr "混合层通道 %d"
+
+msgid "Brush radius (Ctrl+Wheel or [ / ])"
+msgstr "笔刷半径（Ctrl+滚轮 或 [ / ]）"
+
+msgid "Weights"
+msgstr "权重预览"
+
+msgid "Toggle vertex blend weight heatmap preview"
+msgstr "切换顶点混合权重热力图预览"
+
+msgid "Reset blend weights to Base on selected/hovered face"
+msgstr "将选中/悬停面的混合权重重置为 Base"
+
+msgid "Exit Blend Paint (Esc)"
+msgstr "退出混合涂刷 (Esc)"
+
+msgid "Blend Paint: LMB paint · Shift erase · 1-4 channel · Esc exit"
+msgstr "混合涂刷：左键涂刷 · Shift 擦除 · 1-4 切通道 · Esc 退出"
+
+msgid "Blend weights reset to Base"
+msgstr "已将混合权重重置为 Base"
+
+msgid "Failed to create Blend Material"
+msgstr "创建混合材质失败"
+
+msgid "Blend Paint (T)"
+msgstr "混合涂刷 (T)"
+
+msgid "Blend Paint: LMB paint · Shift erase · 1-4 channel · B/V/Esc exit"
+msgstr "混合涂刷：左键涂刷 · Shift 擦除 · 1-4 切通道 · B/V/Esc 退出"
+
+msgid "Exit Blend Paint (T / B / V / Esc)"
+msgstr "退出混合涂刷 (T / B / V / Esc)"
+
+msgid "Select or create a Blend Material (+ Blend) first"
+msgstr "请先选择或创建一个混合材质 (+ Blend)"
+
+msgid "This brush has unapplied Cut(s). Paint again to temporarily hide live cut preview, or Apply cuts first."
+msgstr "该刷子存在未应用的切割体：再次涂刷将临时隐藏实时切割预览，或先应用切割"
+
+msgid "Folders (Multi-select)"
+msgstr "文件夹筛选（可多选）"
+
+msgid "All Folders"
+msgstr "全部文件夹"
+
+msgid "Click: toggle · Shift+Click: solo folder"
+msgstr "左键：勾选/取消 · Shift+点击：仅看此文件夹"
+
+msgid "Check for Updates Now"
+msgstr "立即检查更新"
+
+msgid "Open GitHub Releases"
+msgstr "打开 GitHub 发布页"
+
+msgid "Snooze 7 Days"
+msgstr "暂停提醒 7 天"
+
+msgid "Snooze 30 Days"
+msgstr "暂停提醒 30 天"
+
+msgid "Resume Reminders (snoozed)"
+msgstr "恢复更新提醒（暂停中）"
+
+msgid "Auto-check Updates"
+msgstr "自动检查更新"
+
+msgid "Check for updates on startup"
+msgstr "启动时自动检查更新"
+
+msgid "Disable Update Checks"
+msgstr "永久禁用更新检查"
+
+msgid "Download / Release Notes"
+msgstr "下载 / 更新说明"
+
+msgid "Update check skipped: %s"
+msgstr "已跳过检查更新：%s"
+
+msgid "Could not reach GitHub Releases"
+msgstr "无法连接到 GitHub Releases"
+
+msgid "HammerForge Next %s is up to date"
+msgstr "HammerForge Next %s 已是最新版本"
+
+msgid "Update available: v%s"
+msgstr "发现新版本：v%s"
+
+msgid "Update reminders snoozed for 7 days"
+msgstr "已暂停更新提醒 7 天"
+
+msgid "Update reminders snoozed for 30 days"
+msgstr "已暂停更新提醒 30 天"
+
+msgid "Update reminders resumed"
+msgstr "已恢复更新提醒"
+
+msgid "Automatic update checks disabled"
+msgstr "已永久禁用自动更新检查"
+
+msgid "Automatic update checks enabled"
+msgstr "已开启自动更新检查"
+
+msgid "cannot bend a blend-painted face (keep face flat or reset blend paint first)"
+msgstr "不能折弯已绘制混合贴图的面（请保持平面或先重置混合绘制）"
+
+msgid "Height align"
+msgstr "高度对齐"
+
+msgid "Blend-painted brush is locked for vertex edit — resize in Object mode or reset blend paint first"
+msgstr "已涂混合绘制的刷子禁止顶点编辑——请在物体模式下缩放，或先重置混合绘制"
+
+msgid "Note: cutting a blend-material brush reduces blend precision — cut first, then blend paint."
+msgstr "提示：切割混合材质刷子会降低过渡精度，建议先完成挖洞再混合绘制。"
+
+msgid "Select a face or brush first"
+msgstr "请先选择面或刷子"
+
+msgid "Select a brush or faces to make Hidden"
+msgstr "请先选择刷子或面以设为隐藏（NoDraw）"
+
+msgid "Select a brush or faces to make Normal"
+msgstr "请先选择刷子或面以恢复普通面"
+
+msgid "Dissolve"
+msgstr "融并"
+
+msgid "Dissolve Vertices/Edges"
+msgstr "融并顶点/边"
+
+msgid "Dissolve redundant vertices/edges ({vertex_dissolve})"
+msgstr "融并多余顶点/边（{vertex_dissolve}）"
+
+msgid "Select vertices or edges to dissolve"
+msgstr "请先选择要融并的顶点或边"
+
+msgid "Dissolved selection"
+msgstr "已融并所选顶点/边"
+
+msgid "Dissolve rejected: selected edges are not between coplanar faces"
+msgstr "融并被拒：所选边不在两个共面之间"
+
+msgid "Dissolve rejected: {brush} would be left flat"
+msgstr "融并被拒：{brush} 将被压平"
+
+msgid "Dissolve rejected: finish the drag first"
+msgstr "融并被拒：请先结束当前拖拽"

@@ -272,10 +272,7 @@ static func _icon(path: String = ICON_PATH) -> Texture2D:
 
 
 static func _version() -> String:
-	var config := ConfigFile.new()
-	if config.load("res://addons/hammerforge/plugin.cfg") != OK:
-		return ""
-	return str(config.get_value("plugin", "version", ""))
+	return preload("hf_version.gd").display()
 
 
 # ---------------------------------------------------------------------------
@@ -332,7 +329,7 @@ static func handle_action(plugin: Object, action_id: String) -> void:
 			HFPluginCrashJournalType.handle_action(plugin, action_id)
 		"report_problem":
 			HFPluginProblemReportType.open_form(plugin)
-		"update_notes", "update_skip", "update_later":
+		"update_notes", "update_skip", "update_later", "update_check_now", "update_open_releases", "update_snooze_7d", "update_snooze_30d", "update_unsnooze", "update_disable", "update_toggle_auto":
 			HFPluginUpdateCheckType.handle_action(plugin, action_id)
 		"compare_end":
 			HFPluginCompareType.end(plugin)

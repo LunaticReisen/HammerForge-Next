@@ -20,10 +20,16 @@ signal status_changed(text: String)
 signal material_add_requested(path: String)
 ## Image files, material resources, or folders dropped from Godot FileSystem.
 signal files_dropped(paths: PackedStringArray)
+signal blend_material_create_requested
+signal blend_paint_requested(material: Material)
+signal blend_inspect_requested(material: Material)
+signal blend_slot_changed(material: Material, slot_idx: int)
 
 const HFUIFactoryType = preload("hf_ui_factory.gd")
 const HFHiddenFaces = preload("../hf_hidden_faces.gd")
 const HFProjectMaterials = preload("../systems/hf_project_materials.gd")
+const HFBlendMaterialHelperType = preload("../systems/hf_blend_material_helper.gd")
+const HFBlendRecipeDrawerType = preload("hf_blend_recipe_drawer.gd")
 const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
 const HFEditorTheme = preload("res://addons/hammerforge/ui/hf_editor_theme.gd")
 
@@ -68,14 +74,15 @@ const COLOR_HEX: Dictionary = {
 ## Imported lists non-addon materials, optionally narrowed to one folder.
 enum ViewMode { PROTOTYPES, PALETTE, FAVORITES, IN_USE, IMPORTED }
 
-## OptionButton item IDs at or above this value represent individual imported folders.
+## MenuButton item IDs for folder multi-select.
+const FOLDER_ALL_ID := 999
 const FOLDER_ITEM_ID_BASE := 1000
 
 var _search_line: LineEdit
 var _filter_row: HBoxContainer
 var _pattern_filter: OptionButton
 var _color_filter_row: HBoxContainer
-var _view_toggle: OptionButton
+var _view_toggle: MenuButton
 var _scroll: ScrollContainer
 var _grid: GridContainer
 var _recent_row: HBoxContainer
@@ -104,8 +111,8 @@ var _recent_loaded: Dictionary = {}
 var _selected_index: int = -1
 ## View mode.
 var _view_mode: int = ViewMode.PROTOTYPES
-## Active imported-folder filter when `_view_mode == ViewMode.IMPORTED` ("" = all imported).
-var _active_imported_folder: String = ""
+## Selected imported folders (folder_path -> true). Empty = all folders.
+var _selected_folders: Dictionary = {}
 ## Cached folder list last written into `_view_toggle`.
 var _shown_imported_folders: Array[Dictionary] = []
 ## Active color filter ("" = all).
@@ -133,6 +140,15 @@ var hidden_swatch: Button
 var _thumb_size: int = THUMB_SIZE
 var _layout_box: BoxContainer = null
 var _controls_box: VBoxContainer = null
+var _wide_top_row: HBoxContainer = null
+var _search_row: HBoxContainer = null
+var _body_split: HBoxContainer = null
+var _blend_drawer: Control = null
+var _new_blend_btn: Button = null
+var _wide_spacer: Control = null
+var _wide_mode_active: bool = false
+var _footer_info_label: Label = null
+var _footer_attached: bool = false
 var _grid_box: VBoxContainer = null
 var _grip: Control = null
 var _saved_scroll_min_h: float = 0.0
@@ -143,7 +159,7 @@ func _ready() -> void:
 	_layout_box.vertical = true
 	_layout_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_layout_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_layout_box.add_theme_constant_override("separation", 6)
+	_layout_box.add_theme_constant_override("separation", 5)
 	add_child(_layout_box)
 
 	_controls_box = VBoxContainer.new()
@@ -151,17 +167,48 @@ func _ready() -> void:
 	_controls_box.add_theme_constant_override("separation", 4)
 	_layout_box.add_child(_controls_box)
 
+	# Single-row toolbar used in wide/bottom-dock layout to eliminate dead left space.
+	_wide_top_row = HBoxContainer.new()
+	_wide_top_row.name = "WideTopRow"
+	_wide_top_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_wide_top_row.add_theme_constant_override("separation", 5)
+	_wide_top_row.visible = false
+	_controls_box.add_child(_wide_top_row)
+
+	_body_split = HBoxContainer.new()
+	_body_split.name = "MaterialBodySplit"
+	_body_split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_body_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body_split.add_theme_constant_override("separation", 6)
+	_layout_box.add_child(_body_split)
+
+	_blend_drawer = HFBlendRecipeDrawerType.new()
+	_blend_drawer.set_material_resolver(func(idx: int):
+		return _material_manager.get_material(idx) if _material_manager else null
+	)
+	_blend_drawer.close_requested.connect(hide_blend_drawer)
+	_blend_drawer.paint_requested.connect(func(mat: ShaderMaterial): blend_paint_requested.emit(mat))
+	_blend_drawer.inspect_requested.connect(func(mat: ShaderMaterial): blend_inspect_requested.emit(mat))
+	_blend_drawer.slot_changed.connect(func(mat: ShaderMaterial, slot_idx: int):
+		var k := mat.resource_path if mat.resource_path != "" else "id:%d" % mat.get_instance_id()
+		_thumb_cache.erase(k)
+		rebuild()
+		blend_slot_changed.emit(mat, slot_idx)
+	)
+	_body_split.add_child(_blend_drawer)
+
 	_grid_box = VBoxContainer.new()
 	_grid_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_grid_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_grid_box.add_theme_constant_override("separation", 2)
-	_layout_box.add_child(_grid_box)
+	_body_split.add_child(_grid_box)
 
-	# --- Search and filters, cleanly split into 2 rows ---
+	# --- Search and filters, cleanly split into 2 rows in narrow docks ---
 	var search_row := HBoxContainer.new()
 	search_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	search_row.add_theme_constant_override("separation", 4)
 	_controls_box.add_child(search_row)
+	_search_row = search_row
 
 	_search_line = LineEdit.new()
 	_search_line.placeholder_text = "Search textures..."
@@ -171,18 +218,47 @@ func _ready() -> void:
 	_search_line.text_changed.connect(_on_search_changed)
 	search_row.add_child(_search_line)
 
-	# How big the thumbnails are (#1725), kept inline with search.
+	# How big the thumbnails are (#1725), parked in footer bar when attached.
 	_size_slider = HSlider.new()
 	_size_slider.name = "ThumbSize"
 	_size_slider.min_value = THUMB_SIZE_MIN
 	_size_slider.max_value = THUMB_SIZE_MAX
 	_size_slider.step = 8
 	_size_slider.value = _thumb_size
-	_size_slider.custom_minimum_size.x = 52
+	_size_slider.custom_minimum_size = Vector2(64, 20)
 	_size_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_size_slider.tooltip_text = "Thumbnail size"
 	_size_slider.value_changed.connect(_on_thumb_size_changed)
 	search_row.add_child(_size_slider)
+
+	_new_blend_btn = Button.new()
+	_new_blend_btn.name = "NewBlendBtn"
+	_new_blend_btn.text = HFTranslationType.t("+ Blend")
+	_new_blend_btn.flat = true
+	_new_blend_btn.focus_mode = Control.FOCUS_NONE
+	_new_blend_btn.custom_minimum_size.y = 24
+	_new_blend_btn.add_theme_font_size_override("font_size", 11)
+	_new_blend_btn.tooltip_text = HFTranslationType.t(
+		"Create a 4-layer vertex-color Blend ShaderMaterial (.tres)"
+	)
+	_new_blend_btn.pressed.connect(func(): blend_material_create_requested.emit())
+	search_row.add_child(_new_blend_btn)
+
+	_footer_info_label = Label.new()
+	_footer_info_label.name = "FooterInfoLabel"
+	_footer_info_label.text = ""
+	_footer_info_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_footer_info_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_footer_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_footer_info_label.clip_text = true
+	_footer_info_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_footer_info_label.add_theme_font_size_override("font_size", 10)
+	_footer_info_label.add_theme_color_override("font_color", HFThemeUtils.muted_text())
+	_footer_info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	_wide_spacer = Control.new()
+	_wide_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_wide_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var filter_row := HBoxContainer.new()
 	filter_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -204,14 +280,19 @@ func _ready() -> void:
 	_pattern_filter.item_selected.connect(_on_pattern_filter_changed)
 	filter_row.add_child(_pattern_filter)
 
-	# View toggle
-	_view_toggle = OptionButton.new()
-	_view_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_view_toggle.custom_minimum_size.x = 0
+	# Scope + multi-select folder menu button
+	_view_toggle = MenuButton.new()
+	_view_toggle.name = "ViewFolderMenuBtn"
+	_view_toggle.flat = false
+	_view_toggle.focus_mode = Control.FOCUS_NONE
+	_view_toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_view_toggle.clip_text = true
+	_view_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_view_toggle.custom_minimum_size.x = 122
+	var v_popup := _view_toggle.get_popup()
+	v_popup.hide_on_checkable_item_selection = false
+	v_popup.id_pressed.connect(_on_view_menu_id_pressed)
 	_populate_view_toggle([])
-	_view_toggle.item_selected.connect(_on_view_mode_changed)
-	_view_toggle.fit_to_longest_item = false
 	filter_row.add_child(_view_toggle)
 
 	# --- Color swatch row ---
@@ -223,21 +304,17 @@ func _ready() -> void:
 	_build_color_swatches()
 
 	# Not a material: a face made Hidden keeps its slot, wears these stripes in
-	# the editor and is left out of the bake's mesh and lightmap (#1719). At the
-	# end of the colour row, which has room, so the browser is no taller for it.
+	# the editor and is left out of the bake's mesh and lightmap (#1719).
+	# Lives permanently in the footer bar when attached (supports click + drag-drop).
 	hidden_swatch = Button.new()
 	hidden_swatch.name = "HiddenSwatch"
-	# Narrow and stretched like the colour swatches, so it does not set how narrow
-	# the dock can be. The stripes are its face.
-	hidden_swatch.custom_minimum_size = Vector2(10, 20)
-	hidden_swatch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var stripes := StyleBoxTexture.new()
-	stripes.texture = HFHiddenFaces.swatch_texture(20)
-	hidden_swatch.add_theme_stylebox_override("normal", stripes)
-	var lit := stripes.duplicate() as StyleBoxTexture
-	lit.modulate_color = Color(1.3, 1.3, 1.3)
-	hidden_swatch.add_theme_stylebox_override("hover", lit)
-	hidden_swatch.add_theme_stylebox_override("pressed", lit)
+	hidden_swatch.text = HFTranslationType.t("NoDraw")
+	hidden_swatch.icon = _make_hidden_icon(16)
+	hidden_swatch.flat = true
+	hidden_swatch.focus_mode = Control.FOCUS_NONE
+	hidden_swatch.custom_minimum_size = Vector2(0, 24)
+	hidden_swatch.add_theme_font_size_override("font_size", 11)
+	hidden_swatch.add_theme_constant_override("h_separation", 4)
 	hidden_swatch.tooltip_text = (
 		"Hidden (NoDraw): for a face nobody will see, such as the underside of a floor or the"
 		+ " back of a wall against another. It keeps its collision, and the bake leaves"
@@ -319,26 +396,161 @@ func _apply_scroll_theme() -> void:
 
 
 func _update_responsive_layout() -> void:
-	if not _layout_box or not _controls_box or not _scroll:
+	if not _layout_box or not _controls_box or not _scroll or not _wide_top_row:
 		return
 	var want_horiz := size.x >= 520.0 and size.x > size.y * 1.45
-	if _layout_box.vertical != (not want_horiz):
-		_layout_box.vertical = not want_horiz
+	if want_horiz != _wide_mode_active:
+		_wide_mode_active = want_horiz
+		_reparent_controls_for_layout(want_horiz)
+	_layout_box.vertical = true
+	_controls_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_controls_box.custom_minimum_size.x = 0.0
+	_sync_filter_row_visibility()
 	if want_horiz:
-		_controls_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		_controls_box.custom_minimum_size.x = 216.0
 		_scroll.custom_minimum_size.y = 0.0
 		if _grip:
 			_grip.visible = false
 	else:
-		_controls_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_controls_box.custom_minimum_size.x = 0.0
 		if _scroll.custom_minimum_size.y <= 0.0:
 			_scroll.custom_minimum_size.y = maxf(140.0, _saved_scroll_min_h)
 		if _grip:
 			_grip.visible = true
 	_fit_grid_columns()
+	if _footer_info_label:
+		_footer_info_label.visible = size.x >= 380.0
 	call_deferred("_fit_grid_columns")
+
+
+static func _make_hidden_icon(px: int = 16) -> Texture2D:
+	var tex := HFHiddenFaces.swatch_texture(px)
+	if tex == null:
+		return null
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return tex
+	img = img.duplicate() as Image
+	if img.get_width() != px or img.get_height() != px:
+		img.resize(px, px, Image.INTERPOLATE_NEAREST)
+	return ImageTexture.create_from_image(img)
+
+
+## Move NoDraw, + Blend, hover path label, and thumbnail size slider into the Materials footer bar.
+func attach_footer_controls(bar: HBoxContainer, insert_before: Control = null) -> void:
+	if bar == null or not is_instance_valid(bar):
+		return
+	var controls: Array[Control] = []
+	var sep := VSeparator.new()
+	sep.name = "FooterToolsSep"
+	controls.append(sep)
+	if hidden_swatch and is_instance_valid(hidden_swatch):
+		controls.append(hidden_swatch)
+	if _new_blend_btn and is_instance_valid(_new_blend_btn):
+		controls.append(_new_blend_btn)
+	if _footer_info_label and is_instance_valid(_footer_info_label):
+		controls.append(_footer_info_label)
+	if _size_slider and is_instance_valid(_size_slider):
+		_size_slider.custom_minimum_size = Vector2(64, 20)
+		controls.append(_size_slider)
+	var insert_idx := insert_before.get_index() if (insert_before != null and insert_before.get_parent() == bar) else bar.get_child_count()
+	for ctrl in controls:
+		if ctrl.get_parent():
+			ctrl.get_parent().remove_child(ctrl)
+		bar.add_child(ctrl)
+		bar.move_child(ctrl, insert_idx)
+		insert_idx += 1
+	_footer_attached = true
+	if _footer_info_label:
+		_footer_info_label.visible = size.x >= 380.0
+	_reparent_controls_for_layout(_wide_mode_active)
+
+
+func is_footer_attached() -> bool:
+	return _footer_attached
+
+
+func is_wide_layout() -> bool:
+	return _wide_mode_active
+
+
+func _reparent_controls_for_layout(wide: bool) -> void:
+	if not _wide_top_row or not _search_row or not _filter_row or not _color_filter_row or not _recent_row:
+		return
+	var move_list: Array = [_search_line, _view_toggle, _recent_row, _wide_spacer]
+	if not _footer_attached:
+		move_list.append(_size_slider)
+		move_list.append(_new_blend_btn)
+	for c in move_list:
+		if c and c.get_parent():
+			c.get_parent().remove_child(c)
+	if wide:
+		_wide_top_row.visible = true
+		_search_row.visible = false
+		_filter_row.visible = false
+		_search_line.custom_minimum_size.x = 136.0
+		_search_line.size_flags_horizontal = Control.SIZE_FILL
+		_view_toggle.custom_minimum_size.x = 122.0
+		_view_toggle.size_flags_horizontal = Control.SIZE_FILL
+		_wide_top_row.add_child(_search_line)
+		_wide_top_row.add_child(_view_toggle)
+		_wide_top_row.add_child(_recent_row)
+		_wide_top_row.add_child(_wide_spacer)
+		if not _footer_attached:
+			_size_slider.custom_minimum_size.x = 64.0
+			_wide_top_row.add_child(_size_slider)
+			_wide_top_row.add_child(_new_blend_btn)
+	else:
+		_wide_top_row.visible = false
+		_search_row.visible = true
+		_filter_row.visible = true
+		_search_line.custom_minimum_size.x = SEARCH_MIN_WIDTH
+		_search_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_view_toggle.custom_minimum_size.x = 104.0
+		_view_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_search_row.add_child(_search_line)
+		if not _footer_attached:
+			_size_slider.custom_minimum_size.x = 52.0
+			_search_row.add_child(_size_slider)
+			_search_row.add_child(_new_blend_btn)
+		_filter_row.add_child(_view_toggle)
+		_controls_box.add_child(_recent_row)
+	refresh_recent()
+
+
+func _sync_filter_row_visibility() -> void:
+	var is_proto := _view_mode == ViewMode.PROTOTYPES
+	if _color_filter_row:
+		_color_filter_row.visible = is_proto
+	if _pattern_filter:
+		_pattern_filter.visible = is_proto
+	if _filter_row and not _wide_mode_active:
+		_filter_row.visible = true
+
+
+func show_blend_drawer_for(mat: Material) -> void:
+	if not _blend_drawer:
+		return
+	if mat is ShaderMaterial and HFBlendMaterialHelperType.is_blend_material(mat):
+		_blend_drawer.set_blend_material(mat as ShaderMaterial)
+		_fit_grid_columns()
+		call_deferred("_fit_grid_columns")
+	else:
+		hide_blend_drawer()
+
+
+func hide_blend_drawer() -> void:
+	if _blend_drawer and _blend_drawer.visible:
+		_blend_drawer.visible = false
+		_fit_grid_columns()
+		call_deferred("_fit_grid_columns")
+
+
+func is_blend_drawer_visible() -> bool:
+	return _blend_drawer != null and _blend_drawer.visible
+
+
+func refresh_blend_drawer() -> void:
+	if _blend_drawer and _blend_drawer.visible:
+		_blend_drawer.refresh()
 
 
 func set_material_manager(manager: MaterialManager) -> void:
@@ -359,13 +571,10 @@ func set_material_manager(manager: MaterialManager) -> void:
 		if proto_count == 0:
 			if imported_count > 0:
 				_view_mode = ViewMode.IMPORTED
-				_active_imported_folder = ""
+				_selected_folders.clear()
 			elif non_null_count > 0:
 				_view_mode = ViewMode.PALETTE
-			if _view_toggle:
-				var tid := _view_toggle.get_item_index(_view_mode)
-				if tid >= 0:
-					_view_toggle.select(tid)
+			_sync_view_toggle_selection()
 	rebuild()
 	refresh_recent()
 
@@ -394,7 +603,7 @@ func set_user_prefs(prefs) -> void:
 		_show_prototypes = bool(_user_prefs.get_pref("show_prototype_materials", false))
 		if not _show_prototypes and _view_mode == ViewMode.PROTOTYPES:
 			_view_mode = ViewMode.IMPORTED
-			_active_imported_folder = ""
+			_selected_folders.clear()
 		_wire_editor_filesystem()
 		_sync_prototype_filter_visibility()
 		refresh_project_materials()
@@ -407,7 +616,7 @@ func set_show_prototypes(enabled: bool) -> void:
 	_show_prototypes = enabled
 	if not enabled and _view_mode == ViewMode.PROTOTYPES:
 		_view_mode = ViewMode.IMPORTED
-		_active_imported_folder = ""
+		_selected_folders.clear()
 		_active_color_filter = ""
 		_active_pattern_filter = ""
 	elif enabled and _view_mode == ViewMode.IMPORTED and _project_paths.is_empty():
@@ -463,18 +672,13 @@ func _sync_prototype_filter_visibility() -> void:
 		_pattern_filter.visible = show_proto_ui
 	if _color_filter_row:
 		_color_filter_row.visible = show_proto_ui
-	if hidden_swatch and is_instance_valid(hidden_swatch):
+	# hidden_swatch (NoDraw) stays permanently docked in the footer bar once attached.
+	if not _footer_attached and hidden_swatch and is_instance_valid(hidden_swatch):
 		var wanted_parent: Control = _color_filter_row if show_proto_ui else _filter_row
 		if wanted_parent != null and hidden_swatch.get_parent() != wanted_parent:
 			if hidden_swatch.get_parent():
 				hidden_swatch.get_parent().remove_child(hidden_swatch)
 			wanted_parent.add_child(hidden_swatch)
-		if show_proto_ui:
-			hidden_swatch.custom_minimum_size = Vector2(10, 20)
-			hidden_swatch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		else:
-			hidden_swatch.custom_minimum_size = Vector2(28, 22)
-			hidden_swatch.size_flags_horizontal = Control.SIZE_SHRINK_END
 
 
 func get_selected_index() -> int:
@@ -483,14 +687,11 @@ func get_selected_index() -> int:
 
 ## Show the palette, where a palette slot can be seen selected.
 func show_palette() -> void:
-	if _view_mode == ViewMode.PALETTE and _active_imported_folder == "":
+	if _view_mode == ViewMode.PALETTE and _selected_folders.is_empty():
 		return
 	_view_mode = ViewMode.PALETTE
-	_active_imported_folder = ""
-	if _view_toggle:
-		var idx := _view_toggle.get_item_index(ViewMode.PALETTE)
-		if idx >= 0:
-			_view_toggle.select(idx)
+	_selected_folders.clear()
+	_sync_view_toggle_selection()
 	rebuild()
 
 
@@ -498,14 +699,42 @@ func show_palette() -> void:
 ## (e.g. `"res://textures/world"`), or `""` for every imported material.
 func select_imported_folder(folder: String = "") -> void:
 	_view_mode = ViewMode.IMPORTED
-	_active_imported_folder = folder
+	_selected_folders.clear()
+	if folder != "":
+		_selected_folders[folder] = true
 	_refresh_view_toggle_folders(true)
 	rebuild()
 
 
-## Active imported folder path when filtered to one folder, or `""`.
+## Active imported folder path when exactly one folder is selected, or `""`.
 func get_active_imported_folder() -> String:
-	return _active_imported_folder
+	if _selected_folders.size() == 1:
+		return str(_selected_folders.keys()[0])
+	return ""
+
+
+## All currently selected folder paths (empty array = all folders).
+func get_active_folders() -> Array[String]:
+	var out: Array[String] = []
+	for k in _selected_folders.keys():
+		out.append(str(k))
+	out.sort()
+	return out
+
+
+func set_active_folders(folders: Array[String]) -> void:
+	_selected_folders.clear()
+	for f in folders:
+		if f != "":
+			_selected_folders[f] = true
+	_sync_view_toggle_selection()
+	rebuild()
+
+
+func _passes_folder_filter(mat_path: String) -> bool:
+	if _selected_folders.is_empty():
+		return true
+	return _selected_folders.has(folder_of_path(mat_path))
 
 
 ## Whether `path` belongs to user/project imported materials rather than
@@ -581,6 +810,12 @@ static func _folder_leaf(dir: String) -> String:
 func set_selected_index(index: int) -> void:
 	_selected_index = index
 	_update_selection_visual()
+	if _material_manager and index >= 0 and index < _material_manager.materials.size():
+		var mat := _material_manager.get_material(index)
+		if mat != null and HFBlendMaterialHelperType.is_blend_material(mat):
+			show_blend_drawer_for(mat)
+		else:
+			hide_blend_drawer()
 
 
 ## Star a material. False when it cannot be starred, so the caller can say why.
@@ -644,6 +879,7 @@ func rebuild() -> void:
 	if not _grid:
 		return
 	_refresh_view_toggle_folders()
+	_sync_filter_row_visibility()
 	_use_counts = use_provider.call() if use_provider.is_valid() else {}
 	_clear_grid()
 
@@ -694,6 +930,8 @@ func _build_in_use_grid() -> void:
 		if mat == null or use_count(i) == 0:
 			continue
 		var mat_path: String = mat.resource_path
+		if not _passes_folder_filter(mat_path):
+			continue
 		if _passes_filters(mat_path, mat):
 			cells.append([i, mat, mat_path])
 	cells.sort_custom(func(a, b): return use_count(a[0]) > use_count(b[0]))
@@ -713,7 +951,7 @@ func _build_imported_grid() -> void:
 				continue
 			if mat_path != "":
 				seen_paths[mat_path] = true
-			if _active_imported_folder != "" and folder_of_path(mat_path) != _active_imported_folder:
+			if not _passes_folder_filter(mat_path):
 				continue
 			if not _passes_filters(mat_path, mat):
 				continue
@@ -724,7 +962,7 @@ func _build_imported_grid() -> void:
 				continue
 			if not is_imported_path(mat_path):
 				continue
-			if _active_imported_folder != "" and folder_of_path(mat_path) != _active_imported_folder:
+			if not _passes_folder_filter(mat_path):
 				continue
 			var mat := _load_project_material(mat_path)
 			if mat == null:
@@ -765,6 +1003,8 @@ func _build_palette_grid() -> void:
 				_add_marker_cell({"slot": i}, "Slot %d" % i, empty_tip)
 			continue
 		var mat_path: String = mat.resource_path
+		if not _passes_folder_filter(mat_path):
+			continue
 		if not _passes_filters(mat_path, mat):
 			continue
 		_add_thumb_cell(i, mat, mat_path)
@@ -783,6 +1023,8 @@ func _build_favorites_grid() -> void:
 			continue
 		var mat_path: String = mat.resource_path
 		if not is_favorite(mat_path):
+			continue
+		if not _passes_folder_filter(mat_path):
 			continue
 		if not _passes_filters(mat_path, mat):
 			continue
@@ -899,11 +1141,34 @@ func _add_thumb_cell(
 	var cell = _create_thumb_button(palette_index, mat, mat_path)
 	if badge != "":
 		cell.add_child(_make_badge(badge))
+	elif HFBlendMaterialHelperType.is_blend_material(mat):
+		cell.add_child(_make_blend_badge())
 	var used := use_count(palette_index)
 	if used > 0:
 		cell.add_child(_make_use_marker(used))
 	_grid.add_child(cell)
 	_cell_to_palette_index.append(palette_index)
+
+
+func _make_blend_badge() -> Label:
+	var badge := Label.new()
+	badge.name = "BlendBadge"
+	badge.text = "BLEND"
+	badge.position = Vector2(4, 3)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_theme_font_size_override("font_size", 9)
+	badge.add_theme_color_override("font_color", Color(0.92, 0.93, 0.95, 0.95))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.14, 0.15, 0.18, 0.84)
+	sb.border_color = Color(1.0, 1.0, 1.0, 0.18)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(2)
+	sb.content_margin_left = 4
+	sb.content_margin_right = 4
+	sb.content_margin_top = 1
+	sb.content_margin_bottom = 1
+	badge.add_theme_stylebox_override("normal", sb)
+	return badge
 
 
 ## A favourite's number in the corner of its thumbnail: the number its button on
@@ -1082,6 +1347,9 @@ func _get_thumbnail(mat: Material, mat_path: String) -> Texture2D:
 	# For StandardMaterial3D, try albedo texture.
 	if tex == null and mat is StandardMaterial3D:
 		tex = (mat as StandardMaterial3D).albedo_texture
+	# For 4-layer vertex-color Blend ShaderMaterials, preview the first assigned layer.
+	if tex == null and HFBlendMaterialHelperType.is_blend_material(mat):
+		tex = HFBlendMaterialHelperType.get_thumbnail_texture(mat as ShaderMaterial)
 	_thumb_cache[mat_path] = tex
 	return tex
 
@@ -1123,18 +1391,34 @@ func _on_cell_pressed(cell_index: int) -> void:
 		return
 	_selected_index = palette_idx
 	_update_selection_visual()
+	if _material_manager:
+		var mat := _material_manager.get_material(palette_idx)
+		if mat != null and HFBlendMaterialHelperType.is_blend_material(mat):
+			show_blend_drawer_for(mat)
+		else:
+			hide_blend_drawer()
 	material_selected.emit(_selected_index)
 
 
 func _on_cell_mouse_entered(cell_index: int) -> void:
 	if cell_index < 0 or cell_index >= _cell_to_palette_index.size():
 		return
-	if _cell_to_palette_index[cell_index] < 0:
+	var pal_idx := _cell_to_palette_index[cell_index]
+	if _footer_info_label and is_instance_valid(_footer_info_label):
+		var p := str(_cell_to_project_path.get(cell_index, ""))
+		if p == "" and pal_idx >= 0 and _material_manager:
+			var m := _material_manager.get_material(pal_idx)
+			if m != null:
+				p = m.resource_path
+		_footer_info_label.text = p.trim_prefix("res://")
+	if pal_idx < 0:
 		return
-	material_hovered.emit(_cell_to_palette_index[cell_index])
+	material_hovered.emit(pal_idx)
 
 
 func _on_cell_mouse_exited() -> void:
+	if _footer_info_label and is_instance_valid(_footer_info_label):
+		_footer_info_label.text = ""
 	material_hover_ended.emit()
 
 
@@ -1272,17 +1556,45 @@ func _on_pattern_filter_changed(idx: int) -> void:
 	rebuild()
 
 
-func _on_view_mode_changed(idx: int) -> void:
-	if _view_toggle == null or idx < 0 or idx >= _view_toggle.item_count:
+func _on_view_menu_id_pressed(id: int) -> void:
+	if _view_toggle == null:
 		return
-	var item_id := _view_toggle.get_item_id(idx)
-	if item_id >= FOLDER_ITEM_ID_BASE:
-		_view_mode = ViewMode.IMPORTED
-		_active_imported_folder = str(_view_toggle.get_item_metadata(idx))
-	else:
-		_view_mode = item_id
-		_active_imported_folder = ""
-	rebuild()
+	var popup := _view_toggle.get_popup()
+	if id < FOLDER_ALL_ID:
+		_view_mode = id
+		_sync_view_toggle_selection()
+		if popup:
+			popup.hide()
+		rebuild()
+		return
+	if id == FOLDER_ALL_ID:
+		_selected_folders.clear()
+		_sync_view_toggle_selection()
+		rebuild()
+		return
+	if id >= FOLDER_ITEM_ID_BASE and popup:
+		var idx := popup.get_item_index(id)
+		if idx < 0:
+			return
+		var folder := str(popup.get_item_metadata(idx))
+		if folder == "":
+			return
+		if Input.is_key_pressed(KEY_SHIFT):
+			_selected_folders.clear()
+			_selected_folders[folder] = true
+			if _view_mode == ViewMode.PROTOTYPES:
+				_view_mode = ViewMode.IMPORTED
+			_sync_view_toggle_selection()
+			popup.hide()
+		else:
+			if _selected_folders.has(folder):
+				_selected_folders.erase(folder)
+			else:
+				_selected_folders[folder] = true
+			if _view_mode == ViewMode.PROTOTYPES and not _selected_folders.is_empty():
+				_view_mode = ViewMode.IMPORTED
+			_sync_view_toggle_selection()
+		rebuild()
 
 
 func _refresh_view_toggle_folders(force: bool = false) -> void:
@@ -1297,48 +1609,107 @@ func _refresh_view_toggle_folders(force: bool = false) -> void:
 		for p in _project_paths:
 			paths.append(p)
 	var folders := imported_folders(paths)
-	if not force and folders == _shown_imported_folders and _view_toggle.item_count >= 4:
+	# Preserve user's active view_mode on filesystem refreshes;
+	# only prune folders that no longer exist on disk or in palette.
+	var valid_folders: Dictionary = {}
+	for entry in folders:
+		valid_folders[str(entry["folder"])] = true
+	for k in _selected_folders.keys().duplicate():
+		if not valid_folders.has(str(k)):
+			_selected_folders.erase(k)
+	var popup := _view_toggle.get_popup()
+	if not force and folders == _shown_imported_folders and popup and popup.item_count >= 4:
+		_sync_view_toggle_selection()
 		return
 	_shown_imported_folders = folders
 	_populate_view_toggle(folders)
 
 
 func _populate_view_toggle(folders: Array[Dictionary]) -> void:
-	_view_toggle.clear()
+	var popup := _view_toggle.get_popup()
+	if popup == null:
+		return
+	popup.clear()
 	if _show_prototypes or _user_prefs == null:
-		_view_toggle.add_item(HFTranslationType.t("Prototypes"), ViewMode.PROTOTYPES)
-	_view_toggle.add_item(HFTranslationType.t("Palette"), ViewMode.PALETTE)
-	_view_toggle.add_item(HFTranslationType.t("Favorites"), ViewMode.FAVORITES)
-	_view_toggle.add_item(HFTranslationType.t("In Use"), ViewMode.IN_USE)
-	_view_toggle.add_item(HFTranslationType.t("Imported"), ViewMode.IMPORTED)
+		popup.add_radio_check_item(HFTranslationType.t("Prototypes"), ViewMode.PROTOTYPES)
+	popup.add_radio_check_item(HFTranslationType.t("Palette"), ViewMode.PALETTE)
+	popup.add_radio_check_item(HFTranslationType.t("Favorites"), ViewMode.FAVORITES)
+	popup.add_radio_check_item(HFTranslationType.t("In Use"), ViewMode.IN_USE)
+	popup.add_radio_check_item(HFTranslationType.t("Imported"), ViewMode.IMPORTED)
 	if not folders.is_empty():
-		_view_toggle.add_separator()
-		var popup := _view_toggle.get_popup()
+		popup.add_separator(HFTranslationType.t("Folders (Multi-select)"))
+		popup.add_check_item(HFTranslationType.t("All Folders"), FOLDER_ALL_ID)
+		var shift_hint := HFTranslationType.t("Click: toggle · Shift+Click: solo folder")
 		for i in range(folders.size()):
 			var entry: Dictionary = folders[i]
-			var item_idx := _view_toggle.item_count
 			var label_text := "%s (%d)" % [str(entry["label"]), int(entry["count"])]
-			_view_toggle.add_item(label_text, FOLDER_ITEM_ID_BASE + i)
-			_view_toggle.set_item_metadata(item_idx, str(entry["folder"]))
-			if popup:
-				popup.set_item_tooltip(item_idx, str(entry["folder"]))
+			var item_id := FOLDER_ITEM_ID_BASE + i
+			popup.add_check_item(label_text, item_id)
+			var idx := popup.get_item_index(item_id)
+			if idx >= 0:
+				var fpath := str(entry["folder"])
+				popup.set_item_metadata(idx, fpath)
+				popup.set_item_tooltip(idx, "%s\n%s" % [fpath, shift_hint])
 	_sync_view_toggle_selection()
+
+
+func _view_mode_label(mode: int) -> String:
+	match mode:
+		ViewMode.PROTOTYPES:
+			return HFTranslationType.t("Prototypes")
+		ViewMode.PALETTE:
+			return HFTranslationType.t("Palette")
+		ViewMode.FAVORITES:
+			return HFTranslationType.t("Favorites")
+		ViewMode.IN_USE:
+			return HFTranslationType.t("In Use")
+		ViewMode.IMPORTED:
+			return HFTranslationType.t("Imported")
+	return HFTranslationType.t("Palette")
 
 
 func _sync_view_toggle_selection() -> void:
 	if _view_toggle == null:
 		return
-	if _view_mode == ViewMode.IMPORTED and _active_imported_folder != "":
-		for idx in range(_view_toggle.item_count):
-			if _view_toggle.get_item_id(idx) >= FOLDER_ITEM_ID_BASE:
-				if str(_view_toggle.get_item_metadata(idx)) == _active_imported_folder:
-					_view_toggle.select(idx)
-					return
-		# Previously selected folder is no longer in the palette: fall back to all imported.
-		_active_imported_folder = ""
-	var mode_idx := _view_toggle.get_item_index(_view_mode)
-	if mode_idx >= 0:
-		_view_toggle.select(mode_idx)
+	var popup := _view_toggle.get_popup()
+	if popup:
+		for idx in range(popup.item_count):
+			var item_id := popup.get_item_id(idx)
+			if item_id < FOLDER_ALL_ID and item_id >= 0:
+				popup.set_item_checked(idx, item_id == _view_mode)
+			elif item_id == FOLDER_ALL_ID:
+				popup.set_item_checked(idx, _selected_folders.is_empty())
+			elif item_id >= FOLDER_ITEM_ID_BASE:
+				var fpath := str(popup.get_item_metadata(idx))
+				popup.set_item_checked(idx, _selected_folders.has(fpath))
+	var scope_name := _view_mode_label(_view_mode)
+	var sel_count := _selected_folders.size()
+	if sel_count == 0:
+		_view_toggle.text = "%s ▾" % scope_name
+		_view_toggle.tooltip_text = scope_name
+	elif sel_count == 1:
+		var only_dir := str(_selected_folders.keys()[0])
+		var leaf := _folder_leaf(only_dir)
+		var cnt := 0
+		for entry in _shown_imported_folders:
+			if str(entry["folder"]) == only_dir:
+				cnt = int(entry["count"])
+				leaf = str(entry["label"])
+				break
+		if _view_mode == ViewMode.IMPORTED and cnt > 0:
+			_view_toggle.text = "%s (%d) ▾" % [leaf, cnt]
+		elif _view_mode == ViewMode.IMPORTED:
+			_view_toggle.text = "%s ▾" % leaf
+		else:
+			_view_toggle.text = "%s: %s ▾" % [scope_name, leaf]
+		_view_toggle.tooltip_text = only_dir
+	else:
+		var names: PackedStringArray = PackedStringArray()
+		for k in _selected_folders.keys():
+			names.append(str(k).trim_prefix("res://"))
+		names.sort()
+		_view_toggle.text = "%d Folders ▾" % sel_count
+		_view_toggle.tooltip_text = "\n".join(names)
 
 
 func _on_search_changed(text: String) -> void:
@@ -1444,13 +1815,37 @@ func _load_recent(path: String) -> Material:
 
 func _make_recent_button(path: String, mat: Material, slot: int) -> Button:
 	var btn := Button.new()
-	btn.flat = true
+	btn.flat = false
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.custom_minimum_size = Vector2(RECENT_THUMB_SIZE, RECENT_THUMB_SIZE)
-	btn.expand_icon = true
-	btn.icon = _get_thumbnail(mat, path)
-	if btn.icon == null:
+	var btn_px := 24 if _wide_mode_active else RECENT_THUMB_SIZE
+	btn.custom_minimum_size = Vector2(btn_px, btn_px)
+	var empty_sb := StyleBoxEmpty.new()
+	empty_sb.set_content_margin_all(1)
+	btn.add_theme_stylebox_override("normal", empty_sb)
+	var hover_sb := StyleBoxFlat.new()
+	hover_sb.bg_color = Color(0.5, 0.5, 0.5, 0.18)
+	hover_sb.border_color = Color(0.5, 0.5, 0.5, 0.55)
+	hover_sb.set_border_width_all(1)
+	hover_sb.set_corner_radius_all(2)
+	hover_sb.set_content_margin_all(1)
+	btn.add_theme_stylebox_override("hover", hover_sb)
+	btn.add_theme_stylebox_override("pressed", hover_sb)
+	var thumb := _get_thumbnail(mat, path)
+	if thumb != null:
+		var tr := TextureRect.new()
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr.offset_left = 1
+		tr.offset_top = 1
+		tr.offset_right = -1
+		tr.offset_bottom = -1
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tr.texture = thumb
+		btn.add_child(tr)
+	else:
 		btn.text = _get_short_label(mat, path).left(3)
+		btn.add_theme_font_size_override("font_size", 9)
 	btn.set_meta("hf_recent_path", path)
 	var tip := "%s\n%s" % [MaterialManager.material_label(mat), path]
 	if slot >= 0:

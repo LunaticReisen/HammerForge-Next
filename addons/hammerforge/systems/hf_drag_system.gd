@@ -163,6 +163,25 @@ func update_drag(camera: Camera3D, mouse_pos: Vector2) -> void:
 				input_state.height_stage_start_mouse,
 				input_state.height_stage_start_height
 			)
+			var snap_sys = root.get("snap_system")
+			if snap_sys != null and snap_sys.has_method("evaluate_height_smart_guide"):
+				var base_mid := (input_state.drag_origin + input_state.drag_end) * 0.5
+				var n_dir := Vector3.UP
+				var top_world := Vector3(base_mid.x, input_state.drag_origin.y + input_state.drag_height, base_mid.z)
+				if input_state.drag_on_face:
+					var dframe := input_state.drag_frame
+					n_dir = dframe.basis.y.normalized()
+					top_world = dframe * Vector3(base_mid.x, input_state.drag_height, base_mid.z)
+				snap_sys.set_smart_guide_context(
+					true, input_state.drag_frame if input_state.drag_on_face else Transform3D.IDENTITY, null
+				)
+				var hsg: Dictionary = snap_sys.evaluate_height_smart_guide(top_world, n_dir, [])
+				if not hsg.is_empty() and hsg.get("point") is Vector3:
+					input_state.drag_height += ((hsg["point"] as Vector3) - top_world).dot(n_dir)
+					if snap_sys.has_method("show_smart_guides_result"):
+						snap_sys.show_smart_guides_result(hsg)
+				elif snap_sys.has_method("clear_smart_guides"):
+					snap_sys.clear_smart_guides()
 		sync_drag_grid_visual()
 		_update_preview(
 			input_state.drag_origin,
@@ -510,33 +529,8 @@ func sync_drag_grid_visual() -> void:
 	if not root.grid_system or not input_state.is_dragging():
 		return
 	if input_state.is_drag_height():
-		var signed_h: float = (
-			-maxf(0.1, input_state.drag_cut_through_depth)
-			if (input_state.drag_operation == CSGShape3D.OPERATION_SUBTRACTION and input_state.drag_cut_through)
-			else input_state.drag_height
-		)
-		if input_state.drag_on_face:
-			var top_frame := Transform3D(
-				input_state.drag_frame.basis,
-				input_state.drag_frame * Vector3(0.0, signed_h, 0.0)
-			)
-			var top_corner: Vector3 = input_state.drag_frame * Vector3(
-				input_state.drag_end.x, signed_h, input_state.drag_end.z
-			)
-			if root.grid_system.has_method("set_temp_surface_frame"):
-				root.grid_system.set_temp_surface_frame(top_frame)
-			if root.grid_system.has_method("set_cursor"):
-				root.grid_system.set_cursor(top_corner, true)
-		else:
-			var top_corner: Vector3 = Vector3(
-				input_state.drag_end.x,
-				input_state.drag_origin.y + signed_h,
-				input_state.drag_end.z
-			)
-			if root.grid_system.has_method("set_surface_plane"):
-				root.grid_system.set_surface_plane(Vector3.UP, top_corner)
-			if root.grid_system.has_method("set_cursor"):
-				root.grid_system.set_cursor(top_corner, true)
+		if root.grid_system.has_method("set_cursor"):
+			root.grid_system.set_cursor(Vector3.ZERO, false)
 		return
 	if root.grid_system.has_method("set_cursor"):
 		var focus_pt: Vector3 = (
@@ -592,7 +586,10 @@ func _snap_on_face(world: Vector3) -> Vector3:
 		if snap_sys != null and snap_sys.has_method("evaluate_smart_guides"):
 			sg = snap_sys.evaluate_smart_guides(world, [], frame, frame * input_state.drag_origin)
 		if not sg.is_empty():
-			snap_sys.active_smart_guides = sg.get("guides", [])
+			if snap_sys.has_method("show_smart_guides_result"):
+				snap_sys.show_smart_guides_result(sg)
+			else:
+				snap_sys.active_smart_guides = sg.get("guides", [])
 			local = frame.affine_inverse() * (sg["point"] as Vector3)
 		else:
 			if snap_sys != null and snap_sys.has_method("clear_smart_guides"):
@@ -936,6 +933,8 @@ func _build_brush_info(
 	if root._shape_uses_sides(shape):
 		info["sides"] = input_state.drag_sides
 	root.brush_system.give_active_material(info)
+	if operation == CSGShape3D.OPERATION_UNION and bool(root.get("new_brush_default_nodraw")):
+		info["default_nodraw"] = true
 	return info
 
 

@@ -514,7 +514,7 @@ var _pending_registries: Dictionary = {}
 ## level from source brushes at load (#699). Test Level does not read this: the
 ## playtest export builds its own player either way. Off unless somebody asks
 ## for it, and never in a release build whoever asks.
-@export var auto_spawn_player: bool = false
+@export var auto_spawn_player: bool = true
 ## The player a playtest runs with. Drop a scene in and Test Level, Export
 ## Playtest Build and a debug run of the scene itself use it; leave it empty for
 ## the built-in debug player. A scene that already holds a `PLAYER` or `player`
@@ -3503,6 +3503,25 @@ func set_selected_faces_hidden(hidden: bool) -> int:
 	return set_faces_hidden(face_selection, hidden)
 
 
+## Make every face on the given brush ids Hidden, or Normal again.
+func set_brushes_hidden(brush_ids: Array, hidden: bool) -> int:
+	var faces_map: Dictionary = {}
+	for bid in brush_ids:
+		var key := str(bid)
+		var brush: DraftBrush = brush_system._find_brush_by_key(key)
+		if brush == null or not is_instance_valid(brush):
+			continue
+		if brush.faces.is_empty():
+			brush.get_faces()
+		var indices: Array = []
+		for i in brush.faces.size():
+			if brush.faces[i] != null:
+				indices.append(i)
+		if not indices.is_empty():
+			faces_map[key] = indices
+	return set_faces_hidden(faces_map, hidden)
+
+
 ## The same for `faces`, brush key -> face indices.
 func set_faces_hidden(faces: Dictionary, hidden: bool) -> int:
 	var wanted: int = FaceData.FaceType.HIDDEN if hidden else FaceData.FaceType.NORMAL
@@ -5428,6 +5447,8 @@ func _start_playtest(request: Dictionary = {}) -> void:
 		draft_brushes_node.visible = true
 	if pending_node:
 		pending_node.visible = true
+	if subtract_preview and subtract_preview.has_method("sync_visibility"):
+		subtract_preview.sync_visibility()
 	if entities_node:
 		for entity in entities_node.get_children():
 			if entity.has_method("_clear_preview"):
@@ -5449,6 +5470,8 @@ func _start_playtest(request: Dictionary = {}) -> void:
 			draft_brushes_node.visible = false
 		if pending_node:
 			pending_node.visible = false
+		if subtract_preview and subtract_preview.has_method("sync_visibility"):
+			subtract_preview.sync_visibility()
 
 	var pose := _resolve_playtest_spawn(request)
 	# After the spawn, because a `player_start` is found by its marker.

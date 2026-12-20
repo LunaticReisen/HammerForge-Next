@@ -21,6 +21,7 @@ const SUBMODE_SVGS := {
 	"VERTEX": '<rect x="3" y="3" width="10" height="10" fill="none" stroke="#ffffff" stroke-width="1.3" stroke-opacity="0.55"/><circle cx="3" cy="3" r="2.2" fill="#ffffff"/><circle cx="13" cy="3" r="2.2" fill="#ffffff"/><circle cx="3" cy="13" r="2.2" fill="#ffffff"/><circle cx="13" cy="13" r="2.2" fill="#ffffff"/>',
 	"EDGE": '<rect x="3" y="3" width="10" height="10" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-opacity="0.45"/><line x1="3" y1="3" x2="13" y2="3" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/><circle cx="3" cy="3" r="1.7" fill="#ffffff"/><circle cx="13" cy="3" r="1.7" fill="#ffffff"/>',
 	"FACE": '<rect x="2.5" y="2.5" width="11" height="11" rx="1" fill="#ffffff" fill-opacity="0.88" stroke="#ffffff" stroke-width="1.2"/>',
+	"BLEND_PAINT": '<path d="M12.8 2.2a1.7 1.7 0 0 1 1 2.9L7.6 11.3l-2.9-2.9 6.2-6.2a1.7 1.7 0 0 1 1.9 0z" fill="#ffffff" fill-opacity="0.30" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round"/><path d="M4.7 8.4c-1.4.4-2.2 1.7-2.2 3.1 0 .9-.4 1.5-1 2 1.7.6 3.7.2 4.8-1 .7-.8.9-1.8.6-2.8" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/>',
 }
 static var _flat_shape_icon_cache: Dictionary = {}
 
@@ -239,9 +240,18 @@ func _build_mode_buttons() -> void:
 	var specs := [
 		{"id": "draw", "icons": ["Edit", "ToolEdit"], "tip": "Draw (B)", "fallback": "B"},
 		{"id": "select", "icons": ["ToolSelect", "Select"], "tip": "Select (V)", "fallback": "V"},
+		{"id": "blend_paint", "icons": [], "svg_key": "BLEND_PAINT", "tip": "Blend Paint (T)", "fallback": "T"},
 	]
 	for spec in specs:
 		var btn := _make_icon_button(spec["icons"], spec["tip"], spec["fallback"])
+		var svg_key := str(spec.get("svg_key", ""))
+		if svg_key != "":
+			btn.remove_theme_constant_override("icon_max_width")
+			btn.set_meta("hf_svg_key", svg_key)
+			var icon := _make_flat_shape_icon(svg_key)
+			if icon:
+				btn.icon = icon
+				btn.text = ""
 		btn.pressed.connect(_on_mode_pressed.bind(spec["id"]))
 		_vbox.add_child(btn)
 		_mode_buttons[spec["id"]] = btn
@@ -312,7 +322,14 @@ func _make_icon_button(icon_names: Array, tip: String, fallback: String) -> Butt
 
 func _refresh_button_icons() -> void:
 	for btn in _mode_buttons.values():
-		_refresh_single_icon(btn)
+		var svg_key := str(btn.get_meta("hf_svg_key", ""))
+		if svg_key != "":
+			var sicon := _make_flat_shape_icon(svg_key)
+			if sicon:
+				btn.icon = sicon
+				btn.text = ""
+		else:
+			_refresh_single_icon(btn)
 	for spec in QUICK_SHAPES:
 		var sbtn: Button = _shape_buttons.get(int(spec["value"]))
 		if sbtn:
@@ -355,14 +372,16 @@ func _apply_visual_states(state: Dictionary) -> void:
 	)
 	var tool_id := int(state.get("tool", dock.get_tool() if dock else 0))
 	var vtx_sub := int(state.get("vertex_sub_mode", 0))
+	var blend_on := bool(state.get("blend_paint_mode", false))
 
-	var is_draw := (not vtx_on and not face_on and tool_id == 0)
-	var active_main := "draw" if is_draw else "select"
+	var is_draw := (not vtx_on and not face_on and not blend_on and tool_id == 0)
+	var active_main := "blend_paint" if blend_on else ("draw" if is_draw else "select")
 	var active_sub := ""
-	if vtx_on:
-		active_sub = "edge" if vtx_sub == 1 else "vertex"
-	elif face_on:
-		active_sub = "face"
+	if not blend_on:
+		if vtx_on:
+			active_sub = "edge" if vtx_sub == 1 else "vertex"
+		elif face_on:
+			active_sub = "face"
 
 	for mode_id in _mode_buttons:
 		var btn: Button = _mode_buttons[mode_id]
@@ -377,14 +396,16 @@ func _apply_visual_states(state: Dictionary) -> void:
 		)
 
 	var changed_vis := false
-	if _shapes_sep and not _shapes_sep.visible:
-		_shapes_sep.visible = true
+	var show_sub_section := is_draw or (not blend_on)
+	if _shapes_sep and _shapes_sep.visible != show_sub_section:
+		_shapes_sep.visible = show_sub_section
 		changed_vis = true
 	if _shapes_box and _shapes_box.visible != is_draw:
 		_shapes_box.visible = is_draw
 		changed_vis = true
-	if _submodes_box and _submodes_box.visible != (not is_draw):
-		_submodes_box.visible = not is_draw
+	var show_submodes := (not is_draw) and (not blend_on)
+	if _submodes_box and _submodes_box.visible != show_submodes:
+		_submodes_box.visible = show_submodes
 		changed_vis = true
 
 	var cur_shape := int(dock.active_shape) if dock and "active_shape" in dock else 0
@@ -429,6 +450,11 @@ func _on_mode_pressed(mode_id: String) -> void:
 		"face":
 			if _plugin.has_method("set_edit_submode") and not face_on:
 				_plugin.set_edit_submode("face", root)
+		"blend_paint":
+			var bt = _plugin.get("_blend_paint_tool")
+			var bt_on: bool = bt != null and bool(bt.get("active"))
+			if _plugin.has_method("set_edit_submode"):
+				_plugin.set_edit_submode("object" if bt_on else "blend_paint", root)
 	if _plugin.has_method("_update_hud_context"):
 		_plugin._update_hud_context()
 

@@ -29,8 +29,9 @@ const HFConsoleShortcutsType = preload("hf_console_shortcuts.gd")
 const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
 const HFUIFactoryType = preload("hf_ui_factory.gd")
 const HFEditorTheme = preload("hf_editor_theme.gd")
+const HFUpdateCheckType = preload("../hf_update_check.gd")
 
-const PLUGIN_CFG := "res://addons/hammerforge/plugin.cfg"
+const HFVersionType = preload("../hf_version.gd")
 
 ## One strip, not a page: the header is the row that stays visible when the
 ## bottom panel is collapsed to its minimum, so it carries the summary and the
@@ -62,7 +63,7 @@ var _summary_lamp: HFStatusLamp = null
 var _summary_label: Label = null
 var _scope_label: Label = null
 var _checked_label: Label = null
-var _version_label: Label = null
+var _version_btn: MenuButton = null
 var _tabs: TabContainer = null
 var _status_list: VBoxContainer = null
 var _status_page: Control = null
@@ -128,10 +129,14 @@ const ENABLE_COMMAND_LINE := false
 
 
 func _build() -> void:
+	clip_contents = true
+	custom_minimum_size.x = 0
 	_build_header()
 	add_child(HSeparator.new())
 
 	_tabs = TabContainer.new()
+	_tabs.custom_minimum_size.x = 0
+	_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tabs.tab_changed.connect(_on_tab_changed)
 	add_child(_tabs)
@@ -181,7 +186,8 @@ func _build_header() -> void:
 	header.add_theme_constant_override("separation", 8)
 	# HEADER_HEIGHT is the whole strip, margins included (2 px above and below);
 	# pin the row two pixels short of it so the outer strip measures 28, not 32.
-	header.custom_minimum_size.y = HEADER_HEIGHT - 4
+	header.custom_minimum_size = Vector2(0, HEADER_HEIGHT - 4)
+	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	margin.add_child(header)
 
 	_summary_lamp = HFStatusLampType.new()
@@ -211,12 +217,18 @@ func _build_header() -> void:
 	_checked_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(_checked_label)
 
-	_version_label = Label.new()
-	_version_label.text = _read_version()
-	_version_label.tooltip_text = "HammerForge Next %s (forked from HammerForge 0.4.1-dev)" % _read_version()
-	_version_label.add_theme_font_size_override("font_size", HEADER_MUTED_FONT_SIZE)
-	_version_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header.add_child(_version_label)
+	_version_btn = MenuButton.new()
+	_version_btn.name = "VersionUpdateBtn"
+	_version_btn.flat = true
+	_version_btn.focus_mode = Control.FOCUS_NONE
+	_version_btn.add_theme_font_size_override("font_size", HEADER_MUTED_FONT_SIZE)
+	_version_btn.custom_minimum_size.y = 22
+	_version_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var vp := _version_btn.get_popup()
+	vp.about_to_popup.connect(_rebuild_version_menu)
+	vp.id_pressed.connect(_on_version_menu_id_pressed)
+	header.add_child(_version_btn)
+	_refresh_version_button()
 
 	_attention_only = CheckButton.new()
 	_attention_only.text = "Needs attention only"
@@ -607,6 +619,7 @@ func set_prefs(prefs) -> void:
 		_controls.set_prefs(prefs)
 	apply_status_translation()
 	apply_shortcuts_tab_visibility()
+	_refresh_version_button()
 	_restore_console_tab()
 
 
@@ -699,7 +712,117 @@ func record_update(notice: Dictionary) -> void:
 		_cached.erase("update_notice")
 	else:
 		_cached["update_notice"] = notice.duplicate()
+	_refresh_version_button()
 	refresh(false)
+
+
+func _refresh_version_button() -> void:
+	if _version_btn == null or not is_instance_valid(_version_btn):
+		return
+	var cur := _read_version()
+	var notice: Dictionary = update_notice()
+	var latest := str(notice.get("latest", ""))
+	var auto_on := true
+	var snooze_days := 0
+	if _prefs != null and _prefs.has_method("get_pref"):
+		auto_on = _prefs.get_pref(HFUpdateCheckType.ENABLED, true) == true
+		snooze_days = HFUpdateCheckType.snooze_remaining_days(
+			_prefs, Time.get_unix_time_from_system()
+		)
+	var accent := HFEditorTheme.get_editor_color(_base_control, self, "accent_color", Color(0.28, 0.54, 0.92))
+	if latest != "":
+		_version_btn.flat = false
+		_version_btn.text = "↑ v%s" % latest
+		_version_btn.tooltip_text = (
+			"HammerForge Next v%s is available (current: %s).\nClick to download, skip, snooze, or disable update checks."
+			% [latest, cur]
+		)
+		var pill := StyleBoxFlat.new()
+		pill.bg_color = Color(accent.r, accent.g, accent.b, 0.16)
+		pill.border_color = Color(accent.r, accent.g, accent.b, 0.55)
+		pill.set_border_width_all(1)
+		pill.set_corner_radius_all(4)
+		pill.content_margin_left = 7
+		pill.content_margin_right = 7
+		pill.content_margin_top = 1
+		pill.content_margin_bottom = 1
+		var pill_hover := pill.duplicate() as StyleBoxFlat
+		pill_hover.bg_color = Color(accent.r, accent.g, accent.b, 0.26)
+		_version_btn.add_theme_stylebox_override("normal", pill)
+		_version_btn.add_theme_stylebox_override("hover", pill_hover)
+		_version_btn.add_theme_stylebox_override("pressed", pill_hover)
+		_version_btn.add_theme_color_override("font_color", accent)
+		_version_btn.add_theme_color_override("font_hover_color", accent)
+	else:
+		_version_btn.flat = true
+		_version_btn.text = cur
+		var tip := "HammerForge Next %s (forked from HammerForge 0.4.1-dev)" % cur
+		if not auto_on:
+			tip += "\n(Auto-check off)"
+		elif snooze_days > 0:
+			tip += "\n(Snoozed: %dd left)" % snooze_days
+		tip += "\nClick to check for updates or configure reminders."
+		_version_btn.tooltip_text = tip
+		_version_btn.remove_theme_stylebox_override("normal")
+		_version_btn.remove_theme_stylebox_override("hover")
+		_version_btn.remove_theme_stylebox_override("pressed")
+		var muted := HFThemeUtils.muted_text(_base_control)
+		_version_btn.add_theme_color_override("font_color", muted)
+		_version_btn.remove_theme_color_override("font_hover_color")
+
+
+func _rebuild_version_menu() -> void:
+	if _version_btn == null or not is_instance_valid(_version_btn):
+		return
+	var popup := _version_btn.get_popup()
+	if popup == null:
+		return
+	popup.clear()
+	var notice: Dictionary = update_notice()
+	var latest := str(notice.get("latest", ""))
+	if latest != "":
+		popup.add_item("%s (v%s)" % [HFTranslationType.t("Download / Release Notes"), latest], 1)
+		popup.add_item("%s (v%s)" % [HFTranslationType.t("Skip This Version"), latest], 2)
+		popup.add_separator()
+	popup.add_item(HFTranslationType.t("Check for Updates Now"), 10)
+	popup.add_item(HFTranslationType.t("Open GitHub Releases"), 11)
+	popup.add_separator()
+	var snooze_days := 0
+	var auto_on := true
+	if _prefs != null and _prefs.has_method("get_pref"):
+		auto_on = _prefs.get_pref(HFUpdateCheckType.ENABLED, true) == true
+		snooze_days = HFUpdateCheckType.snooze_remaining_days(
+			_prefs, Time.get_unix_time_from_system()
+		)
+	if snooze_days > 0:
+		popup.add_item(HFTranslationType.t("Resume Reminders (snoozed)"), 22)
+	else:
+		popup.add_item(HFTranslationType.t("Snooze 7 Days"), 20)
+		popup.add_item(HFTranslationType.t("Snooze 30 Days"), 21)
+	popup.add_check_item(HFTranslationType.t("Auto-check Updates"), 30)
+	var idx := popup.get_item_index(30)
+	if idx >= 0:
+		popup.set_item_checked(idx, auto_on)
+
+
+func _on_version_menu_id_pressed(id: int) -> void:
+	match id:
+		1:
+			action_requested.emit("update_notes")
+		2:
+			action_requested.emit("update_skip")
+		10:
+			action_requested.emit("update_check_now")
+		11:
+			action_requested.emit("update_open_releases")
+		20:
+			action_requested.emit("update_snooze_7d")
+		21:
+			action_requested.emit("update_snooze_30d")
+		22:
+			action_requested.emit("update_unsnooze")
+		30:
+			action_requested.emit("update_toggle_auto")
 
 
 func update_notice() -> Dictionary:
@@ -865,8 +988,7 @@ func _apply_theme() -> void:
 		var ic := HFEditorTheme.find_editor_icon(_base_control, self, ["Reload"])
 		if ic:
 			_recheck_btn.icon = ic
-	if _version_label and is_instance_valid(_version_label):
-		_version_label.add_theme_color_override("font_color", HFThemeUtils.muted_text(_base_control))
+	_refresh_version_button()
 	if _summary_lamp:
 		_summary_lamp.theme_source = _base_control
 	for id in _rows.keys():
@@ -986,7 +1108,5 @@ static func _describe(value: Variant) -> String:
 
 
 static func _read_version() -> String:
-	var config := ConfigFile.new()
-	if config.load(PLUGIN_CFG) != OK:
-		return ""
-	return "v%s" % str(config.get_value("plugin", "version", "?"))
+	var tag := HFVersionType.display_tag()
+	return tag if tag != "" else "v?"

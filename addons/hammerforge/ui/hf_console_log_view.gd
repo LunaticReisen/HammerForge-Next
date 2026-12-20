@@ -53,13 +53,17 @@ var _level_toggles: Dictionary = {}
 
 
 func _init() -> void:
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	custom_minimum_size.x = 0
 	add_theme_constant_override("separation", 4)
 	_build()
 
 
 func _build() -> void:
-	var filters := HBoxContainer.new()
-	filters.add_theme_constant_override("separation", 4)
+	var filters := HFlowContainer.new()
+	filters.add_theme_constant_override("h_separation", 4)
+	filters.add_theme_constant_override("v_separation", 4)
+	filters.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(filters)
 
 	var tips := {
@@ -84,14 +88,11 @@ func _build() -> void:
 		filters.add_child(toggle)
 		_level_toggles[int(spec["level"])] = toggle
 
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	filters.add_child(spacer)
-
 	_search_field = LineEdit.new()
 	_search_field.placeholder_text = "Filter text..."
 	_search_field.clear_button_enabled = true
-	_search_field.custom_minimum_size.x = 180
+	_search_field.custom_minimum_size.x = 110
+	_search_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_search_field.tooltip_text = "Show only lines containing this text."
 	_search_field.text_changed.connect(_on_search_changed)
 	filters.add_child(_search_field)
@@ -129,11 +130,11 @@ func _build() -> void:
 	_output.bbcode_enabled = true
 	_output.scroll_following = true
 	_output.selection_enabled = true
+	_output.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_output.focus_mode = Control.FOCUS_CLICK
+	_output.custom_minimum_size = Vector2(0, 80)
+	_output.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_output.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	# Small enough that the console does not force the bottom panel tall and
-	# squeeze the 3D viewport; the panel is resizable for anyone reading a lot.
-	_output.custom_minimum_size.y = 80
 	add_child(_output)
 
 	_empty_hint = Label.new()

@@ -12,6 +12,7 @@ extends RefCounted
 const FaceData = preload("res://addons/hammerforge/face_data.gd")
 const HFConvexClip = preload("../hf_convex_clip.gd")
 const HFGridSystem = preload("hf_grid_system.gd")
+const HFBrushSystemType = preload("hf_brush_system.gd")
 const HFVertexWeld = preload("../hf_vertex_weld.gd")
 const HFSnapSystemType = preload("../hf_snap_system.gd")
 @warning_ignore_restore("shadowed_global_identifier")
@@ -193,6 +194,11 @@ func offset_corners(corners: Dictionary, world_delta: Vector3) -> Dictionary:
 	if _drag_active:
 		_say("Offset rejected: finish the drag first")
 		return {}
+	for check_id in corners:
+		var check_brush = _find_brush(str(check_id))
+		if check_brush != null and brush_has_blend_paint(check_brush):
+			_say(HFTranslationType.t(BLEND_LOCK_MSG))
+			return {}
 	var targets: Dictionary = {}
 	for brush_id in corners:
 		var brush = _find_brush(str(brush_id))
@@ -270,8 +276,11 @@ func _move_to_targets(targets: Dictionary, refusal: String) -> bool:
 		planarize_faces(brush)
 		var reason: String = check_solid(brush)
 		if not reason.is_empty():
-			if _apply_convex_hull_to_brush(brush):
-				reason = check_solid(brush)
+			if not reason.contains("displacement") and not _brush_has_blend_displacement(brush):
+				if _apply_convex_hull_to_brush(brush):
+					reason = check_solid(brush)
+			elif _brush_has_blend_displacement(brush):
+				reason = HFTranslationType.t(BLEND_LOCK_MSG)
 		if not reason.is_empty():
 			_restore_face_snapshots()
 			_say(refusal + ": " + reason)
@@ -561,6 +570,22 @@ func check_solid(brush: Node3D, splitting_allowed: bool = false) -> String:
 	return ""
 
 
+const BLEND_LOCK_MSG := "Blend-painted brush is locked for vertex edit — resize in Object mode or reset blend paint first"
+
+
+static func brush_has_blend_paint(brush: Node3D) -> bool:
+	return _brush_has_blend_displacement(brush)
+
+
+static func _brush_has_blend_displacement(brush: Node3D) -> bool:
+	if brush == null or not (brush.get("faces") is Array):
+		return false
+	for face in brush.faces:
+		if face != null and face.displacement != null and face.displacement.has_method("has_blend_weights") and bool(face.displacement.has_blend_weights()):
+			return true
+	return false
+
+
 func _apply_convex_hull_to_brush(brush: Node3D) -> bool:
 	if not brush or not brush.get("faces"):
 		return false
@@ -584,6 +609,9 @@ func _apply_convex_hull_to_brush(brush: Node3D) -> bool:
 func clip_to_convex(brush_id: String) -> bool:
 	var brush = _find_brush(brush_id)
 	if not brush or not brush.get("faces"):
+		return false
+	if brush_has_blend_paint(brush):
+		_say(HFTranslationType.t(BLEND_LOCK_MSG))
 		return false
 	if validate_convexity(brush):
 		return false  # Already convex, nothing to do
@@ -731,22 +759,47 @@ func _faces_from_convex_hull(hull_verts: PackedVector3Array, original_faces: Arr
 						plane_groups.append({"normal": normal, "verts": sorted_verts})
 						found_planes.append({"normal": normal, "d": d})
 
-	# Create FaceData for each plane group
+	# Create FaceData for each plane group with outward normals and safe
+	# appearance inheritance (never silently promote a HIDDEN/NoDraw face onto
+	# a newly generated visible hull face unless every original face is hidden).
+	var hull_centroid := Vector3.ZERO
+	if not hull_verts.is_empty():
+		for hv in hull_verts:
+			hull_centroid += hv
+		hull_centroid /= float(hull_verts.size())
 	var result: Array = []
 	for group in plane_groups:
 		var face = FaceData.new()
-		face.local_verts = group["verts"]
-		face.normal = group["normal"]
-		# Take the look of the original face that faces most nearly the same way
+		var g_verts: PackedVector3Array = group["verts"]
+		var g_normal: Vector3 = group["normal"]
+		if not g_verts.is_empty():
+			var face_center := Vector3.ZERO
+			for gv in g_verts:
+				face_center += gv
+			face_center /= float(g_verts.size())
+			if (face_center - hull_centroid).dot(g_normal) < 0.0:
+				g_normal = -g_normal
+				g_verts = HFConvexClip.sort_coplanar_cw(g_verts, g_normal)
+		face.local_verts = g_verts
+		face.normal = g_normal
+		# Prefer visible original faces facing most nearly the same way.
 		var best_dot := -2.0
 		var best_face: FaceData = null
 		for orig in original_faces:
-			if orig == null:
+			if orig == null or orig.is_hidden():
 				continue
-			var dot_val: float = group["normal"].dot(orig.normal)
+			var dot_val: float = g_normal.dot(orig.normal)
 			if dot_val > best_dot:
 				best_dot = dot_val
 				best_face = orig
+		if best_face == null:
+			for orig in original_faces:
+				if orig == null:
+					continue
+				var dot_val: float = g_normal.dot(orig.normal)
+				if dot_val > best_dot:
+					best_dot = dot_val
+					best_face = orig
 		if best_face:
 			face.copy_appearance_from(best_face)
 			face.copy_texture_group_from(best_face)
@@ -980,6 +1033,16 @@ func update_hover(camera: Camera3D, screen_pos: Vector2) -> void:
 func begin_drag(start_world_pos: Vector3) -> void:
 	if _drag_active:
 		cancel_drag()
+	for bid in selected_vertices:
+		var b = _find_brush(str(bid))
+		if b != null and brush_has_blend_paint(b):
+			_say(HFTranslationType.t(BLEND_LOCK_MSG))
+			return
+	for bid in selected_edges:
+		var b = _find_brush(str(bid))
+		if b != null and brush_has_blend_paint(b):
+			_say(HFTranslationType.t(BLEND_LOCK_MSG))
+			return
 	_drag_active = true
 	_drag_start_pos = start_world_pos
 	_capture_face_snapshots()
@@ -1028,6 +1091,7 @@ func drag_to(
 	var target: Variant = null
 	var delta := Vector3.ZERO
 	var projection := project_drag_screen_delta(camera, start_screen, current_screen, axis_lock)
+	var smart_sg := {}
 	if bool(projection.get("valid", false)):
 		delta = projection.get("delta", Vector3.ZERO)
 		if snap and sub_mode == VertexSubMode.VERTEX and snap.drag_vertex_snap_on():
@@ -1038,10 +1102,22 @@ func drag_to(
 			if lock_axis != Vector3.ZERO:
 				delta = lock_axis * delta.dot(lock_axis)
 		else:
-			var step: float = root.drag_grid_step() if root else 0.0
-			if step > 0.0:
-				var grid = root.get("grid_system")
-				delta = grid.grid_offset(delta, step) if grid else delta.snapped(Vector3.ONE * step)
+			if snap and snap.has_method("evaluate_smart_guides"):
+				var raw_target := _drag_start_pos + delta
+				var sg: Dictionary = snap.evaluate_smart_guides(
+					raw_target, _drag_face_vertices.keys(), Transform3D.IDENTITY, _drag_start_pos, true
+				)
+				if not sg.is_empty() and sg.get("point") is Vector3:
+					smart_sg = sg
+					var lock_axis_sg := _axis_lock_vector(axis_lock)
+					delta = (sg["point"] as Vector3) - _drag_start_pos
+					if lock_axis_sg != Vector3.ZERO:
+						delta = lock_axis_sg * delta.dot(lock_axis_sg)
+			if smart_sg.is_empty():
+				var step: float = root.drag_grid_step() if root else 0.0
+				if step > 0.0:
+					var grid = root.get("grid_system")
+					delta = grid.grid_offset(delta, step) if grid else delta.snapped(Vector3.ONE * step)
 	# Absolute, Vector3.ZERO included, so returning to the origin or the same
 	# snap cell cannot leave a stale prior movement applied.
 	var moved := update_drag_absolute(delta)
@@ -1051,10 +1127,19 @@ func drag_to(
 		var landed: Variant = _drag_start_pos + delta
 		var step: float = root.drag_grid_step() if root else 0.0
 		if target != null and moved:
+			if snap.has_method("clear_smart_guides"):
+				snap.clear_smart_guides()
 			snap.show_drag_pick(target, HFSnapSystemType.KIND_VERTEX)
+		elif not smart_sg.is_empty() and moved:
+			if snap.has_method("show_smart_guides_result"):
+				snap.show_smart_guides_result(smart_sg)
 		elif step > 0.0 and sub_mode == VertexSubMode.VERTEX:
+			if snap.has_method("clear_smart_guides"):
+				snap.clear_smart_guides()
 			snap.show_drag_pick(landed, HFSnapSystemType.KIND_GRID)
 		else:
+			if snap.has_method("clear_smart_guides"):
+				snap.clear_smart_guides()
 			snap.show_drag_pick(null, "")
 	return moved
 
@@ -1146,8 +1231,11 @@ func end_drag() -> Dictionary:
 			planarize_faces(brush)
 			refusal = check_solid(brush)
 			if not refusal.is_empty():
-				if _apply_convex_hull_to_brush(brush):
-					refusal = check_solid(brush)
+				if not refusal.contains("displacement") and not _brush_has_blend_displacement(brush):
+					if _apply_convex_hull_to_brush(brush):
+						refusal = check_solid(brush)
+				elif _brush_has_blend_displacement(brush):
+					refusal = HFTranslationType.t(BLEND_LOCK_MSG)
 			if not refusal.is_empty():
 				break
 		if not refusal.is_empty():
@@ -1704,6 +1792,295 @@ func delete_selected() -> Dictionary:
 			return {}
 		plans[brush_id] = faces
 	return _apply_hull_plans(plans)
+
+
+## Dissolve selected redundant edges or vertices while keeping a closed solid.
+## - In Edge mode (or with edges selected and no vertices selected): merges
+##   coplanar faces across each selected edge, removing the internal edge and
+##   any collinear vertices. Non-coplanar structural edges are rejected safely.
+## - With vertices selected: first attempts lossless removal of collinear or
+##   coplanar-interior vertices without altering the silhouette; otherwise falls
+##   back to rebuilding the closed convex hull of the remaining vertices.
+## Returns pre-op undo snapshots, or {} when rejected or nothing changed.
+func dissolve_selected() -> Dictionary:
+	if _drag_active:
+		_say(HFTranslationType.t("Dissolve rejected: finish the drag first"))
+		return {}
+	var dissolve_edges: bool = (
+		(sub_mode == VertexSubMode.EDGE and not selected_edges.is_empty())
+		or (selected_vertices.is_empty() and not selected_edges.is_empty())
+	)
+	var plans: Dictionary = {}
+	if dissolve_edges:
+		var saw_blend_lock := false
+		for brush_id in selected_edges:
+			var brush = _find_brush(brush_id)
+			if brush == null or not brush.get("faces") or brush.faces.is_empty():
+				continue
+			if brush_has_blend_paint(brush):
+				saw_blend_lock = true
+				_say(HFTranslationType.t("Blend-painted brush is locked for vertex edit — resize in Object mode or reset blend paint first"))
+				continue
+			var verts := get_brush_vertices(brush)
+			var edges: Array = selected_edges[brush_id]
+			if edges.is_empty():
+				continue
+			var adj: Dictionary = {}  # face_idx -> Array[int]
+			for pair in edges:
+				if not (pair is Array) or pair.size() < 2:
+					continue
+				var vi0 := int(pair[0])
+				var vi1 := int(pair[1])
+				if vi0 < 0 or vi0 >= verts.size() or vi1 < 0 or vi1 >= verts.size():
+					continue
+				var p0: Vector3 = verts[vi0]
+				var p1: Vector3 = verts[vi1]
+				var incident: Array[int] = _faces_with_edge(brush.faces, p0, p1)
+				for a_i in range(incident.size()):
+					for b_i in range(a_i + 1, incident.size()):
+						var fa_idx := incident[a_i]
+						var fb_idx := incident[b_i]
+						if _are_faces_coplanar(brush.faces[fa_idx], brush.faces[fb_idx]):
+							if not adj.has(fa_idx):
+								adj[fa_idx] = []
+							if not adj.has(fb_idx):
+								adj[fb_idx] = []
+							if not (adj[fa_idx] as Array).has(fb_idx):
+								(adj[fa_idx] as Array).append(fb_idx)
+							if not (adj[fb_idx] as Array).has(fa_idx):
+								(adj[fb_idx] as Array).append(fa_idx)
+			if adj.is_empty():
+				continue
+			var visited: Dictionary = {}
+			var merge_map: Dictionary = {}  # face_idx -> merged FaceData or null
+			var merged_any := false
+			for start_idx in adj.keys():
+				if visited.has(start_idx):
+					continue
+				visited[start_idx] = true
+				var queue: Array[int] = [int(start_idx)]
+				var group: Array[int] = []
+				while not queue.is_empty():
+					var cur: int = queue.pop_front()
+					group.append(cur)
+					for nb in adj.get(cur, []):
+						var nbi := int(nb)
+						if not visited.has(nbi):
+							visited[nbi] = true
+							queue.append(nbi)
+				if group.size() < 2:
+					continue
+				var group_faces: Array = []
+				for gi in group:
+					group_faces.append(brush.faces[gi])
+				var merged: FaceData = HFBrushSystemType.merge_coplanar_face_group(group_faces)
+				if merged == null:
+					continue
+				merged_any = true
+				merge_map[group[0]] = merged
+				for k in range(1, group.size()):
+					merge_map[group[k]] = null
+			if not merged_any:
+				continue
+			var rebuilt: Array = []
+			for fi in range(brush.faces.size()):
+				if merge_map.has(fi):
+					var mf: Variant = merge_map[fi]
+					if mf != null:
+						rebuilt.append(mf)
+				else:
+					rebuilt.append(_clone_face(brush.faces[fi]))
+			if rebuilt.size() >= 4:
+				plans[brush_id] = rebuilt
+		if plans.is_empty():
+			if not saw_blend_lock:
+				_say(HFTranslationType.t("Dissolve rejected: selected edges are not between coplanar faces"))
+			return {}
+		return _apply_hull_plans(plans)
+
+	if selected_vertices.is_empty():
+		_say(HFTranslationType.t("Select vertices or edges to dissolve"))
+		return {}
+
+	var saw_v_blend_lock := false
+	for brush_id in selected_vertices:
+		var brush = _find_brush(brush_id)
+		if brush == null or not brush.get("faces") or brush.faces.is_empty():
+			continue
+		if brush_has_blend_paint(brush):
+			saw_v_blend_lock = true
+			_say(HFTranslationType.t("Blend-painted brush is locked for vertex edit — resize in Object mode or reset blend paint first"))
+			continue
+		var gone: PackedInt32Array = selected_vertices[brush_id]
+		if gone.is_empty():
+			continue
+		var verts := get_brush_vertices(brush)
+		var gone_positions: Array[Vector3] = []
+		var kept := PackedVector3Array()
+		for i in verts.size():
+			if gone.has(i):
+				gone_positions.append(verts[i])
+			else:
+				kept.append(verts[i])
+		var lossless: Array = _try_dissolve_collinear_or_coplanar_vertices(brush.faces, gone_positions)
+		if not lossless.is_empty():
+			plans[brush_id] = lossless
+			continue
+		var faces := _hull_faces(kept, brush.faces)
+		if faces.is_empty():
+			var flat := HFTranslationType.t("Dissolve rejected: {brush} would be left flat")
+			_say(flat.format({"brush": brush.name}))
+			return {}
+		plans[brush_id] = faces
+	if plans.is_empty():
+		if not saw_v_blend_lock:
+			_say(HFTranslationType.t("Select vertices or edges to dissolve"))
+		return {}
+	return _apply_hull_plans(plans)
+
+
+static func _clone_face(src: FaceData) -> FaceData:
+	if src == null:
+		return null
+	var copy := FaceData.new()
+	copy.local_verts = src.local_verts.duplicate()
+	copy.normal = src.normal
+	copy.copy_appearance_from(src)
+	copy.copy_texture_group_from(src)
+	copy.ensure_geometry()
+	return copy
+
+
+static func _are_faces_coplanar(fa: FaceData, fb: FaceData) -> bool:
+	if fa == null or fb == null:
+		return false
+	fa.ensure_geometry()
+	fb.ensure_geometry()
+	if fa.local_verts.is_empty() or fb.local_verts.is_empty():
+		return false
+	if fa.normal.dot(fb.normal) < 0.999:
+		return false
+	return absf(fa.normal.dot(fb.local_verts[0] - fa.local_verts[0])) <= 0.005
+
+
+static func _faces_with_edge(faces: Array, p0: Vector3, p1: Vector3) -> Array[int]:
+	var result: Array[int] = []
+	for fi in range(faces.size()):
+		var f := faces[fi] as FaceData
+		if f == null:
+			continue
+		f.ensure_geometry()
+		var cnt := f.local_verts.size()
+		if cnt < 3:
+			continue
+		for i in range(cnt):
+			var a: Vector3 = f.local_verts[i]
+			var b: Vector3 = f.local_verts[(i + 1) % cnt]
+			if (
+				(a.distance_to(p0) <= 0.002 and b.distance_to(p1) <= 0.002)
+				or (a.distance_to(p1) <= 0.002 and b.distance_to(p0) <= 0.002)
+			):
+				result.append(fi)
+				break
+	return result
+
+
+static func _try_dissolve_collinear_or_coplanar_vertices(
+	orig_faces: Array, gone_positions: Array[Vector3]
+) -> Array:
+	if gone_positions.is_empty() or orig_faces.size() < 4:
+		return []
+	var working: Array = []
+	for f in orig_faces:
+		if f is FaceData:
+			working.append(_clone_face(f as FaceData))
+	for target in gone_positions:
+		var incident: Array[int] = []
+		for fi in range(working.size()):
+			var f := working[fi] as FaceData
+			for v in f.local_verts:
+				if v.distance_to(target) <= 0.002:
+					incident.append(fi)
+					break
+		if incident.is_empty():
+			continue
+		# Check if all incident faces are mutually coplanar first.
+		var all_coplanar := incident.size() >= 2
+		if all_coplanar:
+			var ref_f := working[incident[0]] as FaceData
+			for k in range(1, incident.size()):
+				if not _are_faces_coplanar(ref_f, working[incident[k]] as FaceData):
+					all_coplanar = false
+					break
+		if all_coplanar:
+			var grp_faces: Array = []
+			for fi in incident:
+				grp_faces.append(working[fi])
+			var merged: FaceData = HFBrushSystemType.merge_coplanar_face_group(grp_faces)
+			if merged != null:
+				var next_working: Array = []
+				var skip := {}
+				for fi in incident:
+					skip[fi] = true
+				var placed := false
+				for fi in range(working.size()):
+					if skip.has(fi):
+						if not placed:
+							next_working.append(merged)
+							placed = true
+					else:
+						next_working.append(working[fi])
+				working = next_working
+				continue
+		# Otherwise require the vertex to be strictly collinear on every incident face.
+		var stripped_faces: Dictionary = {}
+		var can_strip_all := true
+		for fi in incident:
+			var f := working[fi] as FaceData
+			var cnt := f.local_verts.size()
+			var idx := -1
+			for vi in range(cnt):
+				if f.local_verts[vi].distance_to(target) <= 0.002:
+					idx = vi
+					break
+			if idx < 0:
+				continue
+			if cnt <= 3:
+				can_strip_all = false
+				break
+			var prev_pt: Vector3 = f.local_verts[(idx - 1 + cnt) % cnt]
+			var pt: Vector3 = f.local_verts[idx]
+			var next_pt: Vector3 = f.local_verts[(idx + 1) % cnt]
+			var d1 := pt - prev_pt
+			var d2 := next_pt - pt
+			if d1.length_squared() < 0.000001 or d2.length_squared() < 0.000001:
+				pass
+			elif d1.normalized().dot(d2.normalized()) <= 0.9995:
+				can_strip_all = false
+				break
+			var new_verts := PackedVector3Array()
+			for vi in range(cnt):
+				if vi != idx:
+					new_verts.append(f.local_verts[vi])
+			if new_verts.size() < 3:
+				can_strip_all = false
+				break
+			stripped_faces[fi] = new_verts
+		if not can_strip_all or stripped_faces.is_empty():
+			return []
+		for fi in stripped_faces:
+			var f := working[fi] as FaceData
+			f.local_verts = stripped_faces[fi]
+			f.ensure_geometry()
+	if working.size() < 4:
+		return []
+	# Ensure every target vertex was genuinely removed from the working faces.
+	for target in gone_positions:
+		for f in working:
+			for v in (f as FaceData).local_verts:
+				if v.distance_to(target) <= 0.002:
+					return []
+	return working
 
 
 ## Add a corner at `world_point` to `brush_id` and rebuild the brush as the hull

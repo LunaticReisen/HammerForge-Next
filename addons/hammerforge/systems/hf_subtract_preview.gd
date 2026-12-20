@@ -11,6 +11,10 @@ const DraftBrush = preload("../brush_instance.gd")
 const HFBakeSystemType = preload("hf_bake_system.gd")
 @warning_ignore_restore("shadowed_global_identifier")
 const HFOutlineUtil = preload("../hf_outline_util.gd")
+const FaceData = preload("../face_data.gd")
+const BakerType = preload("../baker.gd")
+const HFBlendMaterialHelperType = preload("hf_blend_material_helper.gd")
+const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
 
 var _active_count: int = 0
 var _needs_rebuild: bool = false
@@ -31,6 +35,7 @@ const HIDDEN_BY_PREVIEW_META := &"hf_hidden_by_subtract_preview"
 const CSG_SCRATCH_META := &"_hf_subtract_preview_csg"
 
 var _suspended_ids: Dictionary = {}
+var _warned_cut_blend_ids: Dictionary = {}
 var _poll_accum: float = 0.0
 var _last_poll_sig: String = ""
 
@@ -141,6 +146,7 @@ func clear() -> void:
 	_purge_stale_csg_nodes()
 	_pending_carve_queue.clear()
 	_suspended_ids.clear()
+	_warned_cut_blend_ids.clear()
 	_restore_all_carved_brushes()
 	_purge_orphan_preview_children()
 	_active_count = 0
@@ -153,10 +159,32 @@ func destroy() -> void:
 	_purge_stale_csg_nodes()
 	_pending_carve_queue.clear()
 	_suspended_ids.clear()
+	_warned_cut_blend_ids.clear()
 	_restore_all_carved_brushes()
 	_purge_orphan_preview_children()
 	_active_count = 0
 	super()
+
+
+func is_brush_carved(brush: Node) -> bool:
+	if brush == null or not is_instance_valid(brush):
+		return false
+	var key := brush.get_instance_id()
+	if _carved_cache.has(key):
+		return true
+	for job in _csg_scratch:
+		if job is Dictionary and job.get("brush") == brush:
+			return true
+	for target in _pending_carve_queue:
+		if target is Dictionary and target.get("brush") == brush:
+			return true
+	if _enabled and root != null and brush is DraftBrush and preview_operation(brush) == CSGShape3D.OPERATION_UNION:
+		var brush_aabb := world_aabb(brush as Node3D)
+		for child in _iter_preview_brush_nodes():
+			if preview_operation(child) == CSGShape3D.OPERATION_SUBTRACTION and child is Node3D and HFBakeSystemType.is_structural_brush(child):
+				if is_valid_aabb(get_intersection_aabb(brush_aabb, world_aabb(child as Node3D))):
+					return true
+	return false
 
 
 func suspend_brush(brush: Node) -> void:
@@ -446,6 +474,7 @@ func _reconcile_carved_cache(targets: Dictionary) -> void:
 	for key in _carved_cache.keys().duplicate():
 		if not targets.has(key):
 			_evict_carved_entry(key)
+			_warned_cut_blend_ids.erase(key)
 
 	for key in targets.keys():
 		var target: Dictionary = targets[key]
@@ -469,7 +498,7 @@ func _reconcile_carved_cache(targets: Dictionary) -> void:
 
 	_active_count = targets.size()
 	_purge_orphan_preview_children()
-	_preview_container.visible = _active_count > 0 or not _carved_cache.is_empty()
+	_preview_container.visible = _draft_visible() and (_active_count > 0 or not _carved_cache.is_empty())
 	sync_visibility()
 	if not _pending_carve_queue.is_empty() and _csg_scratch.is_empty():
 		_pump_next_carve_batch()
@@ -549,23 +578,55 @@ func _capture_csg_results() -> void:
 				combiner.free()
 			continue
 		var extracted: Array = extract_csg_meshes(combiner)
+		var key := brush.get_instance_id()
 		if extracted.is_empty():
 			var retries := int(job.get("retries", 0))
 			if retries < MAX_CAPTURE_RETRIES:
 				job["retries"] = retries + 1
 				retry_jobs.append(job)
 				continue
+			_evict_carved_entry(key)
+			_show_brush_mesh(brush)
 			if combiner.get_parent():
 				combiner.get_parent().remove_child(combiner)
 			combiner.free()
 			continue
 		var item: Dictionary = extracted[0]
-		var key := brush.get_instance_id()
+		var carved_mesh: Mesh = item.get("mesh") as Mesh
+		if (
+			carved_mesh == null
+			or carved_mesh.get_surface_count() == 0
+			or carved_mesh.get_aabb().size.length_squared() < 0.000001
+		):
+			_evict_carved_entry(key)
+			_show_brush_mesh(brush)
+			if combiner.get_parent():
+				combiner.get_parent().remove_child(combiner)
+			combiner.free()
+			continue
 		_evict_carved_entry(key)
+		var mi_xform: Transform3D = item.get("transform", Transform3D.IDENTITY)
+		if _mesh_or_brush_uses_blend(carved_mesh, brush):
+			var container_xform: Transform3D = (
+				_preview_container.global_transform
+				if (_preview_container != null and _preview_container.is_inside_tree())
+				else (root.global_transform if (root != null and root.is_inside_tree()) else Transform3D.IDENTITY)
+			)
+			var into_mesh: Transform3D = (container_xform * mi_xform).affine_inverse() * brush.global_transform
+			var blend_sources := _collect_brush_blend_sources(brush, into_mesh)
+			carved_mesh = BakerType._apply_blend_colors_to_mesh(carved_mesh, blend_sources)
+			if not _warned_cut_blend_ids.has(key):
+				_warned_cut_blend_ids[key] = true
+				if root != null and root.has_signal("user_message"):
+					root.emit_signal(
+						"user_message",
+						HFTranslationType.t("Note: cutting a blend-material brush reduces blend precision — cut first, then blend paint."),
+						1
+					)
 		var mi := MeshInstance3D.new()
 		mi.name = "Carved_%d" % key
-		mi.mesh = item.get("mesh")
-		mi.transform = item.get("transform", Transform3D.IDENTITY)
+		mi.mesh = carved_mesh
+		mi.transform = mi_xform
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		_preview_container.add_child(mi)
 		mi.owner = null
@@ -587,11 +648,23 @@ func _capture_csg_results() -> void:
 	else:
 		_csg_wait_frames = 0
 	_purge_orphan_preview_children()
-	_preview_container.visible = not _carved_cache.is_empty()
+	_preview_container.visible = _draft_visible() and not _carved_cache.is_empty()
 	sync_visibility()
 
 
+func _draft_visible() -> bool:
+	if root == null or not is_instance_valid(root):
+		return false
+	var db = root.get("draft_brushes_node")
+	if db is Node3D and is_instance_valid(db):
+		return (db as Node3D).visible
+	return true
+
+
 func sync_visibility() -> void:
+	var draft_vis := _draft_visible()
+	if _preview_container != null and is_instance_valid(_preview_container):
+		_preview_container.visible = draft_vis and (_active_count > 0 or not _carved_cache.is_empty())
 	for key in _carved_cache.keys().duplicate():
 		var entry: Dictionary = _carved_cache[key]
 		var b: Variant = entry.get("brush")
@@ -601,7 +674,7 @@ func sync_visibility() -> void:
 			continue
 		var brush := b as Node3D
 		var mesh_inst := mi as MeshInstance3D
-		var brush_vis: bool = brush.is_visible_in_tree() if brush.is_inside_tree() else brush.visible
+		var brush_vis: bool = draft_vis and (brush.is_visible_in_tree() if brush.is_inside_tree() else brush.visible)
 		mesh_inst.visible = (not _suspended_ids.has(key)) and brush_vis
 		_sync_carved_fade(brush, mesh_inst)
 
@@ -615,6 +688,74 @@ func _sync_carved_fade(brush: Node, mi: MeshInstance3D) -> void:
 		mi.transparency = vg.LOCKED_FADE if faded else 0.0
 	else:
 		mi.transparency = 0.0
+
+
+static func _mesh_or_brush_uses_blend(mesh: Mesh, brush: Node3D) -> bool:
+	if mesh != null:
+		for s_idx in range(mesh.get_surface_count()):
+			var mat: Material = mesh.surface_get_material(s_idx)
+			if mat != null and HFBlendMaterialHelperType.is_blend_material(mat):
+				return true
+	if brush != null and brush.get("faces") is Array:
+		for face in brush.faces:
+			if face != null and face.displacement != null and face.displacement.has_method("has_blend_weights") and bool(face.displacement.has_blend_weights()):
+				return true
+	return false
+
+
+static func _collect_brush_blend_sources(brush: Node3D, into_mesh: Transform3D) -> Array:
+	var out: Array = []
+	if brush == null or not (brush.get("faces") is Array):
+		return out
+	var n_basis: Basis = FaceData.normal_basis(into_mesh.basis)
+	for face in brush.faces:
+		if face == null or face.local_verts.size() != 4:
+			continue
+		if face.displacement == null or not face.displacement.has_method("has_blend_weights") or not bool(face.displacement.has_blend_weights()):
+			continue
+		face.ensure_geometry()
+		var f_norm: Vector3 = (n_basis * face.normal).normalized()
+		if f_norm.length_squared() < 0.0001:
+			continue
+		var plane_d: float = f_norm.dot(into_mesh * face.local_verts[0])
+		var disp = face.displacement
+		var dim: int = int(disp.get_dim())
+		var corners: Array[Vector3] = [
+			face.local_verts[0], face.local_verts[1], face.local_verts[3], face.local_verts[2]
+		]
+		var grid_pos := PackedVector3Array()
+		var grid_colors := PackedColorArray()
+		var has_bc: bool = disp.blend_colors.size() == dim * dim
+		var has_al: bool = disp.alphas.size() == dim * dim
+		var bounds := AABB()
+		var bounds_inited := false
+		for row in range(dim):
+			for col in range(dim):
+				var idx := row * dim + col
+				var lp: Vector3 = disp.get_displaced_position(row, col, corners, face.normal)
+				var mp: Vector3 = into_mesh * lp
+				grid_pos.append(mp)
+				if has_bc:
+					grid_colors.append(disp.blend_colors[idx])
+				elif has_al:
+					var a: float = disp.alphas[idx]
+					grid_colors.append(Color(a, a, a, 1.0))
+				else:
+					grid_colors.append(Color(0.0, 0.0, 0.0, 1.0))
+				if not bounds_inited:
+					bounds = AABB(mp, Vector3.ZERO)
+					bounds_inited = true
+				else:
+					bounds = bounds.expand(mp)
+		out.append({
+			"normal": f_norm,
+			"plane_d": plane_d,
+			"bounds": bounds,
+			"has_disp_colors": true,
+			"grid_pos": grid_pos,
+			"grid_colors": grid_colors,
+		})
+	return out
 
 
 func _evict_carved_entry(key: int) -> void:
@@ -678,18 +819,88 @@ static func extract_csg_meshes(csg: CSGShape3D) -> Array:
 	return out
 
 
+static func _has_flat_displacement(brush: DraftBrush) -> bool:
+	if brush == null or brush.faces.is_empty():
+		return false
+	var any_disp := false
+	for face in brush.faces:
+		if face == null or face.displacement == null:
+			continue
+		any_disp = true
+		var disp: Resource = face.displacement
+		var dists: Variant = disp.get("distances")
+		if dists is PackedFloat32Array:
+			for dval in dists:
+				if absf(dval) > 0.0001:
+					return false
+	return any_disp
+
+
+static func _build_unsubdivided_csg_mesh(brush: DraftBrush) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	var mat_mgr = null
+	if brush.has_method("_resolve_material_manager"):
+		mat_mgr = brush._resolve_material_manager()
+	var groups: Dictionary = {}
+	for face in brush.faces:
+		if face == null or face.local_verts.size() < 3:
+			continue
+		face.ensure_geometry()
+		var uvs := face.shown_uvs()
+		var mat: Material = brush._material_for_face(face, mat_mgr, false) if brush.has_method("_material_for_face") else null
+		var key: Variant = mat if mat != null else "_default"
+		if not groups.has(key):
+			groups[key] = {"mat": mat, "verts": PackedVector3Array(), "uvs": PackedVector2Array(), "normals": PackedVector3Array()}
+		var g: Dictionary = groups[key]
+		var count := face.local_verts.size()
+		for i in range(1, count - 1):
+			g["verts"].append(face.local_verts[0])
+			g["verts"].append(face.local_verts[i])
+			g["verts"].append(face.local_verts[i + 1])
+			g["uvs"].append(uvs[0] if uvs.size() > 0 else Vector2.ZERO)
+			g["uvs"].append(uvs[i] if uvs.size() > i else Vector2.ZERO)
+			g["uvs"].append(uvs[i + 1] if uvs.size() > i + 1 else Vector2.ZERO)
+			g["normals"].append(face.normal)
+			g["normals"].append(face.normal)
+			g["normals"].append(face.normal)
+	for g in groups.values():
+		var verts: PackedVector3Array = g["verts"]
+		if verts.is_empty():
+			continue
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		if g["mat"] != null:
+			st.set_material(g["mat"])
+		var uvs: PackedVector2Array = g["uvs"]
+		var normals: PackedVector3Array = g["normals"]
+		for i in range(verts.size()):
+			st.set_normal(normals[i])
+			st.set_uv(uvs[i])
+			st.add_vertex(verts[i])
+		st.commit(out)
+	return out if out.get_surface_count() > 0 else null
+
+
 static func mesh_to_csg(node: Node3D, operation: int) -> CSGMesh3D:
 	if node == null:
 		return null
 	var mi: MeshInstance3D = null
+	var source_mesh: Mesh = null
 	if node is DraftBrush:
-		mi = (node as DraftBrush).mesh_instance
+		var db := node as DraftBrush
+		mi = db.mesh_instance
+		if _has_flat_displacement(db):
+			source_mesh = _build_unsubdivided_csg_mesh(db)
 	elif node is MeshInstance3D:
 		mi = node as MeshInstance3D
-	if mi == null or mi.mesh == null:
+	if mi == null:
+		return null
+	if source_mesh == null:
+		source_mesh = mi.mesh
+	if source_mesh == null:
 		return null
 	var csg := CSGMesh3D.new()
-	csg.mesh = mi.mesh
+	csg.mesh = source_mesh
 	csg.operation = operation as CSGShape3D.Operation
 	csg.use_collision = false
 	csg.set_meta("world_xform", mi.global_transform)

@@ -133,6 +133,20 @@ static func handle_motion(
 	position: Vector2,
 	tool_id: int
 ) -> int:
+	var mmb_drag_nav: bool = (
+		tool_id == 0
+		and root.input_state != null
+		and (
+			root.input_state.is_drag_height()
+			or (root.input_state.is_drag_base() and root.input_state.drag_base_click_mode)
+		)
+	)
+	if mmb_drag_nav and (event.button_mask & MOUSE_BUTTON_MASK_MIDDLE) != 0:
+		root.input_state.drag_mmb_navigating = true
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+	if mmb_drag_nav and root.input_state.drag_mmb_navigating:
+		# Fallback re-anchor if MMB was released outside the 3D viewport.
+		root.input_state.reanchor_height_stage(position)
 	if tool_id != 1:
 		root.set_shift_pressed(event.shift_pressed)
 		root.set_alt_pressed(event.alt_pressed)

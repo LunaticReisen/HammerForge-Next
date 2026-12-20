@@ -15,7 +15,7 @@ extends RefCounted
 const LevelRoot = preload("../level_root.gd")
 @warning_ignore_restore("shadowed_global_identifier")
 
-const PLUGIN_CFG := "res://addons/hammerforge/plugin.cfg"
+const HFVersionType = preload("../hf_version.gd")
 
 
 ## The scene open in the editor, or null when none is.
@@ -56,10 +56,7 @@ func project_path() -> String:
 
 
 func hammerforge_version() -> String:
-	var cfg := ConfigFile.new()
-	if cfg.load(PLUGIN_CFG) != OK:
-		return ""
-	return str(cfg.get_value("plugin", "version", ""))
+	return HFVersionType.display()
 
 
 ## `{position, rotation_degrees, fov}` of the editor's 3D camera, or null.

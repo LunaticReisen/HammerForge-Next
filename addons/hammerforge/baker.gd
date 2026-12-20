@@ -17,11 +17,16 @@ const HFSmoothing = preload("hf_smoothing.gd")
 const HFHiddenFaces = preload("hf_hidden_faces.gd")
 @warning_ignore_restore("shadowed_global_identifier")
 const HFMaterialAtlasScript = preload("hf_material_atlas.gd")
+const HFBlendMaterialHelperType = preload("systems/hf_blend_material_helper.gd")
 
 ## The bake option `bake_from_csg()` reads an `HFSmoothing` from, holding every
 ## smoothed face the boolean was handed, to put their shading back on what it
 ## made (#1429). Left out when no face is in a smoothing group.
 const SHADING_OPTION := "smoothing"
+
+## The bake option `bake_from_csg()` reads blend-material face color sources from
+## so CSG booleans do not wipe 4-layer vertex-color weights (or default to white).
+const BLEND_COLORS_OPTION := "blend_colors"
 
 ## What the last atlas pass did, for the Console and for tests. The pass was the
 ## only one in the bake with no output at all: a mapper ticked Use atlas once and
@@ -62,6 +67,11 @@ func bake_from_csg(
 	var shading: Variant = options.get(SHADING_OPTION, null)
 	if shading is HFSmoothing:
 		entries = _reshaded_entries(entries, shading as HFSmoothing)
+	var blend_sources: Variant = options.get(BLEND_COLORS_OPTION, null)
+	if blend_sources is Array and not (blend_sources as Array).is_empty():
+		entries = _reapply_blend_colors_entries(entries, blend_sources as Array)
+	else:
+		entries = _ensure_blend_colors_entries(entries)
 
 	var merge_meshes = bool(options.get("merge_meshes", false))
 	var generate_lods = bool(options.get("generate_lods", false))
@@ -406,6 +416,7 @@ func collect_snapshot_groups(snapshot: Dictionary, _use_atlas: bool, groups: Dic
 				"normals": PackedVector3Array(),
 				"colors": PackedColorArray(),
 				"tiling": face_tiles,
+				"has_colors": mat != null and HFBlendMaterialHelperType.is_blend_material(mat),
 			}
 		var group = groups[key]
 		_append_transformed_face(
@@ -1125,6 +1136,125 @@ func _collect_mesh_entries(entries: Array) -> Array:
 	return _csg_mesh_pairs(entries)
 
 
+## Ensure every blend-material surface in `entries` carries ARRAY_COLOR,
+## reprojecting displacement blend weights where available and defaulting
+## unpainted vertices to Color(0, 0, 0, 1) (100% Base).
+static func _reapply_blend_colors_entries(entries: Array, blend_sources: Array) -> Array:
+	var out: Array = []
+	for pair in _csg_mesh_pairs(entries):
+		out.append([pair["transform"], _apply_blend_colors_to_mesh(pair["mesh"], blend_sources)])
+	return out
+
+
+static func _ensure_blend_colors_entries(entries: Array) -> Array:
+	var out: Array = []
+	for pair in _csg_mesh_pairs(entries):
+		out.append([pair["transform"], _apply_blend_colors_to_mesh(pair["mesh"], [])])
+	return out
+
+
+static func _apply_blend_colors_to_mesh(mesh: Mesh, blend_sources: Array) -> Mesh:
+	if mesh == null:
+		return null
+	var needs_work := false
+	for s_idx in range(mesh.get_surface_count()):
+		var mat: Material = mesh.surface_get_material(s_idx)
+		if mat != null and HFBlendMaterialHelperType.is_blend_material(mat):
+			needs_work = true
+			break
+	if not needs_work:
+		return mesh
+	var rebuilt := ArrayMesh.new()
+	for s_idx in range(mesh.get_surface_count()):
+		var arrays := mesh.surface_get_arrays(s_idx)
+		var mat: Material = mesh.surface_get_material(s_idx)
+		if mat != null and HFBlendMaterialHelperType.is_blend_material(mat) and not arrays.is_empty():
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX] if arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array else PackedVector3Array()
+			var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] if arrays[Mesh.ARRAY_NORMAL] is PackedVector3Array else PackedVector3Array()
+			var colors := PackedColorArray()
+			colors.resize(verts.size())
+			for i in range(verts.size()):
+				var v_pos: Vector3 = verts[i]
+				var v_norm: Vector3 = norms[i] if norms.size() > i else Vector3.UP
+				colors[i] = _sample_blend_color(v_pos, v_norm, blend_sources)
+			arrays[Mesh.ARRAY_COLOR] = colors
+		rebuilt.add_surface_from_arrays(mesh.surface_get_primitive_type(s_idx), arrays)
+		if mat != null:
+			rebuilt.surface_set_material(rebuilt.get_surface_count() - 1, mat)
+	return rebuilt
+
+
+static func _sample_blend_color(v_pos: Vector3, v_norm: Vector3, blend_sources: Array) -> Color:
+	var best_src: Dictionary = {}
+	var best_score := INF
+	for src_v in blend_sources:
+		if not (src_v is Dictionary):
+			continue
+		var src: Dictionary = src_v
+		if not bool(src.get("has_disp_colors", false)):
+			continue
+		var s_norm: Vector3 = src.get("normal", Vector3.UP)
+		if s_norm.dot(v_norm) < 0.5:
+			continue
+		var plane_d: float = float(src.get("plane_d", 0.0))
+		var plane_dist: float = absf(s_norm.dot(v_pos) - plane_d)
+		if plane_dist > 0.15:
+			continue
+		var bounds: AABB = src.get("bounds", AABB())
+		var dist_to_box := 0.0
+		if bounds.has_volume() or bounds.size != Vector3.ZERO:
+			var clamped := Vector3(
+				clampf(v_pos.x, bounds.position.x, bounds.end.x),
+				clampf(v_pos.y, bounds.position.y, bounds.end.y),
+				clampf(v_pos.z, bounds.position.z, bounds.end.z),
+			)
+			dist_to_box = v_pos.distance_to(clamped)
+		if dist_to_box > 0.35:
+			continue
+		var score := plane_dist * 4.0 + dist_to_box
+		if score < best_score:
+			best_score = score
+			best_src = src
+	if best_src.is_empty():
+		return Color(0.0, 0.0, 0.0, 1.0)
+	var grid_pos: PackedVector3Array = best_src.get("grid_pos", PackedVector3Array())
+	var grid_colors: PackedColorArray = best_src.get("grid_colors", PackedColorArray())
+	var count := mini(grid_pos.size(), grid_colors.size())
+	if count == 0:
+		return Color(0.0, 0.0, 0.0, 1.0)
+	# Inverse-distance weighting over the 4 nearest displacement grid vertices.
+	var near_idx := [-1, -1, -1, -1]
+	var near_d2 := [INF, INF, INF, INF]
+	for gi in range(count):
+		var d2 := v_pos.distance_squared_to(grid_pos[gi])
+		if d2 < 0.000001:
+			return grid_colors[gi]
+		for slot in range(4):
+			if d2 < near_d2[slot]:
+				for sh in range(3, slot, -1):
+					near_d2[sh] = near_d2[sh - 1]
+					near_idx[sh] = near_idx[sh - 1]
+				near_d2[slot] = d2
+				near_idx[slot] = gi
+				break
+	var acc := Color(0.0, 0.0, 0.0, 0.0)
+	var wsum := 0.0
+	for slot in range(4):
+		var idx: int = near_idx[slot]
+		if idx < 0:
+			continue
+		var w := 1.0 / maxf(float(near_d2[slot]), 0.000001)
+		var c: Color = grid_colors[idx]
+		acc.r += c.r * w
+		acc.g += c.g * w
+		acc.b += c.b * w
+		acc.a += c.a * w
+		wsum += w
+	if wsum <= 0.000001:
+		return Color(0.0, 0.0, 0.0, 1.0)
+	return Color(acc.r / wsum, acc.g / wsum, acc.b / wsum, 1.0)
+
+
 ## What the CSG handed back with each mesh shaded as its smoothed faces shade
 ## (#1429), as a list of `[Transform3D, Mesh]` pairs, which `_csg_mesh_pairs()` reads.
 static func _reshaded_entries(entries: Array, shading: HFSmoothing) -> Array:
@@ -1284,6 +1414,25 @@ func _concat_surface_arrays(arrays_list: Array) -> Array:
 		# Append all other channels normally
 		for i in range(Mesh.ARRAY_MAX):
 			if i == idx_channel:
+				continue
+			if i == Mesh.ARRAY_COLOR and (src[i] is PackedColorArray or out[i] is PackedColorArray):
+				if not (out[i] is PackedColorArray):
+					var pad_out := PackedColorArray()
+					pad_out.resize(vert_count)
+					for pi in range(vert_count):
+						pad_out[pi] = Color(0.0, 0.0, 0.0, 1.0)
+					out[i] = pad_out
+				if not (src[i] is PackedColorArray):
+					var src_vc := 0
+					if src[Mesh.ARRAY_VERTEX] is PackedVector3Array:
+						src_vc = (src[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+					var pad_src := PackedColorArray()
+					pad_src.resize(src_vc)
+					for si in range(src_vc):
+						pad_src[si] = Color(0.0, 0.0, 0.0, 1.0)
+					out[i] = _append_packed(out[i], pad_src)
+				else:
+					out[i] = _append_packed(out[i], src[i])
 				continue
 			if src[i] == null or out[i] == null:
 				continue

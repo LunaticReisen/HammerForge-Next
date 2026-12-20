@@ -61,6 +61,9 @@ static func after_application_focus_loss(plugin: Object) -> void:
 	# Quietly, and without touching the native gizmo: the user did not ask for
 	# this and Godot is settling its own handle drag in parallel.
 	plugin._prepare_tool_transition(root, false, false)
+	var grid = root.get("grid_system")
+	if grid != null and grid.has_method("set_cursor"):
+		grid.set_cursor(Vector3.ZERO, false)
 	_clear_hover(root)
 
 
