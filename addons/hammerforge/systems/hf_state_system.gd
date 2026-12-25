@@ -10,7 +10,6 @@ const DraftEntity = preload("../draft_entity.gd")
 const HFLevelIO = preload("../hflevel_io.gd")
 const HFFormatRecord = preload("../hf_format_record.gd")
 const HFSolidMeasure = preload("../hf_solid_measure.gd")
-const HFHeightmapIO = preload("../paint/hf_heightmap_io.gd")
 @warning_ignore_restore("shadowed_global_identifier")
 const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
 
@@ -216,15 +215,25 @@ static func merge_brush_scopes(scopes: Array) -> Dictionary:
 func restore_brush_scope(scope: Dictionary) -> void:
 	if scope.is_empty() or root.brush_system == null:
 		return
+	var count_before: int = root.draft_brushes_node.get_child_count() if root.draft_brushes_node else 0
+	var removed: Variant = scope.get("remove", [])
+	var needs_full_reconcile: bool = removed is Array and not removed.is_empty()
 	_restore_added(scope)
 	var records = scope.get("brushes", [])
 	var skipped := 0
 	for info in records if records is Array else []:
 		if not (info is Dictionary):
 			skipped += 1
+			needs_full_reconcile = true
 			continue
-		if root.brush_system.apply_brush_record(info as Dictionary) == null:
+		var dict_info := info as Dictionary
+		if root.brush_system.apply_brush_record(dict_info) == null:
 			skipped += 1
+			needs_full_reconcile = true
+			continue
+		var bid := str(dict_info.get("brush_id", ""))
+		if bid != "" and root.has_method("tag_brush_dirty"):
+			root.tag_brush_dirty(bid)
 	var order = scope.get("order", {})
 	_restore_scope_order(order if order is Dictionary else {})
 	var entities = scope.get("entities", {})
@@ -234,6 +243,11 @@ func restore_brush_scope(scope: Dictionary) -> void:
 	# carries the counter either side (#1646).
 	if scope.has("id_counter"):
 		root._brush_id_counter = int(scope["id_counter"])
+	var count_after: int = root.draft_brushes_node.get_child_count() if root.draft_brushes_node else 0
+	if count_after != count_before:
+		needs_full_reconcile = true
+	if needs_full_reconcile and root.has_method("tag_full_reconcile"):
+		root.tag_full_reconcile()
 	if skipped > 0:
 		HFLog.warn("HFStateSystem: skipped %d record this undo step could not use" % skipped)
 	if root.subtract_preview and root.subtract_preview.is_enabled():
@@ -436,31 +450,29 @@ func capture_floor_paint() -> Dictionary:
 	return out
 
 
-## Put back the floor paint `state` holds: a whole level state, or what
-## `capture_floor_paint()` gave the scene.
+## Put back the floor paint `state` holds (no-op when 2D Floor Paint system is removed).
 func restore_floor_paint(state: Dictionary) -> void:
+	if root.paint_system == null:
+		return
 	var region_data = state.get("terrain_regions", {})
 	var streamed: bool = region_data is Dictionary and not region_data.is_empty()
-	if streamed and root.paint_system:
+	if streamed:
 		root.paint_system.region_streaming_enabled = true
-		# A scene finds its region files by the level file they sit beside. A
-		# load has named it already, and an undo keeps the folder it has (#2006).
 		var level_file := str(state.get("terrain_region_level", ""))
 		if level_file != "" and root.paint_system.region_manager.region_base_path == "":
 			root.paint_system.set_region_base_path(level_file)
-	root.paint_system.restore_paint_layers(
-		state.get("paint_layers", []), int(state.get("paint_active_layer", 0))
-	)
-	if root.paint_tool:
+	if root.paint_system.has_method("restore_paint_layers"):
+		root.paint_system.restore_paint_layers(
+			state.get("paint_layers", []), int(state.get("paint_active_layer", 0))
+		)
+	if root.paint_tool and root.paint_tool.has_method("restore_connector_defs"):
 		root.paint_tool.restore_connector_defs(state.get("paint_connectors", []))
 	if streamed:
-		if root.paint_system:
-			# After the layers, whose restore empties the index (#2006).
+		if root.paint_system.has_method("load_region_index"):
 			root.paint_system.load_region_index(region_data)
+		if root.paint_system.has_method("load_initial_regions"):
 			root.paint_system.load_initial_regions()
-	else:
-		# Region files written since an undo capture go back in line with it, so
-		# a region does not stream back in with paint the undo took away (#1514).
+	elif root.paint_system.has_method("restore_region_files"):
 		root.paint_system.restore_region_files(state.get("paint_region_files"))
 
 
@@ -848,10 +860,15 @@ func restore_state(state: Dictionary) -> void:
 				skipped
 			)
 			root.user_message.emit(skip, 1)
+	if root.has_method("tag_full_reconcile"):
+		root.tag_full_reconcile()
 	# The paint layers went back above, and the Paint tab reads them only when
 	# told, as the layer commands tell it. An undo of Rename left the new name on
 	# its row, and of Height Scale the value typed in its spin (#2029, #2030).
-	root._emit_or_batch("paint_layer_changed", [root.paint_system.get_active_paint_layer_index()])
+	if root.paint_system != null and root.paint_system.has_method("get_active_paint_layer_index"):
+		root._emit_or_batch("paint_layer_changed", [root.paint_system.get_active_paint_layer_index()])
+	else:
+		root._emit_or_batch("paint_layer_changed", [0])
 	# Last, once the brushes it names are back. The dock's Surface Paint panel and
 	# selection count read the selection when told it changed, and an undo that
 	# put back another one said nothing, so they showed the one it replaced
@@ -1448,60 +1465,5 @@ func restore_sun_info(info: Dictionary) -> void:
 	sun.light_energy = info.get("light_energy", 1.0)
 
 
-func capture_paint_layers(include_chunks: bool = true, include_sculpts := true) -> Array:
-	var out: Array = []
-	if not root.paint_layers:
-		return out
-	for layer in root.paint_layers.layers:
-		if not layer:
-			continue
-		var grid = layer.grid
-		var entry: Dictionary = {
-			"id": str(layer.layer_id),
-			"display_name": layer.display_name,
-			"chunk_size": layer.chunk_size,
-			"grid":
-			{
-				"cell_size": grid.cell_size if grid else 1.0,
-				"origin": grid.origin if grid else Vector3.ZERO,
-				"basis": grid.basis if grid else Basis.IDENTITY,
-				"layer_y": grid.layer_y if grid else 0.0
-			},
-			"chunks": []
-		}
-		layer._ensure_terrain_slots()
-		entry["terrain_slot_paths"] = layer.terrain_slot_paths.duplicate()
-		entry["terrain_slot_uv_scales"] = layer.terrain_slot_uv_scales.duplicate()
-		entry["terrain_slot_tints"] = layer.terrain_slot_tints.duplicate()
-		entry["wall_heights"] = layer.get_wall_height_entries()
-		# Every layer's, not only one with a heightmap. Set before an import, it
-		# went back to 10 at the next undo or reopen, and the import took 10 (#2030).
-		entry["height_scale"] = layer.height_scale
-		# The ground: its base and its sculpts, each written only when it holds
-		# something, so a level saved before #2007 saves as it did.
-		if layer.heightmap != null and not layer.heightmap.is_empty():
-			entry["heightmap_b64"] = HFHeightmapIO.encode_to_base64(layer.heightmap)
-			if not layer.heightmap_repeats:
-				entry["heightmap_origin"] = [layer.heightmap_origin.x, layer.heightmap_origin.y]
-		var noise: Dictionary = layer.get_height_noise()
-		if not noise.is_empty():
-			entry["heightmap_noise"] = noise
-		var sculpts: Array = []
-		if include_sculpts:
-			for cid in layer.get_height_chunk_ids():
-				var heights := HFHeightmapIO.encode_to_base64(layer.get_height_chunk(cid))
-				sculpts.append({"cx": cid.x, "cy": cid.y, "heights": heights})
-		if not sculpts.is_empty():
-			entry["height_chunks"] = sculpts
-		if include_chunks:
-			for cid in layer.get_chunk_ids():
-				# An all-zero chunk describes nothing. Serializing one writes its
-				# bits, material ids and three blend weight arrays into every save
-				# and every undo snapshot for paint that is not there. set_cell()
-				# drops a chunk when its last bit clears, so this is the guard for
-				# a chunk that was created and never filled.
-				if layer.is_chunk_empty(cid):
-					continue
-				entry["chunks"].append(layer.packed_chunk(cid))
-		out.append(entry)
-	return out
+func capture_paint_layers(_include_chunks: bool = true, _include_sculpts := true) -> Array:
+	return []

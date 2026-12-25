@@ -183,6 +183,7 @@ var smart_guides_enabled := true
 var smart_guides_context_active := false
 var smart_guide_frame: Transform3D = Transform3D.IDENTITY
 var smart_guide_anchor: Variant = null
+var smart_guide_restrict_brush_ids: Array[String] = []
 var active_smart_guides: Array = []
 ## The point a typed distance put on the shown guide, for the next pick, or null.
 var _typed: Variant = null
@@ -615,13 +616,26 @@ static func kind_name(kind: String) -> String:
 
 
 func set_smart_guide_context(
-	active: bool, frame: Transform3D = Transform3D.IDENTITY, anchor: Variant = null
+	active: bool,
+	frame: Transform3D = Transform3D.IDENTITY,
+	anchor: Variant = null,
+	restrict_ids: Array = []
 ) -> void:
 	smart_guides_context_active = active
 	smart_guide_frame = frame
 	smart_guide_anchor = anchor
+	smart_guide_restrict_brush_ids.clear()
+	for rid in restrict_ids:
+		var s := str(rid)
+		if s != "" and not smart_guide_restrict_brush_ids.has(s):
+			smart_guide_restrict_brush_ids.append(s)
 	if not active:
 		active_smart_guides.clear()
+		smart_guide_restrict_brush_ids.clear()
+
+
+func _smart_guide_threshold(point: Vector3) -> float:
+	return clampf(_effective_threshold(point) * 0.50, 0.05, 0.28)
 
 
 func clear_smart_guides() -> void:
@@ -636,15 +650,18 @@ func evaluate_height_smart_guide(
 	if root == null or not root.has_method("_iter_pick_nodes"):
 		return {}
 	var n_dir := normal_dir.normalized() if normal_dir.length_squared() > 0.0001 else Vector3.UP
-	var thresh := _effective_threshold(world_point)
-	var max_scan := clampf(thresh * 45.0, 8.0, 32.0)
+	var thresh := _smart_guide_threshold(world_point)
+	var max_scan := clampf(thresh * 26.0, 4.0, 10.0)
 	var preview = root.get("preview_brush")
 	var candidates: Array = []
 	for node in root._iter_pick_nodes():
 		if not (node is DraftBrush) or node == preview:
 			continue
 		var brush := node as DraftBrush
-		if exclude_ids.has(str(brush.brush_id)) or not brush.is_visible_in_tree():
+		var bid := str(brush.brush_id)
+		if exclude_ids.has(bid) or not brush.is_visible_in_tree():
+			continue
+		if not smart_guide_restrict_brush_ids.is_empty() and not smart_guide_restrict_brush_ids.has(bid):
 			continue
 		var origin := brush.global_position
 		var dist := world_point.distance_to(origin)
@@ -723,15 +740,18 @@ func evaluate_smart_guides(
 		return {}
 	if root == null or not root.has_method("_iter_pick_nodes"):
 		return {}
-	var thresh := _effective_threshold(raw_point)
-	var max_scan := clampf(thresh * 45.0, 8.0, 32.0)
+	var thresh := _smart_guide_threshold(raw_point)
+	var max_scan := clampf(thresh * 26.0, 4.0, 10.0)
 	var preview = root.get("preview_brush")
 	var candidates: Array = []
 	for node in root._iter_pick_nodes():
 		if not (node is DraftBrush) or node == preview:
 			continue
 		var brush := node as DraftBrush
-		if exclude_ids.has(str(brush.brush_id)) or not brush.is_visible_in_tree():
+		var bid := str(brush.brush_id)
+		if exclude_ids.has(bid) or not brush.is_visible_in_tree():
+			continue
+		if not smart_guide_restrict_brush_ids.is_empty() and not smart_guide_restrict_brush_ids.has(bid):
 			continue
 		var origin := brush.global_position
 		var dist := raw_point.distance_to(origin)
@@ -753,6 +773,7 @@ func evaluate_smart_guides(
 	var lp2 := Vector2(lp.x, lp.z)
 
 	var has_anchor := anchor is Vector3
+	var eff_thresh := thresh
 	var la2 := Vector2.ZERO
 	var anchor_world := Vector3.ZERO
 	if has_anchor:
@@ -780,12 +801,12 @@ func evaluate_smart_guides(
 		# Brush centre feature.
 		var bc_l := inv * brush.global_position
 		var bc_w := brush.global_position
-		_consider_align_feature(best_u, best_v, lp, bc_l, bc_w, frame, thresh, "centre", "Centre align")
+		_consider_align_feature(best_u, best_v, lp, bc_l, bc_w, frame, eff_thresh, "centre", "Centre align")
 
 		# Corner vertices.
 		for i in wverts.size():
 			_consider_align_feature(
-				best_u, best_v, lp, pverts[i], wverts[i], frame, thresh, "vertex", "Vertex align"
+				best_u, best_v, lp, pverts[i], wverts[i], frame, eff_thresh, "vertex", "Vertex align"
 			)
 
 		# Edges: midpoints for align + Sloped Edge Triad (Extension / Perpendicular / Parallel).
@@ -799,7 +820,7 @@ func evaluate_smart_guides(
 			var mid_l := (al + bl) * 0.5
 			var mid_w := (aw + bw) * 0.5
 			_consider_align_feature(
-				best_u, best_v, lp, mid_l, mid_w, frame, thresh, "midpoint", "Midpoint align"
+				best_u, best_v, lp, mid_l, mid_w, frame, eff_thresh, "midpoint", "Midpoint align"
 			)
 
 			var a2 := Vector2(al.x, al.z)
@@ -812,6 +833,7 @@ func evaluate_smart_guides(
 			var is_sloped := absf(dir.x) < 0.995 and absf(dir.y) < 0.995
 
 			# 1. Extension along edge line outside segment bounds.
+			var ext_cap := max_scan if has_anchor else minf(max_scan, 4.0)
 			var t := (lp2 - a2).dot(dir)
 			if t < -0.02 or t > seg_len + 0.02:
 				var proj2 := a2 + dir * t
@@ -821,7 +843,7 @@ func evaluate_smart_guides(
 					var from_l := al if t < 0.0 else bl
 					var from_w := aw if t < 0.0 else bw
 					var ext_dist := absf(t) if t < 0.0 else (t - seg_len)
-					if ext_dist <= max_scan:
+					if ext_dist <= ext_cap:
 						var snap_l := Vector3(proj2.x, lp.y, proj2.y)
 						var snap_w := frame * snap_l
 						var disp_from := from_w if absf(from_l.y - lp.y) < 0.05 else (frame * Vector3(from_l.x, lp.y, from_l.z))
@@ -839,8 +861,8 @@ func evaluate_smart_guides(
 							},
 						}
 
-			# 2. Perpendicular (90 deg) rays from endpoints and midpoint.
-			if is_sloped:
+			# 2. Perpendicular (90 deg) rays from endpoints and midpoint (only while dragging).
+			if has_anchor and is_sloped:
 				var perp := Vector2(-dir.y, dir.x)
 				var feet := [
 					[a2, al, aw],
@@ -943,6 +965,10 @@ func evaluate_smart_guides(
 				"label": str(ag.get("label", "")),
 				"guides": [ag],
 			}
+	if not horiz_result.is_empty():
+		var hp: Vector3 = horiz_result["point"]
+		if hp.distance_to(raw_point) > maxf(eff_thresh * 1.5, 0.45):
+			horiz_result = {}
 	if not include_height:
 		return horiz_result
 	var n_dir := frame.basis.y.normalized() if frame.basis.y.length_squared() > 0.0001 else Vector3.UP

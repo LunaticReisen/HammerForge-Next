@@ -488,14 +488,23 @@ static func summary(settings: Dictionary) -> String:
 	var steps: int = shape["steps"]
 	var rise: float = shape["rise"]
 	var text := (
-		"%d steps of %s climb %s"
-		% [steps, _number(rise, 0.0001), _number(rise * float(steps), 0.0001)]
+		HFTranslationType.t("{steps} steps of {rise} climb {total}").format(
+			{
+				"steps": steps,
+				"rise": _number(rise, 0.0001),
+				"total": _number(rise * float(steps), 0.0001),
+			}
+		)
 	)
 	if int(merged["turn"]) != TURN_STRAIGHT:
 		var before: int = merged["before_landing"]
-		text += ", landing at %s" % _number(rise * float(before), 0.0001)
+		text += HFTranslationType.t(", landing at {height}").format(
+			{"height": _number(rise * float(before), 0.0001)}
+		)
 	if int(merged["collision"]) == COLLISION_RAMP:
-		text += ", ramp at %.1f degrees" % _slope_degrees(rise, float(merged["tread"]))
+		text += HFTranslationType.t(", ramp at {deg} deg").format(
+			{"deg": "%.1f" % _slope_degrees(rise, float(merged["tread"]))}
+		)
 	return text
 
 

@@ -900,6 +900,14 @@ func triangulate() -> Dictionary:
 			"normals": result.get("normals", PackedVector3Array()),
 			"colors": result.get("colors", PackedColorArray())
 		}
+	if displacement != null and count >= 3 and count != 4 and displacement.polygon_sides == count:
+		var pres: Dictionary = displacement.triangulate_polygon(local_verts, normal, source_uvs)
+		return {
+			"verts": pres.get("verts", tri_verts),
+			"uvs": pres.get("uvs", tri_uvs),
+			"normals": pres.get("normals", PackedVector3Array()),
+			"colors": pres.get("colors", PackedColorArray())
+		}
 	for i in range(1, count - 1):
 		tri_verts.append(local_verts[0])
 		tri_verts.append(local_verts[i])

@@ -60,12 +60,13 @@ static func load_catalogs() -> PackedStringArray:
 		if not EXTENSIONS.has(file.get_extension()):
 			continue
 		var path := folder.path_join(file)
-		var catalog = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
-		if not catalog is Translation and file.get_extension() == "po":
-			# The editor imports a `.po` into a Translation the first time it sees
-			# one, and a project that has just added its catalog, or a headless
-			# run, gets here before that happened. Its text is read directly then.
+		var catalog = null
+		if file.get_extension() == "po":
+			# Always read raw .po files first so catalog edits take effect immediately
+			# without being shadowed by stale .godot/imported/*.translation caches.
 			catalog = _read_po(path)
+		if not catalog is Translation:
+			catalog = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
 		if catalog is Translation:
 			into.add_translation(catalog)
 			locales.append((catalog as Translation).locale)

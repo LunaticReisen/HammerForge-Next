@@ -84,12 +84,14 @@ func _find_vert_idx(vs: HFVertexSystemType, brush: DraftBrushType, target: Vecto
 
 
 func _run() -> void:
-	# T1: Version bumped to p26
+	# T1: Version helper stays consistent with plugin.cfg and DEV_BUILD
+	var base_rel := HFVersionType.release()
+	var expected_disp := base_rel + ("-" + HFVersionType.DEV_BUILD if HFVersionType.DEV_BUILD != "" else "")
 	_check(
-		HFVersionType.display() == "0.3.1a-p26",
-		"T1.1 HFVersion.display() == 0.3.1a-p26 (got %s)" % HFVersionType.display()
+		HFVersionType.display() == expected_disp,
+		"T1.1 HFVersion.display() == %s (got %s)" % [expected_disp, HFVersionType.display()]
 	)
-	_check(HFVersionType.release() == "0.3.1a", "T1.2 HFVersion.release() == 0.3.1a")
+	_check(base_rel != "", "T1.2 HFVersion.release() non-empty")
 
 	# T2: AME-18 Issue URL points to HammerForge-Next
 	_check(

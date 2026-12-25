@@ -210,6 +210,22 @@ static func open_edge_count(faces: Array, weld: float = 0.001) -> int:
 	for group in HFVertexWeld.cluster(points, weld):
 		for i in group:
 			id_of[i] = group[0]
+
+	var rep_pos: Dictionary = {}
+	var rep_sum: Dictionary = {}
+	var rep_cnt: Dictionary = {}
+	for i in points.size():
+		var cid := id_of[i]
+		rep_sum[cid] = (rep_sum.get(cid, Vector3.ZERO) as Vector3) + points[i]
+		rep_cnt[cid] = int(rep_cnt.get(cid, 0)) + 1
+	var unique_ids: Array[int] = []
+	for cid in rep_sum:
+		rep_pos[cid] = (rep_sum[cid] as Vector3) / float(rep_cnt[cid])
+		unique_ids.append(int(cid))
+
+	# Split ring edges at any collinear T-junction vertex belonging to another
+	# face so valid surface cuts / carves count as closed instead of open seams.
+	var tj_tol := weld * 2.0
 	var counts: Dictionary = {}
 	var at := 0
 	for corners in rings:
@@ -217,9 +233,39 @@ static func open_edge_count(faces: Array, weld: float = 0.001) -> int:
 		for i in n:
 			var a := id_of[at + i]
 			var b := id_of[at + (i + 1) % n]
-			if a != b:
+			if a == b:
+				continue
+			var pa: Vector3 = rep_pos[a]
+			var pb: Vector3 = rep_pos[b]
+			var ab := pb - pa
+			var ab_len_sq := ab.length_squared()
+			var splits: Array = []
+			if ab_len_sq > weld * weld:
+				for k_id in unique_ids:
+					if k_id == a or k_id == b:
+						continue
+					var pk: Vector3 = rep_pos[k_id]
+					var t := (pk - pa).dot(ab) / ab_len_sq
+					if t <= 0.0005 or t >= 0.9995:
+						continue
+					var perp := (pk - (pa + ab * t)).length()
+					if perp <= tj_tol:
+						splits.append([t, k_id])
+			if splits.is_empty():
 				var key := Vector2i(mini(a, b), maxi(a, b))
 				counts[key] = int(counts.get(key, 0)) + 1
+			else:
+				splits.sort_custom(func(x, y): return float(x[0]) < float(y[0]))
+				var prev := a
+				for sp in splits:
+					var mid := int(sp[1])
+					if mid != prev:
+						var skey := Vector2i(mini(prev, mid), maxi(prev, mid))
+						counts[skey] = int(counts.get(skey, 0)) + 1
+						prev = mid
+				if b != prev:
+					var ekey := Vector2i(mini(prev, b), maxi(prev, b))
+					counts[ekey] = int(counts.get(ekey, 0)) + 1
 		at += n
 	var open := 0
 	for key in counts:

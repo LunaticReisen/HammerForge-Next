@@ -16,6 +16,7 @@ const HFPluginPointerTools = preload("plugin_pointer_tools.gd")
 const HFNumberFormat = preload("hf_number_format.gd")
 const HFSizeLabels = preload("hf_size_labels.gd")
 const HFPluginTextureKeysType = preload("plugin_texture_keys.gd")
+const HFShortcutOverlayType = preload("ui/hf_shortcut_overlay.gd")
 @warning_ignore_restore("shadowed_global_identifier")
 
 
@@ -63,6 +64,10 @@ static func update_hud_context(plugin: Object) -> void:
 	ctx["face_xray"] = (
 		dock != null and dock.is_face_select_mode_enabled() and dock.is_face_xray_enabled()
 	)
+	var vp_shading = plugin.get("_viewport_shading")
+	ctx["viewport_xray"] = vp_shading != null and bool(vp_shading.get("xray_enabled"))
+	ctx["viewport_wireframe"] = vp_shading != null and bool(vp_shading.get("wireframe_enabled"))
+	ctx["viewport_wireframe_overlay"] = vp_shading != null and bool(vp_shading.get("wireframe_overlay_enabled"))
 	ctx["texture_keys"] = PackedStringArray()
 	ctx["mode"] = 0
 	ctx["axis_lock"] = 0
@@ -144,6 +149,15 @@ static func update_hud_context(plugin: Object) -> void:
 		# An armed pick is a mode with no tool of its own, so the banner says so.
 		if plugin._pivot_pick_armed:
 			stage_hint = "Pick Pivot: click a vertex, edge or face. Esc cancels"
+		if plugin.has_method("is_loop_cut_tool_active") and bool(plugin.is_loop_cut_tool_active()):
+			mode_name = "Loop Cut"
+			stage_hint = plugin._loop_cut_tool.get_hud_status()
+		elif plugin.has_method("is_bevel_tool_active") and bool(plugin.is_bevel_tool_active()):
+			mode_name = "Bevel"
+			stage_hint = plugin._bevel_tool.get_hud_status()
+		elif plugin.has_method("is_knife_tool_active") and bool(plugin.is_knife_tool_active()):
+			mode_name = "Knife"
+			stage_hint = plugin._knife_tool.get_hud_status()
 		var num_display := ""
 		if plugin.numeric_buffer.length() > 0:
 			num_display = plugin.numeric_buffer
@@ -158,8 +172,31 @@ static func update_hud_context(plugin: Object) -> void:
 	if plugin.numeric_buffer.length() > 0:
 		ctx["numeric"] = plugin.numeric_buffer
 	ctx["drag_snap"] = drag_snap_text(plugin, root)
+	ctx["vertex_mode"] = bool(plugin.get("_vertex_mode"))
+	var vs_obj = root.get("vertex_system") if root else null
+	var vs_sub: Variant = vs_obj.get("sub_mode") if vs_obj != null else 0
+	ctx["vertex_sub_mode"] = int(vs_sub) if vs_sub != null else 0
+	ctx["face_select_mode"] = dock != null and dock.is_face_select_mode_enabled()
+	ctx["knife_active"] = plugin.has_method("is_knife_tool_active") and bool(plugin.is_knife_tool_active())
+	var kt = plugin.get("_knife_tool")
+	ctx["knife_through"] = (kt != null and kt.get("cut_through") == true)
+	var bt_hud = plugin.get("_blend_paint_tool")
+	ctx["blend_paint_active"] = bt_hud != null and bt_hud.get("active") == true
+	ctx["bevel_active"] = plugin.has_method("is_bevel_tool_active") and bool(plugin.is_bevel_tool_active())
+	ctx["loop_cut_active"] = plugin.has_method("is_loop_cut_tool_active") and bool(plugin.is_loop_cut_tool_active())
+	var km_hud = plugin.get("_keymap")
+	var hud_key_str := "F2"
+	if km_hud != null and km_hud.has_method("get_display_string"):
+		var ks := str(km_hud.get_display_string("toggle_shortcut_hud"))
+		if ks != "":
+			hud_key_str = ks
+	ctx["hud_toggle_key"] = hud_key_str
 	if hud and hud.has_method("update_context"):
 		hud.update_context(ctx)
+	var banner = plugin.get("_mode_banner")
+	if banner != null and is_instance_valid(banner) and banner.has_method("flash_mode"):
+		var desc := HFShortcutOverlayType.mode_descriptor(ctx)
+		banner.flash_mode(str(desc["key"]), HFTranslationType.t(str(desc["title"])), desc["color"])
 	# Feed grid snap to HUD indicator and bottom context island
 	if root:
 		var axis: int = root.grid_system.effective_grid_axis()

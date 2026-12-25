@@ -41,6 +41,69 @@ static func make_label_row(
 	return row
 
 
+static var _transparent_1px_tex: ImageTexture = null
+
+
+static func _get_transparent_1px_tex() -> ImageTexture:
+	if _transparent_1px_tex == null:
+		var img := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		_transparent_1px_tex = ImageTexture.create_from_image(img)
+	return _transparent_1px_tex
+
+
+## Styles a native EditorSpinSlider with the V8.2 recessed grey well and a sleek
+## 2px accent_color bottom progress bar (hiding the bulky square grabber dot).
+static func style_compact_spin_slider(
+	slider: Control, base_control: Control = null, owner: Control = null
+) -> void:
+	if slider == null or not is_instance_valid(slider) or slider is SpinBox:
+		return
+	var resolved_base := base_control
+	if resolved_base == null and Engine.is_editor_hint():
+		resolved_base = EditorInterface.get_base_control()
+	var is_light := HFEditorTheme.is_light_editor(resolved_base, owner if owner != null else slider)
+	var accent_c := HFEditorTheme.get_editor_color(
+		resolved_base, owner if owner != null else slider, "accent_color", Color(0.24, 0.52, 0.94)
+	)
+	var base_dark := HFEditorTheme.get_editor_color(
+		resolved_base, owner if owner != null else slider, "base_color", Color(0.20, 0.22, 0.25)
+	)
+	var n_sb := StyleBoxFlat.new()
+	n_sb.corner_radius_top_left = 4
+	n_sb.corner_radius_top_right = 4
+	n_sb.corner_radius_bottom_right = 4
+	n_sb.corner_radius_bottom_left = 4
+	n_sb.content_margin_left = 6
+	n_sb.content_margin_right = 6
+	n_sb.content_margin_top = 2
+	n_sb.content_margin_bottom = 2
+	n_sb.set_border_width_all(1)
+	n_sb.bg_color = Color(0.918, 0.918, 0.918) if is_light else base_dark.darkened(0.22)
+	n_sb.border_color = Color(0.855, 0.855, 0.855) if is_light else base_dark.lightened(0.08)
+	var f_sb := n_sb.duplicate() as StyleBoxFlat
+	f_sb.bg_color = Color(1.0, 1.0, 1.0) if is_light else base_dark.darkened(0.32)
+	f_sb.border_color = accent_c
+	var ro_sb := n_sb.duplicate() as StyleBoxFlat
+	ro_sb.bg_color = Color(0.945, 0.945, 0.945) if is_light else base_dark.darkened(0.14)
+	ro_sb.border_color = Color(0.886, 0.886, 0.886) if is_light else base_dark.lightened(0.04)
+	slider.add_theme_stylebox_override("normal", n_sb)
+	slider.add_theme_stylebox_override("focus", f_sb)
+	slider.add_theme_stylebox_override("read_only", ro_sb)
+	var empty_tex := _get_transparent_1px_tex()
+	slider.add_theme_icon_override("grabber", empty_tex)
+	slider.add_theme_icon_override("grabber_highlight", empty_tex)
+	var area_sb := StyleBoxFlat.new()
+	area_sb.bg_color = accent_c
+	area_sb.content_margin_top = 1
+	area_sb.content_margin_bottom = 1
+	area_sb.corner_radius_bottom_left = 2
+	area_sb.corner_radius_bottom_right = 2
+	slider.add_theme_stylebox_override("grabber_area", area_sb)
+	slider.add_theme_stylebox_override("grabber_area_highlight", area_sb)
+	slider.add_theme_color_override("slider_color", accent_c)
+
+
 static func make_spin(
 	min_val: float, max_val: float, step_val: float, default_val: float
 ) -> Range:
@@ -57,6 +120,7 @@ static func make_spin(
 				or (min_val <= -1000000.0 and max_val >= 1000000.0)
 			)
 			slider.set("hide_slider", is_int_or_wide)
+			slider.custom_minimum_size.x = 0.0
 			slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			return slider
 	var spin := SpinBox.new()
@@ -64,6 +128,7 @@ static func make_spin(
 	spin.max_value = max_val
 	spin.step = step_val
 	spin.value = default_val
+	spin.custom_minimum_size.x = 0.0
 	spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return spin
 
@@ -222,14 +287,17 @@ static func make_check(label_text: String, default_on: bool = false) -> CheckBox
 static func make_button(label_text: String, tooltip: String = "") -> Button:
 	var btn := Button.new()
 	btn.text = label_text
+	btn.clip_text = true
+	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if tooltip != "":
 		btn.tooltip_text = tooltip
+	elif label_text != "":
+		btn.tooltip_text = label_text
 	return btn
 
 
 static func make_option(items: Array = []) -> OptionButton:
-	var opt := OptionButton.new()
-	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var opt := fit_option(OptionButton.new())
 	for item in items:
 		opt.add_item(str(item))
 	return opt
@@ -239,8 +307,12 @@ static func make_option(items: Array = []) -> OptionButton:
 ## HBoxContainer of buttons is as wide as all of them together, and a dock tab
 ## cannot be narrower than its widest row. Give the buttons expand-fill so each
 ## line is filled evenly.
-static func make_wrap_row() -> HFlowContainer:
-	return HFlowContainer.new()
+static func make_wrap_row(h_sep: int = 4, v_sep: int = 4) -> HFlowContainer:
+	var flow := HFlowContainer.new()
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flow.add_theme_constant_override("h_separation", h_sep)
+	flow.add_theme_constant_override("v_separation", v_sep)
+	return flow
 
 
 ## Let a dropdown take the width it is given. By default an OptionButton is as
@@ -338,6 +410,7 @@ static func apply_slim_inspector_button_theme(container: Control, base: Control 
 		return
 	var slim_theme := Theme.new()
 	var is_light := HFEditorTheme.is_light_editor(resolved_base, container)
+	var base_col := HFEditorTheme.get_editor_color(resolved_base, container, "base_color", Color(0.92, 0.92, 0.92) if is_light else Color(0.20, 0.22, 0.25))
 	for type_name in ["Button", "OptionButton", "MenuButton"]:
 		for state_name in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 			var sb := HFEditorTheme.resolve_stylebox(resolved_base, state_name, type_name)
@@ -351,20 +424,20 @@ static func apply_slim_inspector_button_theme(container: Control, base: Control 
 					var flat := cloned as StyleBoxFlat
 					match state_name:
 						"normal":
-							flat.bg_color = Color(0.918, 0.918, 0.918)
-							flat.border_color = Color(0.847, 0.847, 0.847)
+							flat.bg_color = base_col.darkened(0.03)
+							flat.border_color = base_col.darkened(0.10)
 							flat.set_border_width_all(1)
 						"hover":
-							flat.bg_color = Color(0.886, 0.886, 0.886)
-							flat.border_color = Color(0.808, 0.808, 0.808)
+							flat.bg_color = base_col.darkened(0.065)
+							flat.border_color = base_col.darkened(0.14)
 							flat.set_border_width_all(1)
 						"pressed", "hover_pressed":
-							flat.bg_color = Color(0.847, 0.847, 0.847)
-							flat.border_color = Color(0.769, 0.769, 0.769)
+							flat.bg_color = base_col.darkened(0.11)
+							flat.border_color = base_col.darkened(0.18)
 							flat.set_border_width_all(1)
 						"disabled":
-							flat.bg_color = Color(0.949, 0.949, 0.949)
-							flat.border_color = Color(0.894, 0.894, 0.894)
+							flat.bg_color = base_col.lightened(0.02)
+							flat.border_color = base_col.darkened(0.05)
 							flat.set_border_width_all(1)
 				slim_theme.set_stylebox(state_name, type_name, cloned)
 	for state_name in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
@@ -389,16 +462,16 @@ static func apply_slim_inspector_button_theme(container: Control, base: Control 
 					slim_theme.set_stylebox("normal", "FlatButton", empty_n)
 					continue
 				"hover":
-					flat_cloned.bg_color = Color(0.886, 0.886, 0.886)
-					flat_cloned.border_color = Color(0.812, 0.812, 0.812)
+					flat_cloned.bg_color = base_col.darkened(0.065)
+					flat_cloned.border_color = base_col.darkened(0.14)
 					flat_cloned.set_border_width_all(1)
 				"pressed":
-					flat_cloned.bg_color = Color(0.831, 0.831, 0.831)
-					flat_cloned.border_color = Color(0.761, 0.761, 0.761)
+					flat_cloned.bg_color = base_col.darkened(0.11)
+					flat_cloned.border_color = base_col.darkened(0.18)
 					flat_cloned.set_border_width_all(1)
 				"hover_pressed":
-					flat_cloned.bg_color = Color(0.855, 0.855, 0.855)
-					flat_cloned.border_color = Color(0.780, 0.780, 0.780)
+					flat_cloned.bg_color = base_col.darkened(0.09)
+					flat_cloned.border_color = base_col.darkened(0.16)
 					flat_cloned.set_border_width_all(1)
 				"disabled":
 					var empty_d := StyleBoxEmpty.new()

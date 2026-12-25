@@ -320,10 +320,19 @@ func create(
 	_record_signatures(record)
 
 	generators[record.generator_id] = record
-	# New work joins the current visgroup (#1732).
+	# New work joins the current visgroup (#1732), and multi-piece structures
+	# are automatically grouped so single-click picks the whole structure and
+	# double-click enters isolation editing.
 	if root and root.visgroup_system:
+		var spawned_nodes: Array = []
 		for brush_id in record.brush_ids:
-			root.visgroup_system.join_current(root.find_brush_by_id(brush_id))
+			var b: Node = root.find_brush_by_id(brush_id)
+			root.visgroup_system.join_current(b)
+			if b != null and is_instance_valid(b):
+				spawned_nodes.append(b)
+		if spawned_nodes.size() > 1:
+			var gname: String = root.visgroup_system.unique_group_name(display_name(type))
+			root.visgroup_system.group_selection(gname, spawned_nodes)
 	var message := "%s: created %d pieces" % [type.capitalize(), record.brush_ids.size()]
 	if root and root.has_method("_log"):
 		root._log(message)

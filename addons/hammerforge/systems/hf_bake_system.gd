@@ -8,7 +8,6 @@ class_name HFBakeSystem
 const PrefabFactory = preload("../prefab_factory.gd")
 const DraftBrush = preload("../brush_instance.gd")
 const FaceData = preload("../face_data.gd")
-const HFAutoConnector = preload("../paint/hf_auto_connector.gd")
 const HFIORuntime = preload("../hf_io_runtime.gd")
 const HFDoorRuntime = preload("../hf_door_runtime.gd")
 const HFLog = preload("../hf_log.gd")
@@ -48,6 +47,8 @@ const BAKED_PREVIEW_MODE_META := &"_hammerforge_bake_preview_mode"
 ## bake, on each `BakedSelection_` node for a selection. Bake Selected reads them
 ## to take out what an earlier bake made of the brushes it bakes again (#1208).
 const BAKED_BRUSH_IDS_META := &"_hammerforge_baked_brush_ids"
+const BAKED_GEO_HASH_META := &"_hammerforge_baked_geo_hash"
+const BAKED_TIME_META := &"_hammerforge_baked_time"
 ## The brush a CSG operand was built from, so the convex collision modes can hull
 ## the brushes the boolean took, in the order it took them (#1513).
 const CSG_SOURCE_META := &"_hammerforge_csg_source"
@@ -185,6 +186,11 @@ func replace_baked_container(container: Node3D) -> Node3D:
 func clear_baked_containers() -> void:
 	for candidate: Node3D in _managed_baked_containers():
 		_destroy_baked_container(candidate)
+	var occ := root.get_node_or_null("BakedOccluder")
+	if occ != null and is_instance_valid(occ):
+		if occ.get_parent():
+			occ.get_parent().remove_child(occ)
+		occ.queue_free()
 	root.baked_container = null
 	root._last_bake_preview_mode = PreviewMode.FULL
 
@@ -697,6 +703,8 @@ func _bake_selected_impl(
 				piece.queue_free()
 		baked.name = "BakedSelection_%d" % Time.get_ticks_msec()
 		baked.set_meta(BAKED_BRUSH_IDS_META, _brush_ids_of(brush_nodes))
+		active_container.set_meta(BAKED_GEO_HASH_META, compute_geometry_fingerprint())
+		active_container.set_meta(BAKED_TIME_META, int(Time.get_unix_time_from_system()))
 		active_container.add_child(baked)
 		postprocess_bake(baked, true, brush_nodes)
 		root._assign_owner_recursive(active_container)
@@ -906,6 +914,81 @@ func _may_cut_navmesh(entity: Node) -> bool:
 
 ## Rebuild from authoritative source when brush or structural dirty state exists.
 ## Missing dirty IDs represent deletions and therefore still require a bake.
+func _fmt_q_vec3(v: Vector3) -> String:
+	return "%d,%d,%d" % [roundi(v.x * 1000.0), roundi(v.y * 1000.0), roundi(v.z * 1000.0)]
+
+
+func compute_geometry_fingerprint() -> int:
+	var lines := PackedStringArray()
+	lines.append("uv2=%d" % (1 if bool(root.bake_lightmap_uv2) else 0))
+	lines.append("cordon=%d" % (1 if bool(root.cordon_enabled) else 0))
+	if root.cordon_enabled:
+		lines.append("c0=%s|%s" % [_fmt_q_vec3(root.cordon_aabb.position), _fmt_q_vec3(root.cordon_aabb.size)])
+		var active_arr: Array = root.cordon_active if ("cordon_active" in root and root.cordon_active is Array) else []
+		for a_idx in range(active_arr.size()):
+			lines.append("ca%d=%d" % [a_idx, 1 if bool(active_arr[a_idx]) else 0])
+		var extra_arr: Array = root.cordon_extra_aabbs if ("cordon_extra_aabbs" in root and root.cordon_extra_aabbs is Array) else []
+		for e_idx in range(extra_arr.size()):
+			var ea: Variant = extra_arr[e_idx]
+			if ea is AABB:
+				lines.append("ce%d=%s|%s" % [e_idx, _fmt_q_vec3((ea as AABB).position), _fmt_q_vec3((ea as AABB).size)])
+	var brush_lines := PackedStringArray()
+	for container in [root.draft_brushes_node, root.committed_node, root.pending_node]:
+		if container == null or not is_instance_valid(container):
+			continue
+		var cname := String(container.name)
+		for child in container.get_children():
+			if not (child is DraftBrush) or not is_instance_valid(child):
+				continue
+			var db := child as DraftBrush
+			var t: Transform3D = db.transform
+			var face_parts := PackedStringArray()
+			for f in db.faces:
+				if f == null:
+					continue
+				face_parts.append(
+					"%d:%d:%s:%d:%d" % [
+						int(f.material_idx),
+						int(f.face_type),
+						_fmt_q_vec3(f.normal),
+						f.local_verts.size(),
+						1 if f.displacement != null else 0,
+					]
+				)
+			var key := str(db.brush_id) if str(db.brush_id) != "" else String(db.name)
+			brush_lines.append(
+				"%s|%d|%d|%s|%s|%s|%s|%s|%s|%s|%s" % [
+					key,
+					int(db.operation),
+					int(db.shape),
+					str(db.get("brush_entity_class")),
+					cname,
+					_fmt_q_vec3(t.origin),
+					_fmt_q_vec3(t.basis.x),
+					_fmt_q_vec3(t.basis.y),
+					_fmt_q_vec3(t.basis.z),
+					_fmt_q_vec3(db.size),
+					";".join(face_parts),
+				]
+			)
+	brush_lines.sort()
+	lines.append_array(brush_lines)
+	var canonical := "\n".join(lines)
+	return canonical.sha256_text().substr(0, 15).hex_to_int()
+
+
+func has_stale_settings() -> bool:
+	if not _has_baked_once:
+		return false
+	if bake_settings_signature() != _last_bake_settings_signature:
+		return true
+	if navmesh_props_signature() != _last_navmesh_props_signature:
+		return true
+	if connector_defs_signature() != _last_connector_defs_signature:
+		return true
+	return false
+
+
 func bake_dirty(collision_layer_mask: int = 0, preview_mode: int = 0) -> bool:
 	if _bake_in_flight:
 		_last_bake_status = BakeStatus.BUSY
@@ -1046,7 +1129,7 @@ func _face_material_csg_mesh(draft: DraftBrush) -> Mesh:
 	if not _brush_carries_face_materials(draft) and not _cuts_as_faces(draft):
 		return null
 	var snapshot: Dictionary = root.baker.snapshot_brush_faces(
-		draft, root.material_manager, root.bake_material_override, false
+		draft, root.material_manager, root.bake_material_override, false, true
 	)
 	var records: Array = snapshot.get("records", [])
 	if records.is_empty():
@@ -1237,7 +1320,11 @@ static func _bare_face_csg_mesh(draft: DraftBrush, hidden_look: Material = null)
 		if face == null:
 			continue
 		face.ensure_geometry()
-		var tri: Dictionary = face.triangulate()
+		var tri: Dictionary = (
+			Baker.triangulate_face_flat(face)
+			if face.displacement != null and Baker._is_flat_displacement(face.displacement)
+			else face.triangulate()
+		)
 		var verts: PackedVector3Array = tri.get("verts", PackedVector3Array())
 		if verts.is_empty():
 			return null
@@ -1488,7 +1575,19 @@ func _bake_impl(
 	# the pending cuts are applied, since one can reach a stair.
 	var bake_brushes := _full_bake_brushes()
 	var bake_brush_count := _total_bakeable_brush_count()
-	var saved_nodraw := _apply_auto_nodraw_pass(bake_brushes) if auto_nodraw_enabled else []
+	var _vp_shading: Variant = root.get_meta(&"_hf_viewport_shading", null) if root.has_meta(&"_hf_viewport_shading") else null
+	if _vp_shading != null and _vp_shading.has_method("restore_all"):
+		_vp_shading.restore_all()
+	var use_face_material_path: bool = (
+		bool(root.bake_use_face_materials)
+		and not force_csg
+		and not _has_effective_structural_subtractors()
+	)
+	var saved_nodraw := (
+		_apply_auto_nodraw_pass(bake_brushes)
+		if auto_nodraw_enabled and use_face_material_path
+		else []
+	)
 	_ramps = _plan_ramps(bake_brushes)
 	root.bake_progress.emit(0.0, "Preparing")
 	var layer = (
@@ -1499,11 +1598,6 @@ func _bake_impl(
 	var baked: Node3D = null
 	var bake_options = build_bake_options()
 	_apply_preview_mode(bake_options, preview_mode)
-	var use_face_material_path: bool = (
-		bool(root.bake_use_face_materials)
-		and not force_csg
-		and not _has_effective_structural_subtractors()
-	)
 	if root.bake_use_face_materials and not use_face_material_path:
 		# Independent face triangulation has no boolean subtraction stage.
 		# Keep every effective cutter by switching this bake to CSG.
@@ -1651,6 +1745,7 @@ func _bake_impl(
 		_append_ramp_collision(baked, layer)
 		replace_baked_container(baked)
 		baked.set_meta(BAKED_BRUSH_IDS_META, _brush_ids_of(bake_brushes))
+		baked.set_meta(BAKED_TIME_META, int(Time.get_unix_time_from_system()))
 		postprocess_bake(root.baked_container)
 		_apply_preview_visuals(root.baked_container, preview_mode)
 		root._assign_owner_recursive(root.baked_container)
@@ -1672,6 +1767,12 @@ func _bake_impl(
 		_last_bake_success = false
 		warn_bake_failure()
 	_restore_auto_nodraw_pass(saved_nodraw)
+	# Compute the stored geometry fingerprint AFTER restoring auto-nodraw face types
+	# so the baked meta matches the real DraftBrush state seen on F6 / Alt+P.
+	if baked and _last_bake_success and is_instance_valid(baked):
+		baked.set_meta(BAKED_GEO_HASH_META, compute_geometry_fingerprint())
+	if _vp_shading != null and bool(_vp_shading.get("xray_enabled")) and _vp_shading.has_method("sync_root"):
+		_vp_shading.sync_root(root)
 	_finish_dirty_tag_claim(dirty_snapshot, _last_bake_success, full_reconcile_started)
 	root.bake_finished.emit(_last_bake_success)
 
@@ -3434,8 +3535,6 @@ func _collect_blend_color_sources(brushes: Array, into_csg: Transform3D) -> Arra
 				continue
 			if face.displacement == null or not face.displacement.has_method("has_blend_weights") or not bool(face.displacement.has_blend_weights()):
 				continue
-			if face.local_verts.size() != 4:
-				continue
 			face.ensure_geometry()
 			var f_norm := (n_basis * face.normal).normalized()
 			if f_norm.length_squared() < 0.0001:
@@ -3443,26 +3542,53 @@ func _collect_blend_color_sources(brushes: Array, into_csg: Transform3D) -> Arra
 			var f_origin := xform * face.local_verts[0]
 			var plane_d := f_norm.dot(f_origin)
 			var disp = face.displacement
-			var dim: int = int(disp.get_dim())
-			var corners: Array[Vector3] = [
-				face.local_verts[0], face.local_verts[1], face.local_verts[3], face.local_verts[2]
-			]
 			var grid_pos := PackedVector3Array()
 			var grid_colors := PackedColorArray()
-			var has_bc: bool = disp.blend_colors.size() == dim * dim
-			var has_al: bool = disp.alphas.size() == dim * dim
 			var bounds := AABB()
 			var bounds_inited := false
-			for row in range(dim):
-				for col in range(dim):
-					var idx := row * dim + col
-					var lp: Vector3 = disp.get_displaced_position(row, col, corners, face.normal)
-					var wp: Vector3 = xform * lp
+			if face.local_verts.size() == 4:
+				var dim: int = int(disp.get_dim())
+				var corners: Array[Vector3] = [
+					face.local_verts[0], face.local_verts[1], face.local_verts[3], face.local_verts[2]
+				]
+				var has_bc: bool = disp.blend_colors.size() == dim * dim
+				var has_al: bool = disp.alphas.size() == dim * dim
+				for row in range(dim):
+					for col in range(dim):
+						var idx := row * dim + col
+						var lp: Vector3 = disp.get_displaced_position(row, col, corners, face.normal)
+						var wp: Vector3 = xform * lp
+						grid_pos.append(wp)
+						if has_bc:
+							grid_colors.append(disp.blend_colors[idx])
+						elif has_al:
+							var a: float = disp.alphas[idx]
+							grid_colors.append(Color(a, a, a, 1.0))
+						else:
+							grid_colors.append(Color(0.0, 0.0, 0.0, 1.0))
+						if not bounds_inited:
+							bounds = AABB(wp, Vector3.ZERO)
+							bounds_inited = true
+						else:
+							bounds = bounds.expand(wp)
+			else:
+				var raw_poly_sides: Variant = disp.get("polygon_sides")
+				var poly_sides: int = int(raw_poly_sides) if raw_poly_sides != null else 0
+				if poly_sides < 3 or not disp.has_method("build_polygon_grid") or poly_sides != face.local_verts.size():
+					continue
+				var grid: Dictionary = disp.call("build_polygon_grid", face.local_verts, PackedVector2Array())
+				var positions: PackedVector3Array = grid.get("positions", PackedVector3Array())
+				if positions.is_empty():
+					continue
+				var bc: PackedColorArray = disp.blend_colors
+				var al: PackedFloat32Array = disp.alphas
+				for i in range(positions.size()):
+					var wp: Vector3 = xform * positions[i]
 					grid_pos.append(wp)
-					if has_bc:
-						grid_colors.append(disp.blend_colors[idx])
-					elif has_al:
-						var a: float = disp.alphas[idx]
+					if i < bc.size():
+						grid_colors.append(bc[i])
+					elif i < al.size():
+						var a: float = al[i]
 						grid_colors.append(Color(a, a, a, 1.0))
 					else:
 						grid_colors.append(Color(0.0, 0.0, 0.0, 1.0))
@@ -3471,6 +3597,8 @@ func _collect_blend_color_sources(brushes: Array, into_csg: Transform3D) -> Arra
 						bounds_inited = true
 					else:
 						bounds = bounds.expand(wp)
+			if grid_pos.is_empty():
+				continue
 			out.append({
 				"normal": f_norm,
 				"plane_d": plane_d,
@@ -3665,6 +3793,15 @@ func _append_face_bake_container(container: Node3D, out: Array) -> void:
 			out.append(child)
 
 
+static func _has_flat_displacement(draft: DraftBrush) -> bool:
+	if draft == null or draft.faces.is_empty():
+		return false
+	for face in draft.faces:
+		if face != null and face.displacement != null and Baker._is_flat_displacement(face.displacement):
+			return true
+	return false
+
+
 ## The mesh a brush has to be cut with because the prefab factory cannot build it.
 ##
 ## `PrefabFactory.create_prefab()` knows the primitives and falls back to a box for
@@ -3687,7 +3824,126 @@ static func _authored_brush_mesh(draft: DraftBrush) -> Mesh:
 		return null
 	if draft.mesh_instance == null:
 		return null
-	return _without_editor_looks(draft.mesh_instance.mesh, null)
+	var has_hidden := false
+	for face in draft.faces:
+		if face != null and face.is_hidden():
+			has_hidden = true
+			break
+	var has_flat := _has_flat_displacement(draft)
+	if not has_hidden and not has_flat:
+		return _without_editor_looks(draft.mesh_instance.mesh, null)
+	# Hidden faces and flat displacements must produce a closed, unsubdivided
+	# manifold solid without T-junctions for CSG booleans.
+	var built := _build_closed_authored_mesh(draft, true)
+	if built == null:
+		return _without_editor_looks(draft.mesh_instance.mesh, null)
+	return _without_editor_looks(built, null)
+
+
+## Build a closed ArrayMesh from all faces on `draft` (including hidden faces),
+## matching DraftBrush.rebuild_preview() surface grouping, normals, colors, and tangents.
+## When `skip_flat_displacement` is true, faces with flat displacements are
+## fan-triangulated directly from `face.local_verts` without blend vertex colors;
+## CSG output receives re-projected blend weights via `_reapply_blend_colors_entries()`.
+static func _build_closed_authored_mesh(
+	draft: DraftBrush, skip_flat_displacement: bool = false
+) -> ArrayMesh:
+	if draft == null or draft.faces.is_empty():
+		return null
+	var material_manager = draft._resolve_material_manager()
+	var use_paint: bool = draft._can_use_paint_preview()
+	var groups: Dictionary = {}
+	var shading := HFSmoothing.new()
+	var handles: Dictionary = {}
+	var cut: bool = draft.operation == CSGShape3D.OPERATION_SUBTRACTION
+	for face in draft.faces:
+		if face != null:
+			face.ensure_geometry()
+			handles[face] = shading.add_face(face, Transform3D.IDENTITY, cut)
+	for face in draft.faces:
+		if face == null:
+			continue
+		var is_flat_disp: bool = (
+			skip_flat_displacement
+			and face.displacement != null
+			and Baker._is_flat_displacement(face.displacement)
+		)
+		var tri: Dictionary = (
+			Baker.triangulate_face_flat(face) if is_flat_disp else face.triangulate()
+		)
+		var verts: PackedVector3Array = tri.get("verts", PackedVector3Array())
+		var uvs: PackedVector2Array = tri.get("uvs", PackedVector2Array())
+		if verts.is_empty():
+			continue
+		var mat: Material = draft._material_for_face(face, material_manager, use_paint)
+		var key: Variant = mat if use_paint else draft._material_group_key(face, mat)
+		if not groups.has(key):
+			groups[key] = {
+				"material": mat,
+				"verts": PackedVector3Array(),
+				"uvs": PackedVector2Array(),
+				"normals": PackedVector3Array(),
+				"colors": PackedColorArray(),
+				"has_colors": false,
+			}
+		var group: Dictionary = groups[key]
+		var prev_vert_count: int = (group["verts"] as PackedVector3Array).size()
+		var face_colors: PackedColorArray = (
+			PackedColorArray() if is_flat_disp else tri.get("colors", PackedColorArray())
+		)
+		var force_blend_colors: bool = (
+			(not skip_flat_displacement)
+			and mat != null
+			and HFBlendMaterialHelperType.is_blend_material(mat)
+		)
+		var face_has_colors: bool = face_colors.size() == verts.size() and not verts.is_empty()
+		if (face_has_colors or force_blend_colors) and not bool(group["has_colors"]):
+			var g_colors: PackedColorArray = group["colors"]
+			for _pad in range(prev_vert_count):
+				g_colors.append(Color(0.0, 0.0, 0.0, 1.0))
+			group["colors"] = g_colors
+			group["has_colors"] = true
+		var smoothed := HFSmoothing.fan(shading.corner_normals(handles[face]))
+		var own: PackedVector3Array = tri.get("normals", PackedVector3Array())
+		for i in range(verts.size()):
+			group["verts"].append(verts[i])
+			group["uvs"].append(uvs[i] if uvs.size() > i else Vector2.ZERO)
+			if bool(group["has_colors"]):
+				group["colors"].append(
+					face_colors[i] if face_has_colors else Color(0.0, 0.0, 0.0, 1.0)
+				)
+			if smoothed.size() > i:
+				group["normals"].append(smoothed[i])
+			elif own.size() > i:
+				group["normals"].append(own[i])
+			else:
+				group["normals"].append(face.normal)
+	var mesh := ArrayMesh.new()
+	for group in groups.values():
+		var verts: PackedVector3Array = group.get("verts", PackedVector3Array())
+		if verts.is_empty():
+			continue
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var mat: Material = group.get("material", null)
+		if mat:
+			st.set_material(mat)
+		var uvs: PackedVector2Array = group.get("uvs", PackedVector2Array())
+		var normals: PackedVector3Array = group.get("normals", PackedVector3Array())
+		var colors: PackedColorArray = group.get("colors", PackedColorArray())
+		var has_colors: bool = bool(group.get("has_colors", false)) and colors.size() == verts.size()
+		for i in range(verts.size()):
+			if normals.size() > i:
+				st.set_normal(normals[i])
+			if uvs.size() > i:
+				st.set_uv(uvs[i])
+			if has_colors:
+				st.set_color(colors[i])
+			st.add_vertex(verts[i])
+		if not uvs.is_empty() and not normals.is_empty():
+			st.generate_tangents()
+		st.commit(mesh)
+	return mesh if mesh.get_surface_count() > 0 else null
 
 
 ## `mesh` with every surface that wears one of the editor's looks given
@@ -3781,7 +4037,7 @@ func append_brush_list_to_csg(
 				own_materials = HFHiddenFaces.has_hidden_surface(face_mesh)
 		if face_mesh != null:
 			var csg_faces := CSGMesh3D.new()
-			csg_faces.mesh = face_mesh
+			csg_faces.mesh = Baker.weld_mesh_for_csg(face_mesh)
 			csg_faces.use_collision = true
 			csg_shape = csg_faces
 			# The face records are in the brush's own space, which is where the
@@ -3790,7 +4046,7 @@ func append_brush_list_to_csg(
 			var authored: Mesh = _authored_brush_mesh(draft)
 			if authored != null:
 				var csg_mesh := CSGMesh3D.new()
-				csg_mesh.mesh = authored
+				csg_mesh.mesh = Baker.weld_mesh_for_csg(authored)
 				csg_mesh.use_collision = true
 				csg_shape = csg_mesh
 				# The mesh is in the mesh instance's own space, so that is where it goes.
@@ -4022,63 +4278,13 @@ func _baked_container_world(container: Node3D) -> Transform3D:
 	return root.global_transform * container.transform
 
 
-## The confirmed definitions followed by automatic boundaries not yet confirmed.
-## Validation reads this same list, including its rule for malformed entries.
-func connector_definitions(layers: Object) -> Array:
-	var definitions: Array = []
-	var known: Dictionary = {}
-	var paint_tool = root.get("paint_tool")
-	if paint_tool != null:
-		known = paint_tool.confirmed_keys()
-		for definition in paint_tool.connector_defs:
-			if definition is HFConnectorTool.ConnectorDef:
-				definitions.append(definition)
-	if root.bake_auto_connectors and layers != null:
-		var gen := HFAutoConnector.new()
-		var settings := HFAutoConnector.Settings.from_level(root)
-		var segments := gen.detect_boundaries(layers)
-		for definition in gen.defs_from_groups(gen.group_segments(segments), settings):
-			if known.has(definition.boundary_key()):
-				continue
-			known[definition.boundary_key()] = true
-			definitions.append(definition)
-	return definitions
+## Deprecated 2D Floor Paint auto-connectors return an empty list.
+func connector_definitions(_layers: Object) -> Array:
+	return []
 
 
-func _append_auto_connectors(container: Node3D) -> void:
-	if not root.paint_layers or root.paint_layers.layers.size() < 2:
-		return
-	var gen := HFAutoConnector.new()
-	var definitions := connector_definitions(root.paint_layers)
-	var results := gen.generate_definitions(definitions, root.paint_layers)
-	if results.is_empty():
-		return
-	var body := container.get_node_or_null("FloorCollision") as StaticBody3D
-	if not body:
-		body = StaticBody3D.new()
-		body.name = "FloorCollision"
-		container.add_child(body)
-	var idx := 0
-	# A connector is no brush either, so the level's Cast Shadows (#1444).
-	var level_settings := build_bake_options()
-	for entry: Dictionary in results:
-		var mesh: ArrayMesh = entry.get("mesh")
-		if not mesh:
-			continue
-		var xform: Transform3D = entry.get("transform", Transform3D.IDENTITY)
-		var mi := MeshInstance3D.new()
-		mi.name = "AutoConnector_%d" % idx
-		mi.mesh = mesh
-		mi.transform = xform
-		HFBakeSplit.apply(mi, level_settings)
-		container.add_child(mi)
-		var col := CollisionShape3D.new()
-		col.shape = mesh.create_trimesh_shape()
-		col.transform = body.transform.affine_inverse() * mi.transform
-		body.add_child(col)
-		idx += 1
-	if idx > 0:
-		root._log("Auto-connectors: generated %d connector(s)" % idx)
+func _append_auto_connectors(_container: Node3D) -> void:
+	return
 
 
 ## Bake the navigation region under the baked container.

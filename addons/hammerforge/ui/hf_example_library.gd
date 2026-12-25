@@ -7,28 +7,104 @@ extends VBoxContainer
 ## brushes/entities into the current LevelRoot.
 
 const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
+const HFEditorTheme = preload("res://addons/hammerforge/ui/hf_editor_theme.gd")
+const HFThemeUtils = preload("res://addons/hammerforge/ui/hf_theme_utils.gd")
 
 signal load_requested(example_id: String)
 
 const EXAMPLES_PATH := "res://addons/hammerforge/data/example_levels.json"
-
-const DIFFICULTY_COLORS := {
-	"Beginner": Color(0.3, 0.8, 0.4, 0.9),
-	"Intermediate": Color(0.9, 0.7, 0.2, 0.9),
-	"Advanced": Color(0.9, 0.35, 0.3, 0.9),
-}
 
 var _examples: Array = []
 var _cards_container: VBoxContainer
 var _search_field: LineEdit
 var _annotation_panel: PanelContainer
 var _annotation_list: VBoxContainer
+var _applying_theme := false
 
 
 func _ready() -> void:
 	add_theme_constant_override("separation", 6)
 	_build_ui()
 	_load_examples()
+	_apply_theme_colors()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_THEME_CHANGED:
+		_apply_theme_colors()
+
+
+func _theme_base() -> Control:
+	return EditorInterface.get_base_control() if Engine.is_editor_hint() else null
+
+
+func _difficulty_color(difficulty: String) -> Color:
+	var base := _theme_base()
+	match difficulty:
+		"Beginner":
+			return HFThemeUtils.success_color(base)
+		"Intermediate":
+			return HFThemeUtils.warning_color(base)
+		"Advanced":
+			return HFThemeUtils.error_color(base)
+		_:
+			return HFThemeUtils.primary_text(base)
+
+
+func _make_tile_card_stylebox() -> StyleBoxFlat:
+	var base := _theme_base()
+	var pal := HFEditorTheme.get_palette(base, self)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = pal["tile"]
+	sb.border_color = pal["tile_border"]
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	return sb
+
+
+func _apply_theme_colors() -> void:
+	if _applying_theme:
+		return
+	_applying_theme = true
+	var base := _theme_base()
+	var primary := HFThemeUtils.primary_text(base)
+	var muted := HFThemeUtils.muted_text(base)
+	var accent := HFThemeUtils.accent(base)
+	if _annotation_panel and is_instance_valid(_annotation_panel):
+		_annotation_panel.add_theme_stylebox_override(
+			"panel", HFEditorTheme.make_l2_inner_card_stylebox(base, self, 8, 6, 4)
+		)
+	if _cards_container and is_instance_valid(_cards_container):
+		var card_sb := _make_tile_card_stylebox()
+		for card in _cards_container.get_children():
+			if card is PanelContainer:
+				card.add_theme_stylebox_override("panel", card_sb)
+			_recolor_tagged(card, primary, muted, accent)
+	if _annotation_list and is_instance_valid(_annotation_list):
+		_recolor_tagged(_annotation_list, primary, muted, accent)
+	_applying_theme = false
+
+
+func _recolor_tagged(node: Node, primary: Color, muted: Color, accent: Color) -> void:
+	if node is Label and node.has_meta("hf_role"):
+		var role := str(node.get_meta("hf_role"))
+		match role:
+			"primary":
+				(node as Label).add_theme_color_override("font_color", primary)
+			"muted":
+				(node as Label).add_theme_color_override("font_color", muted)
+			"accent":
+				(node as Label).add_theme_color_override("font_color", accent)
+			"difficulty":
+				(node as Label).add_theme_color_override(
+					"font_color", _difficulty_color(str(node.get_meta("hf_difficulty", "")))
+				)
+	for child in node.get_children():
+		_recolor_tagged(child, primary, muted, accent)
 
 
 func _build_ui() -> void:
@@ -47,14 +123,9 @@ func _build_ui() -> void:
 	# Annotation panel (shown when "Study This" is clicked)
 	_annotation_panel = PanelContainer.new()
 	_annotation_panel.visible = false
-	var ann_style = StyleBoxFlat.new()
-	ann_style.bg_color = Color(0.1, 0.15, 0.2, 0.9)
-	ann_style.set_corner_radius_all(4)
-	ann_style.content_margin_left = 8
-	ann_style.content_margin_right = 8
-	ann_style.content_margin_top = 6
-	ann_style.content_margin_bottom = 6
-	_annotation_panel.add_theme_stylebox_override("panel", ann_style)
+	_annotation_panel.add_theme_stylebox_override(
+		"panel", HFEditorTheme.make_l2_inner_card_stylebox(_theme_base(), self, 8, 6, 4)
+	)
 	add_child(_annotation_panel)
 
 	_annotation_list = VBoxContainer.new()
@@ -98,14 +169,11 @@ func _create_card(example: Dictionary) -> PanelContainer:
 	# card that is on its way out cannot be mistaken for the example at its
 	# index.
 	card.set_meta("example_id", example.get("id", ""))
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.15, 0.17, 0.22, 0.85)
-	style.set_corner_radius_all(4)
-	style.content_margin_left = 8
-	style.content_margin_right = 8
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
-	card.add_theme_stylebox_override("panel", style)
+	card.add_theme_stylebox_override("panel", _make_tile_card_stylebox())
+
+	var base := _theme_base()
+	var primary := HFThemeUtils.primary_text(base)
+	var muted := HFThemeUtils.muted_text(base)
 
 	var vbox = VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 3)
@@ -118,7 +186,8 @@ func _create_card(example: Dictionary) -> PanelContainer:
 	var title = Label.new()
 	title.text = example.get("title", "Untitled")
 	title.add_theme_font_size_override("font_size", 12)
-	title.add_theme_color_override("font_color", Color(0.85, 0.9, 1.0, 1.0))
+	title.add_theme_color_override("font_color", primary)
+	title.set_meta("hf_role", "primary")
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(title)
 
@@ -127,14 +196,17 @@ func _create_card(example: Dictionary) -> PanelContainer:
 	var badge = Label.new()
 	badge.text = " " + str(difficulty) + " "
 	badge.add_theme_font_size_override("font_size", 10)
-	badge.add_theme_color_override("font_color", DIFFICULTY_COLORS.get(difficulty, Color.WHITE))
+	badge.add_theme_color_override("font_color", _difficulty_color(difficulty))
+	badge.set_meta("hf_role", "difficulty")
+	badge.set_meta("hf_difficulty", difficulty)
 	title_row.add_child(badge)
 
 	# Description
 	var desc = Label.new()
 	desc.text = example.get("description", "")
 	desc.add_theme_font_size_override("font_size", 10)
-	desc.add_theme_color_override("font_color", Color(0.65, 0.68, 0.75, 0.85))
+	desc.add_theme_color_override("font_color", muted)
+	desc.set_meta("hf_role", "muted")
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD
 	vbox.add_child(desc)
 
@@ -148,7 +220,8 @@ func _create_card(example: Dictionary) -> PanelContainer:
 		tag_label.text = "Tags: " + ", ".join(tag_parts)
 		tag_label.add_theme_font_size_override("font_size", 9)
 		tag_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		tag_label.add_theme_color_override("font_color", Color(0.5, 0.55, 0.65, 0.7))
+		tag_label.add_theme_color_override("font_color", muted)
+		tag_label.set_meta("hf_role", "muted")
 		vbox.add_child(tag_label)
 
 	# Buttons
@@ -185,7 +258,8 @@ func _create_card(example: Dictionary) -> PanelContainer:
 		)
 	)
 	info.add_theme_font_size_override("font_size", 9)
-	info.add_theme_color_override("font_color", Color(0.45, 0.5, 0.6, 0.6))
+	info.add_theme_color_override("font_color", muted)
+	info.set_meta("hf_role", "muted")
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -211,11 +285,16 @@ func _show_annotations(example: Dictionary) -> void:
 		_annotation_panel.visible = false
 		return
 
+	var base := _theme_base()
+	var accent := HFThemeUtils.accent(base)
+	var primary := HFThemeUtils.primary_text(base)
+
 	# Header
 	var header = Label.new()
 	header.text = HFTranslationType.t("Study: {title}").format({"title": example.get("title", "")})
 	header.add_theme_font_size_override("font_size", 12)
-	header.add_theme_color_override("font_color", Color(0.4, 0.7, 1.0, 0.9))
+	header.add_theme_color_override("font_color", accent)
+	header.set_meta("hf_role", "accent")
 	_annotation_list.add_child(header)
 
 	for i in range(annotations.size()):
@@ -226,14 +305,16 @@ func _show_annotations(example: Dictionary) -> void:
 		var num = Label.new()
 		num.text = str(i + 1) + "."
 		num.add_theme_font_size_override("font_size", 11)
-		num.add_theme_color_override("font_color", Color(0.4, 0.7, 1.0, 0.7))
+		num.add_theme_color_override("font_color", accent)
+		num.set_meta("hf_role", "accent")
 		num.custom_minimum_size = Vector2(18, 0)
 		row.add_child(num)
 
 		var text = Label.new()
 		text.text = ann.get("text", "")
 		text.add_theme_font_size_override("font_size", 11)
-		text.add_theme_color_override("font_color", Color(0.75, 0.78, 0.85, 0.9))
+		text.add_theme_color_override("font_color", primary)
+		text.set_meta("hf_role", "primary")
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(text)

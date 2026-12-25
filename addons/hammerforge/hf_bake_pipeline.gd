@@ -11,6 +11,13 @@ const HFLightmapBake = preload("hf_lightmap_bake.gd")
 const OCCLUDER_NODE_NAME := &"BakedOccluder"
 
 
+static func configure_occluder_node(occ_node: Node3D) -> void:
+	if occ_node == null or not is_instance_valid(occ_node):
+		return
+	occ_node.set_meta("_edit_lock_", true)
+	occ_node.visible = not Engine.is_editor_hint()
+
+
 static func build_occluder_from_baked(root: Node3D, baked: Node3D) -> Dictionary:
 	var t0 := Time.get_ticks_msec()
 	if root == null or baked == null or not is_instance_valid(baked):
@@ -38,6 +45,7 @@ static func build_occluder_from_baked(root: Node3D, baked: Node3D) -> Dictionary
 	root.add_child(occ_node)
 	if root.owner:
 		occ_node.owner = root.owner
+	configure_occluder_node(occ_node)
 
 	return {
 		"ok": true,
@@ -149,9 +157,19 @@ static func run_pipeline(root: Node3D, options: Dictionary = {}) -> Dictionary:
 			"detail": HFBakeSanity.format_summary(issues),
 		})
 
+	if do_lm and "bake_lightmap_uv2" in root and not bool(root.get("bake_lightmap_uv2")):
+		root.set("bake_lightmap_uv2", true)
+
 	if do_geom:
 		var t1 := Time.get_ticks_msec()
-		var ok_geom := bool(root.bake())
+		var raw_bake: Variant = root.bake()
+		var bake_res: Variant = await raw_bake if raw_bake is Signal else raw_bake
+		var ok_geom: bool = (bake_res == true) if (bake_res is bool) else true
+		if not (bake_res is bool) and root.has_method("get_last_bake_status"):
+			var st: Variant = root.call("get_last_bake_status")
+			if st is int:
+				# BakeStatus.SUCCESS == 1, NOTHING_TO_DO == 4
+				ok_geom = (int(st) == 1 or int(st) == 4)
 		stages.append({
 			"name": "geometry",
 			"ok": ok_geom,
@@ -199,19 +217,32 @@ static func run_pipeline(root: Node3D, options: Dictionary = {}) -> Dictionary:
 		"detail": "Probes refreshed: %d" % int(probe_res.get("refreshed", 0)),
 	})
 
-	if do_lm and DisplayServer.get_name() != "headless":
+	if do_lm:
 		var t3 := Time.get_ticks_msec()
-		var scene_root := root.get_tree().edited_scene_root if root.get_tree() else null
-		var lgis: Array = HFLightmapBake.find_all(scene_root) if scene_root else []
-		var lgi: LightmapGI = lgis[0] as LightmapGI if not lgis.is_empty() else null
-		if lgi != null:
-			HFLightmapBake.trigger_editor_bake(root.get_tree(), lgi)
-			stages.append({
-				"name": "lightmap",
-				"ok": true,
-				"ms": Time.get_ticks_msec() - t3,
-				"detail": "LightmapGI triggered",
-			})
+		var ensure_cb: Variant = options.get("ensure_baked_view_cb", Callable())
+		if ensure_cb is Callable and (ensure_cb as Callable).is_valid():
+			(ensure_cb as Callable).call()
+		if baked != null and is_instance_valid(baked):
+			baked.visible = true
+		if DisplayServer.get_name() != "headless":
+			var scene_root := root.get_tree().edited_scene_root if root.get_tree() else null
+			var lgis: Array = HFLightmapBake.find_all(scene_root) if scene_root else []
+			var lgi: LightmapGI = lgis[0] as LightmapGI if not lgis.is_empty() else null
+			if lgi != null:
+				var lm_ok: bool = await HFLightmapBake.trigger_editor_bake(root.get_tree(), lgi)
+				stages.append({
+					"name": "lightmap",
+					"ok": lm_ok,
+					"ms": Time.get_ticks_msec() - t3,
+					"detail": "LightmapGI triggered" if lm_ok else "LightmapGI bake button not found",
+				})
+			else:
+				stages.append({
+					"name": "lightmap",
+					"ok": false,
+					"ms": Time.get_ticks_msec() - t3,
+					"detail": "No LightmapGI found in scene",
+				})
 
 	var total_ms := Time.get_ticks_msec() - t_all
 	var parts: PackedStringArray = PackedStringArray()

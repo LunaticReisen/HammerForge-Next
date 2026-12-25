@@ -9,85 +9,108 @@ extends RefCounted
 ## off and on. The listener only exists while the box is ticked. Nothing here
 ## starts it on its own: an editor start always leaves the bridge off.
 
-const HFMcpDispatcherType = preload("mcp/hf_mcp_dispatcher.gd")
-const HFMcpListenerType = preload("mcp/hf_mcp_listener.gd")
-const HFMcpHostType = preload("mcp/hf_mcp_host.gd")
-const HFPluginUndoEventsType = preload("plugin_undo_events.gd")
-const HFAgentHighlightType = preload("hf_agent_highlight.gd")
-# Preloaded under their global names so the script parses before Godot has
-# registered the global classes, as on a fresh clone.
-@warning_ignore_start("shadowed_global_identifier")
-const LevelRoot = preload("level_root.gd")
-const HFMcpProtocol = preload("mcp/hf_mcp_protocol.gd")
-@warning_ignore_restore("shadowed_global_identifier")
-
 const LISTENER_NODE_NAME := "HFMcpListener"
 const AUTO_ENABLE_TTL_SEC := 86400.0
 const PREF_KEY_AUTO_ENABLE_UNTIL := "mcp_auto_enable_until"
+const LISTENER_STATE_OFF := 0
+const LISTENER_STATE_FAILED := 4
+
+static var _cached_dispatcher_script: Script = null
+static var _cached_listener_script: Script = null
+static var _cached_editor_host_script: GDScript = null
+static var _cached_agent_highlight_script: Script = null
 
 
-## The editor as the dispatcher sees it.
-class EditorHost:
-	extends "mcp/hf_mcp_host.gd"
+static func _dispatcher_script() -> Script:
+	if _cached_dispatcher_script == null:
+		_cached_dispatcher_script = load("res://addons/hammerforge/mcp/hf_mcp_dispatcher.gd")
+	return _cached_dispatcher_script
 
-	var plugin: Object
 
-	func _init(owner_plugin: Object) -> void:
-		plugin = owner_plugin
+static func _listener_script() -> Script:
+	if _cached_listener_script == null:
+		_cached_listener_script = load("res://addons/hammerforge/mcp/hf_mcp_listener.gd")
+	return _cached_listener_script
 
-	func edited_scene_root() -> Node:
-		return EditorInterface.get_edited_scene_root()
 
-	## The plugin's own lookup, so the bridge works on the same level every other
-	## HammerForge command does.
-	func level_root_in(scene_root: Node) -> Node:
-		if scene_root != null and scene_root == EditorInterface.get_edited_scene_root():
-			var found = plugin.call("_get_level_root")
-			if found is LevelRoot and (found == scene_root or scene_root.is_ancestor_of(found)):
-				return found
-		return super.level_root_in(scene_root)
+static func _agent_highlight_script() -> Script:
+	if _cached_agent_highlight_script == null:
+		_cached_agent_highlight_script = load("res://addons/hammerforge/hf_agent_highlight.gd")
+	return _cached_agent_highlight_script
 
-	func undo_manager() -> Object:
-		return plugin.get("undo_redo_manager")
 
-	func record_history(action_name: String) -> void:
-		plugin.call("_record_history", action_name)
+static func _make_editor_host(owner_plugin: Object) -> Object:
+	if _cached_editor_host_script == null:
+		var script := GDScript.new()
+		script.source_code = """@tool
+extends "res://addons/hammerforge/mcp/hf_mcp_host.gd"
 
-	func viewport_3d() -> Viewport:
-		return EditorInterface.get_editor_viewport_3d(0)
+var plugin: Object
 
-	func plugin_instance() -> Object:
-		return plugin
+func _init(owner_plugin: Object) -> void:
+	plugin = owner_plugin
 
-	func editor_base_control() -> Control:
-		return EditorInterface.get_base_control()
+func edited_scene_root() -> Node:
+	return EditorInterface.get_edited_scene_root()
 
-	func screenshot_parent() -> Node:
-		return EditorInterface.get_base_control()
+func level_root_in(scene_root: Node) -> Node:
+	if scene_root != null and scene_root == EditorInterface.get_edited_scene_root():
+		var found = plugin.call("_get_level_root")
+		var lr_script = load("res://addons/hammerforge/level_root.gd")
+		if found != null and lr_script != null and found.get_script() == lr_script and (found == scene_root or scene_root.is_ancestor_of(found)):
+			return found
+	return super.level_root_in(scene_root)
 
-	func notify_file_written(path: String) -> void:
-		var files := EditorInterface.get_resource_filesystem()
-		if files:
-			files.update_file(path)
+func undo_manager() -> Object:
+	return plugin.get("undo_redo_manager")
 
-	func after_history_step() -> void:
-		HFPluginUndoEventsType.on_version_changed(plugin)
+func record_history(action_name: String) -> void:
+	plugin.call("_record_history", action_name)
 
-	func create_starter(action_name: String) -> Node:
-		return plugin.call("create_starter_level", action_name)
+func viewport_3d() -> Viewport:
+	return EditorInterface.get_editor_viewport_3d(0)
 
-	func camera_pose() -> Variant:
-		var viewport := EditorInterface.get_editor_viewport_3d(0)
-		var camera := viewport.get_camera_3d() if viewport else null
-		if camera == null:
+func plugin_instance() -> Object:
+	return plugin
+
+func editor_base_control() -> Control:
+	return EditorInterface.get_base_control()
+
+func screenshot_parent() -> Node:
+	return EditorInterface.get_base_control()
+
+func notify_file_written(path: String) -> void:
+	var files := EditorInterface.get_resource_filesystem()
+	if files:
+		files.update_file(path)
+
+func after_history_step() -> void:
+	var undo_events = load("res://addons/hammerforge/plugin_undo_events.gd")
+	if undo_events != null:
+		undo_events.on_version_changed(plugin)
+
+func create_starter(action_name: String) -> Node:
+	return plugin.call("create_starter_level", action_name)
+
+func camera_pose() -> Variant:
+	var viewport := EditorInterface.get_editor_viewport_3d(0)
+	var camera := viewport.get_camera_3d() if viewport else null
+	if camera == null:
+		return null
+	var proto = load("res://addons/hammerforge/mcp/hf_mcp_protocol.gd")
+	var degrees: Vector3 = proto.degrees_from_basis(camera.global_basis)
+	return {
+		"position": [camera.global_position.x, camera.global_position.y, camera.global_position.z],
+		"rotation_degrees": [degrees.x, degrees.y, degrees.z],
+		"fov": camera.fov,
+	}
+"""
+		var err := script.reload()
+		if err != OK:
+			push_error("HFPluginMcp: failed to build EditorHost script (err=%d)" % err)
 			return null
-		var degrees := HFMcpProtocol.degrees_from_basis(camera.global_basis)
-		return {
-			"position":
-			[camera.global_position.x, camera.global_position.y, camera.global_position.z],
-			"rotation_degrees": [degrees.x, degrees.y, degrees.z],
-			"fov": camera.fov,
-		}
+		_cached_editor_host_script = script
+	return _cached_editor_host_script.new(owner_plugin)
 
 
 static func is_auto_enable_active(prefs: Object, now_unix: float = -1.0) -> bool:
@@ -113,13 +136,18 @@ static func _record_auto_enable(plugin: Object, enabled: bool, now_unix: float =
 
 
 ## `host` is for tests. The plugin passes none and gets the editor's.
-static func setup(plugin: Object, host: HFMcpHostType = null) -> void:
+static func setup(plugin: Object, host = null) -> void:
 	if plugin == null:
 		return
 	var is_editor_session := (host == null)
 	if host == null:
-		host = EditorHost.new(plugin)
-	plugin.set("mcp_dispatcher", HFMcpDispatcherType.new(host))
+		host = _make_editor_host(plugin)
+	if host == null:
+		return
+	var disp_script := _dispatcher_script()
+	if disp_script == null:
+		return
+	plugin.set("mcp_dispatcher", disp_script.new(host))
 	var panel = _panel(plugin)
 	if panel:
 		var toggled := Callable(plugin, "_on_mcp_enable_toggled")
@@ -167,11 +195,15 @@ static func set_enabled(plugin: Object, enabled: bool, record_pref: bool = true)
 			_record_auto_enable(plugin, false)
 		return
 	if plugin.get("mcp_dispatcher") == null:
-		show_state(plugin, HFMcpListenerType.State.FAILED, "The bridge is not set up")
+		show_state(plugin, LISTENER_STATE_FAILED, "The bridge is not set up")
 		return
 	var listener = plugin.get("mcp_listener")
 	if listener == null:
-		listener = HFMcpListenerType.new()
+		var listener_script := _listener_script()
+		if listener_script == null:
+			show_state(plugin, LISTENER_STATE_FAILED, "Failed to load MCP listener")
+			return
+		listener = listener_script.new()
 		listener.name = LISTENER_NODE_NAME
 		listener.dispatcher = plugin.get("mcp_dispatcher")
 		# Test seams: the real plugin has neither field, and get() gives null.
@@ -186,13 +218,13 @@ static func set_enabled(plugin: Object, enabled: bool, record_pref: bool = true)
 	var err: int = listener.start()
 	if err == ERR_UNAVAILABLE:
 		_stop(plugin)
-		show_state(plugin, HFMcpListenerType.State.FAILED, "The bridge only runs in the editor")
+		show_state(plugin, LISTENER_STATE_FAILED, "The bridge only runs in the editor")
 	elif err != OK:
 		# The listener said why through state_changed; take it down so the next
 		# tick starts clean.
 		var reason: String = _panel(plugin).status_label.text if _panel(plugin) else ""
 		_stop(plugin)
-		show_state(plugin, HFMcpListenerType.State.FAILED, reason)
+		show_state(plugin, LISTENER_STATE_FAILED, reason)
 	elif record_pref:
 		_record_auto_enable(plugin, true)
 
@@ -246,7 +278,10 @@ static func show_changes(plugin: Object, changed: Dictionary) -> void:
 	if nodes.is_empty() or not ("_agent_highlight" in plugin):
 		return
 	if plugin.get("_agent_highlight") == null:
-		plugin.set("_agent_highlight", HFAgentHighlightType.new())
+		var hl_script := _agent_highlight_script()
+		if hl_script == null:
+			return
+		plugin.set("_agent_highlight", hl_script.new())
 	var root = (nodes[0] as Node).get_parent()
 	while root and not root.has_method("find_brush_by_id"):
 		root = root.get_parent()
@@ -288,7 +323,7 @@ static func _stop(plugin: Object) -> void:
 		listener.get_parent().remove_child(listener)
 	listener.queue_free()
 	plugin.set("mcp_listener", null)
-	show_state(plugin, HFMcpListenerType.State.OFF, "Off")
+	show_state(plugin, LISTENER_STATE_OFF, "Off")
 
 
 static func _panel(plugin: Object) -> Object:

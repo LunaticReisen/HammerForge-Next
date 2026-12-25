@@ -489,10 +489,12 @@ func _reconcile_carved_cache(targets: Dictionary) -> void:
 					mi.visible = false
 				_show_brush_mesh(b)
 			elif mi and is_instance_valid(mi) and b is DraftBrush and (b as DraftBrush).mesh_instance:
-				var brush_vis: bool = b.is_visible_in_tree() if b.is_inside_tree() else b.visible
+				var bake_hidden := bool(b.get_meta(&"hf_live_bake_hidden", false))
+				var brush_vis: bool = (b.is_visible_in_tree() if b.is_inside_tree() else b.visible) and not bake_hidden
 				mi.visible = brush_vis
 				_sync_carved_fade(b, mi)
-				_hide_brush_mesh(b)
+				if not bake_hidden:
+					_hide_brush_mesh(b)
 			continue
 		_pending_carve_queue.append(target)
 
@@ -628,16 +630,20 @@ func _capture_csg_results() -> void:
 		mi.mesh = carved_mesh
 		mi.transform = mi_xform
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		mi.set_meta(&"_hf_editor_only", true)
 		_preview_container.add_child(mi)
 		mi.owner = null
 		if _suspended_ids.has(key):
 			mi.visible = false
 			_show_brush_mesh(brush)
 		else:
-			var brush_vis: bool = brush.is_visible_in_tree() if brush.is_inside_tree() else brush.visible
+			var bake_hidden := bool(brush.get_meta(&"hf_live_bake_hidden", false))
+			var brush_vis: bool = (brush.is_visible_in_tree() if brush.is_inside_tree() else brush.visible) and not bake_hidden
 			mi.visible = brush_vis
 			_sync_carved_fade(brush, mi)
-			_hide_brush_mesh(brush)
+			if not bake_hidden:
+				_hide_brush_mesh(brush)
 		_carved_cache[key] = {"brush": brush, "sig": sig, "mesh_inst": mi}
 		if combiner.get_parent():
 			combiner.get_parent().remove_child(combiner)
@@ -674,9 +680,29 @@ func sync_visibility() -> void:
 			continue
 		var brush := b as Node3D
 		var mesh_inst := mi as MeshInstance3D
-		var brush_vis: bool = draft_vis and (brush.is_visible_in_tree() if brush.is_inside_tree() else brush.visible)
-		mesh_inst.visible = (not _suspended_ids.has(key)) and brush_vis
+		var bake_hidden := bool(brush.get_meta(&"hf_live_bake_hidden", false))
+		var is_suspended := _suspended_ids.has(key)
+		var brush_vis: bool = draft_vis and (brush.is_visible_in_tree() if brush.is_inside_tree() else brush.visible) and not bake_hidden
+		var show_carved: bool = (not is_suspended) and brush_vis
+		mesh_inst.visible = show_carved
+		if show_carved:
+			_hide_brush_mesh(brush)
+		elif is_suspended:
+			_show_brush_mesh(brush)
 		_sync_carved_fade(brush, mesh_inst)
+	if draft_vis and _enabled and _carved_cache.is_empty() and _csg_scratch.is_empty() and _pending_carve_queue.is_empty():
+		for child in _iter_preview_brush_nodes():
+			if preview_operation(child) == CSGShape3D.OPERATION_SUBTRACTION and HFBakeSystemType.is_structural_brush(child):
+				request_update()
+				_debounce = 0.0
+				break
+	if root != null and is_instance_valid(root) and root.has_meta(&"_hf_viewport_shading"):
+		var sh: Variant = root.get_meta(&"_hf_viewport_shading")
+		if sh != null:
+			if bool(sh.get("wireframe_overlay_enabled")) and sh.has_method("sync_wireframe_overlay"):
+				sh.sync_wireframe_overlay(root)
+			if bool(sh.get("xray_enabled")) and sh.has_method("sync_root"):
+				sh.sync_root(root)
 
 
 func _sync_carved_fade(brush: Node, mi: MeshInstance3D) -> void:
@@ -709,7 +735,7 @@ static func _collect_brush_blend_sources(brush: Node3D, into_mesh: Transform3D) 
 		return out
 	var n_basis: Basis = FaceData.normal_basis(into_mesh.basis)
 	for face in brush.faces:
-		if face == null or face.local_verts.size() != 4:
+		if face == null or face.local_verts.size() < 3:
 			continue
 		if face.displacement == null or not face.displacement.has_method("has_blend_weights") or not bool(face.displacement.has_blend_weights()):
 			continue
@@ -719,27 +745,29 @@ static func _collect_brush_blend_sources(brush: Node3D, into_mesh: Transform3D) 
 			continue
 		var plane_d: float = f_norm.dot(into_mesh * face.local_verts[0])
 		var disp = face.displacement
-		var dim: int = int(disp.get_dim())
-		var corners: Array[Vector3] = [
-			face.local_verts[0], face.local_verts[1], face.local_verts[3], face.local_verts[2]
-		]
 		var grid_pos := PackedVector3Array()
 		var grid_colors := PackedColorArray()
-		var has_bc: bool = disp.blend_colors.size() == dim * dim
-		var has_al: bool = disp.alphas.size() == dim * dim
 		var bounds := AABB()
 		var bounds_inited := false
-		for row in range(dim):
-			for col in range(dim):
-				var idx := row * dim + col
-				var lp: Vector3 = disp.get_displaced_position(row, col, corners, face.normal)
-				var mp: Vector3 = into_mesh * lp
+
+		if disp.has_method("is_polygon_mode") and bool(disp.is_polygon_mode()):
+			if disp.polygon_sides != face.local_verts.size():
+				continue
+			var pgrid: Dictionary = disp.build_polygon_grid(face.local_verts, PackedVector2Array())
+			var p_locals: PackedVector3Array = pgrid.get("positions", PackedVector3Array())
+			var pcount: int = p_locals.size()
+			if pcount == 0:
+				continue
+			var has_pbc: bool = disp.blend_colors.size() == pcount
+			var has_pal: bool = disp.alphas.size() == pcount
+			for idx in range(pcount):
+				var mp: Vector3 = into_mesh * p_locals[idx]
 				grid_pos.append(mp)
-				if has_bc:
+				if has_pbc:
 					grid_colors.append(disp.blend_colors[idx])
-				elif has_al:
-					var a: float = disp.alphas[idx]
-					grid_colors.append(Color(a, a, a, 1.0))
+				elif has_pal:
+					var pa: float = disp.alphas[idx]
+					grid_colors.append(Color(pa, pa, pa, 1.0))
 				else:
 					grid_colors.append(Color(0.0, 0.0, 0.0, 1.0))
 				if not bounds_inited:
@@ -747,6 +775,33 @@ static func _collect_brush_blend_sources(brush: Node3D, into_mesh: Transform3D) 
 					bounds_inited = true
 				else:
 					bounds = bounds.expand(mp)
+		else:
+			if face.local_verts.size() != 4:
+				continue
+			var dim: int = int(disp.get_dim())
+			var corners: Array[Vector3] = [
+				face.local_verts[0], face.local_verts[1], face.local_verts[3], face.local_verts[2]
+			]
+			var has_bc: bool = disp.blend_colors.size() == dim * dim
+			var has_al: bool = disp.alphas.size() == dim * dim
+			for row in range(dim):
+				for col in range(dim):
+					var idx := row * dim + col
+					var lp: Vector3 = disp.get_displaced_position(row, col, corners, face.normal)
+					var mp: Vector3 = into_mesh * lp
+					grid_pos.append(mp)
+					if has_bc:
+						grid_colors.append(disp.blend_colors[idx])
+					elif has_al:
+						var a: float = disp.alphas[idx]
+						grid_colors.append(Color(a, a, a, 1.0))
+					else:
+						grid_colors.append(Color(0.0, 0.0, 0.0, 1.0))
+					if not bounds_inited:
+						bounds = AABB(mp, Vector3.ZERO)
+						bounds_inited = true
+					else:
+						bounds = bounds.expand(mp)
 		out.append({
 			"normal": f_norm,
 			"plane_d": plane_d,
@@ -900,7 +955,7 @@ static func mesh_to_csg(node: Node3D, operation: int) -> CSGMesh3D:
 	if source_mesh == null:
 		return null
 	var csg := CSGMesh3D.new()
-	csg.mesh = source_mesh
+	csg.mesh = BakerType.weld_mesh_for_csg(source_mesh)
 	csg.operation = operation as CSGShape3D.Operation
 	csg.use_collision = false
 	csg.set_meta("world_xform", mi.global_transform)

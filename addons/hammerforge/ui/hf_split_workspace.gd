@@ -36,8 +36,45 @@ const MODULE_ICONS := {
 	"console": ["Terminal", "Tools", "Window", "Script"],
 }
 
+static var _dynamic_module_icons: Dictionary = {}  # mod_id -> Array[String]
+
+
+static func set_module_icon_names(mod_id: String, names: Array) -> void:
+	var cleaned: Array[String] = []
+	for item in names:
+		var s := str(item).strip_edges()
+		if s != "":
+			cleaned.append(s)
+	if cleaned.is_empty():
+		_dynamic_module_icons.erase(mod_id)
+	else:
+		_dynamic_module_icons[mod_id] = cleaned
+
+
+static func clear_module_icon_names(mod_id: String) -> void:
+	_dynamic_module_icons.erase(mod_id)
+
+
+static func get_module_icon_names(mod_id: String) -> Array:
+	if _dynamic_module_icons.has(mod_id):
+		return _dynamic_module_icons[mod_id]
+	return MODULE_ICONS.get(mod_id, [])
+
 static var _active_drag_consumed: bool = false
 static var _dragging_tab_active: bool = false
+static var _active_hover_pane: _PaneSurface = null
+
+
+static func _set_active_hover_pane(pane: _PaneSurface) -> void:
+	if _active_hover_pane != null and is_instance_valid(_active_hover_pane) and _active_hover_pane != pane:
+		_active_hover_pane._clear_hover()
+	_active_hover_pane = pane
+
+
+static func clear_all_hover_overlays() -> void:
+	if _active_hover_pane != null and is_instance_valid(_active_hover_pane):
+		_active_hover_pane._clear_hover()
+	_active_hover_pane = null
 
 var workspace_id: String = "main"
 var _base_control: Control = null
@@ -101,7 +138,7 @@ class _DragPreviewBadge extends PanelContainer:
 		row.add_theme_constant_override("separation", 6)
 		add_child(row)
 
-		var icon_list: Array = MODULE_ICONS.get(mod_id, [])
+		var icon_list: Array = HFSplitWorkspace.get_module_icon_names(mod_id)
 		if not icon_list.is_empty():
 			var ic := HFEditorTheme.find_editor_icon(base_ctrl, self, icon_list)
 			if ic:
@@ -138,20 +175,24 @@ class _DragPreviewBadge extends PanelContainer:
 		if not _hint_label or not _sep:
 			return
 		var text := ""
-		if DisplayServer.get_name() != "headless" and _editor_win and is_instance_valid(_editor_win):
+		var hp := HFSplitWorkspace._active_hover_pane
+		if hp != null and is_instance_valid(hp) and hp.workspace != null:
+			var target_ws := hp.workspace.workspace_id
+			if target_ws == "bottom" and _from_ws != "bottom":
+				text = HFTranslationType.t("Drop to dock in bottom")
+			elif target_ws == "main" and _from_ws != "main":
+				text = HFTranslationType.t("Drop to dock in main")
+			else:
+				text = ""
+		elif DisplayServer.get_name() != "headless" and _editor_win and is_instance_valid(_editor_win):
 			var mp := Vector2(DisplayServer.mouse_get_position())
 			var wpos := Vector2(_editor_win.position)
 			var wsz := Vector2(_editor_win.size)
 			if wsz.x > 100.0 and wsz.y > 100.0:
 				var rel := (mp - wpos) / wsz
-				if rel.x >= 0.0 and rel.x <= 1.0 and rel.y >= 0.0 and rel.y <= 1.0:
-					if _from_ws != "bottom" and rel.y >= 0.74:
-						text = HFTranslationType.t("Drop to dock in bottom")
-					elif _from_ws == "bottom" and rel.x >= 0.74 and rel.y < 0.74:
-						text = HFTranslationType.t("Drop to dock in main")
-					elif _from_ws != "floating" and rel.x < 0.74 and rel.y < 0.74:
-						text = HFTranslationType.t("Drop to pop out window")
-				elif _from_ws != "floating":
+				if _from_ws != "floating" and (rel.x < 0.0 or rel.x > 1.0 or rel.y < 0.0 or rel.y > 1.0):
+					text = HFTranslationType.t("Drop to pop out window")
+				elif _from_ws != "floating" and rel.x < 0.74 and rel.y < 0.74:
 					text = HFTranslationType.t("Drop to pop out window")
 		_hint_label.text = text
 		_hint_label.visible = text != ""
@@ -241,6 +282,7 @@ class _PaneSurface extends Control:
 		if not (data is Dictionary) or str(data.get("type", "")) != "hf_workspace_tab":
 			_clear_hover()
 			return false
+		HFSplitWorkspace._set_active_hover_pane(self)
 		_hover_zone = _zone_for_pos(at_position)
 		if drop_overlay:
 			drop_overlay.visible = true
@@ -270,37 +312,53 @@ class _PaneSurface extends Control:
 			if drop_overlay:
 				drop_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 				drop_overlay.visible = true
+				drop_overlay.queue_redraw()
 		elif what == NOTIFICATION_DRAG_END:
+			_hover_zone = ""
+			if HFSplitWorkspace._active_hover_pane == self:
+				HFSplitWorkspace._active_hover_pane = null
 			if drop_overlay:
 				drop_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_clear_hover()
+				drop_overlay.visible = false
+				drop_overlay.queue_redraw()
 		elif what == NOTIFICATION_MOUSE_EXIT:
-			if not HFSplitWorkspace._dragging_tab_active:
-				_clear_hover()
+			_clear_hover()
 
 	func _clear_hover() -> void:
-		if _hover_zone != "":
-			_hover_zone = ""
-		if drop_overlay and drop_overlay.visible:
-			drop_overlay.visible = false
+		if HFSplitWorkspace._active_hover_pane == self:
+			HFSplitWorkspace._active_hover_pane = null
+		var changed := (_hover_zone != "")
+		_hover_zone = ""
+		if drop_overlay:
+			if not HFSplitWorkspace._dragging_tab_active:
+				drop_overlay.visible = false
+			elif changed:
+				drop_overlay.queue_redraw()
 
 	func _zone_for_pos(pos: Vector2) -> String:
 		if pos.y <= header_bg.size.y + 6.0:
 			return "merge"
 		if workspace and workspace.get_module_count() == 0:
 			return "merge"
+		# Avoid fake fractal sub-split previews when both panes are already visible.
+		if workspace != null and workspace.is_split_active():
+			return "merge"
 		var w := maxf(size.x, 1.0)
 		var h := maxf(size.y, 1.0)
 		var rx := pos.x / w
 		var ry := pos.y / h
-		if ry < 0.28:
-			return "top"
-		if ry > 0.72:
-			return "bottom"
-		if rx < 0.28:
-			return "left"
-		if rx > 0.72:
-			return "right"
+		var allow_v := workspace == null or workspace._allows_vertical_split()
+		var allow_h := workspace == null or workspace._allows_horizontal_split()
+		if allow_v:
+			if ry < 0.28:
+				return "top"
+			if ry > 0.72:
+				return "bottom"
+		if allow_h:
+			if rx < 0.28:
+				return "left"
+			if rx > 0.72:
+				return "right"
 		return "merge"
 
 
@@ -319,6 +377,16 @@ class _DropOverlay extends Control:
 		if owner_pane == null:
 			return
 		owner_pane._drop_data(at_position, data)
+
+	func _notification(what: int) -> void:
+		if owner_pane == null:
+			return
+		if what == NOTIFICATION_MOUSE_EXIT:
+			owner_pane._clear_hover()
+		elif what == NOTIFICATION_DRAG_END:
+			owner_pane._clear_hover()
+			mouse_filter = Control.MOUSE_FILTER_IGNORE
+			visible = false
 
 	func _draw() -> void:
 		if owner_pane == null or owner_pane._hover_zone == "":
@@ -371,6 +439,7 @@ class FloatDragButton extends Button:
 		if what == NOTIFICATION_DRAG_END and _dragging:
 			_dragging = false
 			HFSplitWorkspace._dragging_tab_active = false
+			HFSplitWorkspace.clear_all_hover_overlays()
 			if not HFSplitWorkspace._active_drag_consumed:
 				drag_ended_unconsumed.emit(module_id, Vector2(DisplayServer.mouse_get_position()))
 
@@ -417,21 +486,40 @@ func _init() -> void:
 	resized.connect(_update_split_orientation)
 
 
+const MIN_HORIZONTAL_SPLIT_WIDTH := 560.0
+
+
+func _allows_vertical_split() -> bool:
+	return workspace_id != "bottom"
+
+
+func _allows_horizontal_split() -> bool:
+	if workspace_id == "bottom":
+		return size.x <= 0.0 or size.x >= MIN_HORIZONTAL_SPLIT_WIDTH
+	return size.x >= MIN_HORIZONTAL_SPLIT_WIDTH
+
+
+func is_split_active() -> bool:
+	return _split_mode != SplitMode.SINGLE and _pane_b != null and _pane_b.visible and not _pane_b_ids.is_empty()
+
+
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_DRAG_END and _dragging_module != "":
-		var mod := _dragging_module
-		var consumed := _active_drag_consumed
-		_dragging_module = ""
-		_active_drag_consumed = false
-		_dragging_tab_active = false
-		if not consumed and is_inside_tree():
-			var mouse_screen := Vector2(DisplayServer.mouse_get_position())
-			var win := get_window()
-			var win_pos := Vector2(win.position) if win else Vector2.ZERO
-			var g := get_global_rect()
-			var screen_rect := Rect2(win_pos + g.position, g.size)
-			if not screen_rect.has_point(mouse_screen):
-				popout_requested.emit(mod, mouse_screen)
+	if what == NOTIFICATION_DRAG_END:
+		HFSplitWorkspace.clear_all_hover_overlays()
+		if _dragging_module != "":
+			var mod := _dragging_module
+			var consumed := _active_drag_consumed
+			_dragging_module = ""
+			_active_drag_consumed = false
+			_dragging_tab_active = false
+			if not consumed and is_inside_tree():
+				var mouse_screen := Vector2(DisplayServer.mouse_get_position())
+				var win := get_window()
+				var win_pos := Vector2(win.position) if win else Vector2.ZERO
+				var g := get_global_rect()
+				var screen_rect := Rect2(win_pos + g.position, g.size)
+				if not screen_rect.has_point(mouse_screen):
+					popout_requested.emit(mod, mouse_screen)
 
 
 func setup(base_control: Control) -> void:
@@ -448,14 +536,18 @@ func has_module(id: String) -> bool:
 	return _modules.has(id)
 
 
-func register_module(id: String, title_key: String, ctrl: Control) -> void:
+func register_module(
+	id: String, title_key: String, ctrl: Control, default_pane: int = 0
+) -> void:
 	if ctrl == null or not is_instance_valid(ctrl):
 		return
 	HFTranslationType.adopt(ctrl)
 	_modules[id] = {"id": id, "title_key": title_key, "control": ctrl}
 	if not _pane_a_ids.has(id) and not _pane_b_ids.has(id):
-		if DEFAULT_PANE_B.has(id) and workspace_id == "main":
+		if default_pane == 1 or (DEFAULT_PANE_B.has(id) and workspace_id == "main"):
 			_pane_b_ids.append(id)
+			if default_pane == 1 and _split_mode == SplitMode.SINGLE and not _pane_a_ids.is_empty():
+				_split_mode = SplitMode.HORIZONTAL if not _allows_vertical_split() else SplitMode.AUTO
 		else:
 			_pane_a_ids.append(id)
 	ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -529,15 +621,35 @@ func focus_module(id: String) -> bool:
 
 
 func cycle_split_mode() -> void:
-	match _split_mode:
-		SplitMode.AUTO:
-			_split_mode = SplitMode.VERTICAL
-		SplitMode.VERTICAL:
-			_split_mode = SplitMode.HORIZONTAL
-		SplitMode.HORIZONTAL:
+	if not _allows_vertical_split():
+		if _allows_horizontal_split():
+			match _split_mode:
+				SplitMode.AUTO:
+					_split_mode = SplitMode.HORIZONTAL
+				SplitMode.HORIZONTAL:
+					_split_mode = SplitMode.SINGLE
+				_:
+					_split_mode = SplitMode.HORIZONTAL
+		else:
 			_split_mode = SplitMode.SINGLE
-		_:
-			_split_mode = SplitMode.AUTO
+	elif not _allows_horizontal_split():
+		match _split_mode:
+			SplitMode.AUTO:
+				_split_mode = SplitMode.VERTICAL
+			SplitMode.VERTICAL:
+				_split_mode = SplitMode.SINGLE
+			_:
+				_split_mode = SplitMode.AUTO
+	else:
+		match _split_mode:
+			SplitMode.AUTO:
+				_split_mode = SplitMode.VERTICAL
+			SplitMode.VERTICAL:
+				_split_mode = SplitMode.HORIZONTAL
+			SplitMode.HORIZONTAL:
+				_split_mode = SplitMode.SINGLE
+			_:
+				_split_mode = SplitMode.AUTO
 	if _split_mode != SplitMode.SINGLE and _pane_b_ids.is_empty() and _pane_a_ids.size() >= 2:
 		var moved: String = _pane_a_ids.pop_back()
 		_pane_b_ids.append(moved)
@@ -552,10 +664,18 @@ func apply_drop(module_id: String, from_pane: int, target_pane: int, zone: Strin
 		return
 	if not _modules.has(module_id):
 		return
-	if from_pane == 0:
-		_pane_a_ids.erase(module_id)
-	else:
-		_pane_b_ids.erase(module_id)
+	if not _allows_vertical_split():
+		if zone == "top":
+			zone = "left"
+		elif zone == "bottom":
+			zone = "right"
+	if not _allows_horizontal_split():
+		if zone == "left":
+			zone = "top" if _allows_vertical_split() else "merge"
+		elif zone == "right":
+			zone = "bottom" if _allows_vertical_split() else "merge"
+	_pane_a_ids.erase(module_id)
+	_pane_b_ids.erase(module_id)
 
 	if zone == "merge":
 		if target_pane == 1 and _split_mode != SplitMode.SINGLE:
@@ -618,6 +738,10 @@ func apply_state(state: Dictionary) -> void:
 	_restoring = true
 	if state.has("split_mode"):
 		_split_mode = clampi(int(state["split_mode"]), 0, 3)
+		if not _allows_vertical_split() and _split_mode == SplitMode.VERTICAL:
+			_split_mode = SplitMode.HORIZONTAL
+		if not _allows_horizontal_split() and _split_mode == SplitMode.HORIZONTAL:
+			_split_mode = SplitMode.VERTICAL if _allows_vertical_split() else SplitMode.SINGLE
 	if state.get("pane_a") is Array:
 		_pane_a_ids.clear()
 		for id in state["pane_a"]:
@@ -735,7 +859,11 @@ func _update_split_orientation() -> void:
 	if not _split:
 		return
 	var prev_vert := _split.vertical
-	if _split_mode == SplitMode.AUTO:
+	if not _allows_vertical_split():
+		_split.vertical = false
+	elif not _allows_horizontal_split():
+		_split.vertical = true
+	elif _split_mode == SplitMode.AUTO:
 		var want_horiz := size.x >= 560.0 and size.x > size.y * 1.35
 		_split.vertical = not want_horiz
 	elif _split_mode == SplitMode.HORIZONTAL:
@@ -812,7 +940,7 @@ func _sync_panes() -> void:
 		if _pane_a.empty_hint.visible:
 			_pane_a.empty_hint.text = HFTranslationType.t("Drag a tab here to dock or split")
 
-	var hide_a_header := auto_hide_single_header and display_a.size() <= 1
+	var hide_a_header := auto_hide_single_header and not show_b and display_a.size() <= 1
 	if _pane_a.header_bg:
 		_pane_a.header_bg.visible = not hide_a_header
 	if _pane_a.body_frame:
@@ -900,7 +1028,7 @@ func _fill_strip(pane: _PaneSurface, ids: Array[String], active_id: String, pane
 		var is_sel := (id == active_id)
 		var btn := Button.new()
 		btn.text = label_text
-		var icon_list: Array = MODULE_ICONS.get(id, [])
+		var icon_list: Array = HFSplitWorkspace.get_module_icon_names(id)
 		if not icon_list.is_empty():
 			var ic := HFEditorTheme.find_editor_icon(_base_control, self, icon_list)
 			if ic:
@@ -986,7 +1114,7 @@ func _on_tab_menu_id(id: int) -> void:
 		1:
 			var target_pane := 1 if _context_pane == 0 else 0
 			var zone := "bottom" if target_pane == 1 else "top"
-			if _split_mode == SplitMode.HORIZONTAL:
+			if not _allows_vertical_split() or _split_mode == SplitMode.HORIZONTAL:
 				zone = "right" if target_pane == 1 else "left"
 			apply_drop(_context_module, _context_pane, target_pane, zone)
 		2:

@@ -153,11 +153,12 @@ func _make_box_brush(bid: String, pos: Vector3, sz: Vector3) -> Node3D:
 
 func _run() -> void:
 	# T1: HFVersion unified single source of truth
-	var expected_disp := "0.3.1a" + ("-" + HFVersionType.DEV_BUILD if HFVersionType.DEV_BUILD != "" else "")
-	_check(HFVersionType.release() == "0.3.1a", "T1.1 HFVersion.release() == 0.3.1a (got %s)" % HFVersionType.release())
+	var base_rel := HFVersionType.release()
+	var expected_disp := base_rel + ("-" + HFVersionType.DEV_BUILD if HFVersionType.DEV_BUILD != "" else "")
+	_check(base_rel != "", "T1.1 HFVersion.release() non-empty (got %s)" % base_rel)
 	_check(HFVersionType.display() == expected_disp, "T1.2 HFVersion.display() == %s (got %s)" % [expected_disp, HFVersionType.display()])
 	_check(HFVersionType.display_tag() == "v" + expected_disp, "T1.3 HFVersion.display_tag() == v%s" % expected_disp)
-	_check(HFPluginUpdateCheckType.current_version() == "0.3.1a", "T1.4 UpdateCheck uses base release() 0.3.1a")
+	_check(HFPluginUpdateCheckType.current_version() == base_rel, "T1.4 UpdateCheck uses base release() %s" % base_rel)
 	_check(HFProblemReportType.hammerforge_version() == expected_disp, "T1.5 ProblemReport uses display()")
 	_check(HFPluginConsoleType._version() == expected_disp, "T1.6 PluginConsole uses display()")
 

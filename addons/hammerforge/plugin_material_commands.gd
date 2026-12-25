@@ -136,11 +136,31 @@ static func pick_face_material(plugin: Object, root: Node) -> void:
 		dock.show_toast(HFTranslationType.t("Picked Hidden: Alt+T makes the selected faces Hidden"), 0)
 		return
 	var mat_idx: int = face.material_idx if face else -1
+	if mat_idx < 0 and brush.material_override != null and root.get("material_manager") != null:
+		var mmgr = root.material_manager
+		var mats: Array = mmgr.materials if mmgr.get("materials") is Array else []
+		for i in range(mats.size()):
+			var m_entry: Material = mats[i]
+			if m_entry == brush.material_override or (
+				m_entry != null
+				and brush.material_override.resource_path != ""
+				and m_entry.resource_path == brush.material_override.resource_path
+			):
+				mat_idx = i
+				break
+		if mat_idx < 0 and mmgr.has_method("add_material"):
+			mat_idx = int(mmgr.add_material(brush.material_override))
 	if mat_idx < 0:
 		dock.show_toast(HFTranslationType.t("Face has no material assigned"), 1)
 		return
 	dock._selected_material_index = mat_idx
 	plugin._last_picked_material_index = mat_idx
+	if root.get("material_manager") != null:
+		var active_mat: Material = root.material_manager.get_material(mat_idx)
+		if active_mat != null:
+			root.active_material = active_mat
+			if dock.has_method("_sync_active_material_from_root"):
+				dock._sync_active_material_from_root()
 	# The whole look as well, for Apply Picked Look. Apply Last Texture still
 	# reads the slot alone.
 	dock.remember_picked_look(face)

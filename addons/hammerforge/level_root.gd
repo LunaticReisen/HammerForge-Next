@@ -2,75 +2,129 @@
 extends Node3D
 class_name LevelRoot
 
-# Preloaded under their global names so the script parses before Godot has
-# registered the global classes, as on a fresh clone.
+const HFBrushShape = preload("hf_brush_shape.gd")
+const BrushShape = HFBrushShape.BrushShape
+# Keep only tiny/serialization-critical preloads here. Heavy editor, bake, and
+# IO scripts are lazy-loaded via `_lazy_script()` so runtime scenes with baked
+# geometry skip compiling the editor toolchain on load.
 @warning_ignore_start("shadowed_global_identifier")
-const BrushManager = preload("brush_manager.gd")
-const Baker = preload("baker.gd")
-const PrefabFactory = preload("prefab_factory.gd")
-const HFNotes = preload("hf_notes.gd")
-const HFMaterialUse = preload("hf_material_use.gd")
-const DraftEntity = preload("draft_entity.gd")
-const HFEntityPropUtils = preload("ui/hf_entity_prop_utils.gd")
-const PlaytestFPS = preload("playtest_fps.gd")
-const HFLevelIO = preload("hflevel_io.gd")
-const HFFormatRecord = preload("hf_format_record.gd")
-const HFViewFiltersType = preload("hf_view_filters.gd")
-const MapIO = preload("map_io.gd")
 const FaceData = preload("face_data.gd")
-const MaterialManager = preload("material_manager.gd")
-const SurfacePaint = preload("surface_paint.gd")
-const FaceSelector = preload("face_selector.gd")
-const HFPaintGrid = preload("paint/hf_paint_grid.gd")
-const HFPaintLayerManager = preload("paint/hf_paint_layer_manager.gd")
-const HFPaintTool = preload("paint/hf_paint_tool.gd")
-const HFGeometrySynth = preload("paint/hf_geometry_synth.gd")
-const HFGeneratedReconciler = preload("paint/hf_reconciler.gd")
-const HFStroke = preload("paint/hf_stroke.gd")
-const HFHeightmapSynth = preload("paint/hf_heightmap_synth.gd")
-const HFAutoConnectorType = preload("paint/hf_auto_connector.gd")
-const HFHeightmapIO = preload("paint/hf_heightmap_io.gd")
-const HFInputStateType = preload("input_state.gd")
-const HFEntitySystemType = preload("systems/hf_entity_system.gd")
-const HFBrushSystemType = preload("systems/hf_brush_system.gd")
-const HFBakeSystemType = preload("systems/hf_bake_system.gd")
-const BakeStatus = HFBakeSystemType.BakeStatus
-const HFPaintSystemType = preload("systems/hf_paint_system.gd")
-const HFFileSystemType = preload("systems/hf_file_system.gd")
-const HFAutosaveSchedulerType = preload("systems/hf_autosave_scheduler.gd")
-const HFPrototypeTextures = preload("hf_prototype_textures.gd")
-const HFIORuntime = preload("hf_io_runtime.gd")
 @warning_ignore_restore("shadowed_global_identifier")
-const HFOutlineUtil = preload("hf_outline_util.gd")
-const HFOverlayColors = preload("hf_overlay_colors.gd")
 const DEFAULT_PLAYTEST_PLAYER_SETTING := "hammerforge/playtest/default_player_scene"
-const HFHiddenFaces = preload("hf_hidden_faces.gd")
 ## Both halves of the playtest request live in one leaf script, so neither this
 ## nor the dock handler has to name the other's class (#771).
 const HFPlaytestRequest = preload("hf_playtest_request.gd")
 const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
 
+## Inlined verbatim from `systems/hf_bake_system.gd` so LevelRoot does not
+## preload the 5.2k-line bake system just for an enum and metadata keys.
+enum BakeStatus { NOT_RUN, SUCCESS, FAILED, BUSY, NOTHING_TO_DO }
+const BAKED_GEO_HASH_META := &"_hammerforge_baked_geo_hash"
+const BAKED_TIME_META := &"_hammerforge_baked_time"
+## Inlined leaf constants to avoid implicit compile of MapIO / HFSpawnSystem / HFInputState.
+const _QUAKE_UNITS_PER_METRE := 32.0
+const _PLAYTEST_PLAYER_HEIGHT := 1.6
+const _INPUT_MODE_DRAG_BASE := 1
+const _INPUT_MODE_DRAG_HEIGHT := 2
+const _INPUT_MODE_EXTRUDE := 4
+const _INPUT_MODE_VERTEX_EDIT := 5
+
 const RELOAD_LOCK_PATH := "res://.hammerforge/reload.lock"
 const RELOAD_POLL_SECONDS := 0.5
 
-enum BrushShape {
-	BOX,
-	CYLINDER,
-	SPHERE,
-	CONE,
-	WEDGE,
-	PYRAMID,
-	PRISM_TRI,
-	PRISM_PENT,
-	ELLIPSOID,
-	CAPSULE,
-	TORUS,
-	TETRAHEDRON,
-	OCTAHEDRON,
-	DODECAHEDRON,
-	ICOSAHEDRON,
-	CUSTOM  # Polygon/path tool brushes with custom face data (not axis-aligned)
-}
+static var _lazy_script_cache: Dictionary = {}
+
+
+static func _lazy_script(path: String) -> GDScript:
+	if _lazy_script_cache.has(path):
+		return _lazy_script_cache[path] as GDScript
+	var scr := load(path) as GDScript
+	_lazy_script_cache[path] = scr
+	return scr
+
+
+static func _brush_manager_script() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/brush_manager.gd")
+
+
+static func _baker_script() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/baker.gd")
+
+
+static func _material_manager_script() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/material_manager.gd")
+
+
+static func _surface_paint_script() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/surface_paint.gd")
+
+
+static func _hf_notes() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/hf_notes.gd")
+
+
+static func _hf_material_use() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/hf_material_use.gd")
+
+
+static func _hf_entity_prop_utils() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/ui/hf_entity_prop_utils.gd")
+
+
+static func _playtest_fps_script() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/playtest_fps.gd")
+
+
+static func _hf_level_io() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/hflevel_io.gd")
+
+
+static func _hf_format_record() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/hf_format_record.gd")
+
+
+static func _face_selector() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/face_selector.gd")
+
+
+static func _hf_prototype_textures() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/hf_prototype_textures.gd")
+
+
+static func _hf_io_runtime() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/hf_io_runtime.gd")
+
+
+static func _hf_outline_util() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/hf_outline_util.gd")
+
+
+static func _hf_overlay_colors() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/hf_overlay_colors.gd")
+
+
+static func _hf_hidden_faces() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/hf_hidden_faces.gd")
+
+
+static func _hf_generator_system() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/systems/hf_generator_system.gd")
+
+
+static func _has_script_suffix(node: Variant, suffix: String) -> bool:
+	if node == null or not (node is Node):
+		return false
+	var scr: Script = (node as Node).get_script()
+	return scr != null and scr.resource_path.ends_with(suffix)
+
+
+static func _is_draft_entity(node: Variant) -> bool:
+	return _has_script_suffix(node, "/draft_entity.gd")
+
+
+static func _should_use_runtime_fast_path(editor_or_headless: bool, has_baked: bool) -> bool:
+	return (not editor_or_headless) and has_baked
+
 enum AxisLock { NONE, X, Y, Z }
 
 ## What the `.tscn` keeps of a level, as against what the `.hflevel` keeps (#624).
@@ -265,6 +319,7 @@ var _bake_lightmap_texel_size: float = 0.1
 ## with structural subtractors - which is the case this path cannot serve.
 @export var bake_use_face_materials: bool = true
 var new_brush_default_nodraw: bool = false
+var new_brush_fallback_grid: bool = true
 @export var bake_navmesh: bool = false
 var _bake_navmesh_cell_size: float = 0.3
 @export var bake_navmesh_cell_size: float = 0.3:
@@ -486,7 +541,8 @@ const FACE_AXES_VERSION := 1
 		var out: Dictionary = state_system.capture_registries()
 		# Beside the records rather than among them, because `capture_state()`
 		# takes the paint itself and an undo snapshot needs it once (#1854).
-		out["floor_paint"] = state_system.capture_floor_paint()
+		if paint_system != null and state_system.has_method("capture_floor_paint"):
+			out["floor_paint"] = state_system.capture_floor_paint()
 		return out
 	set(value):
 		_pending_registries = value if value is Dictionary else {}
@@ -737,12 +793,12 @@ var view_filters: Dictionary = {}
 ## var, never saved, and off when a level opens.
 var face_direction_view := false:
 	set = set_face_direction_view
-var brush_manager: BrushManager
-var material_manager: MaterialManager
-var baker: Baker
-var paint_layers: HFPaintLayerManager
-var paint_tool: HFPaintTool
-var surface_paint: SurfacePaint
+var brush_manager: Node = null
+var material_manager: Node = null
+var baker: Node = null
+var paint_layers: Node = null
+var paint_tool: Node = null
+var surface_paint: Node = null
 var generated_node: Node3D
 var generated_floors: Node3D
 var generated_walls: Node3D
@@ -756,15 +812,15 @@ var preview_brush: DraftBrush = null
 # ---------------------------------------------------------------------------
 
 var grid_system
-var entity_system: HFEntitySystemType
-var brush_system: HFBrushSystemType
+var entity_system = null
+var brush_system = null
 var drag_system
-var bake_system: HFBakeSystemType
-var paint_system: HFPaintSystemType
+var bake_system = null
+var paint_system = null
 var state_system
-var file_system: HFFileSystemType
+var file_system = null
 ## When the timed autosave runs: not mid gesture, and not when nothing changed.
-var autosave_scheduler: HFAutosaveSchedulerType
+var autosave_scheduler = null
 var validation_system
 var visgroup_system
 var snap_system
@@ -820,7 +876,7 @@ func tag_brush_dirty(brush_id: String) -> void:
 	# every tag rather than only the first: the dirty set is not cleared until
 	# a bake, and a listener watching a drag needs each step, not just the one
 	# that happened to arrive first.
-	HFMaterialUse.invalidate(self)
+	_hf_material_use().invalidate(self)
 	brush_changed.emit(brush_id)
 
 
@@ -847,6 +903,44 @@ func consume_dirty_tags() -> Dictionary:
 	_dirty_paint_chunks.clear()
 	_full_reconcile_needed = false
 	return result
+
+
+func can_reuse_baked_for_playtest() -> bool:
+	if baked_container == null or not is_instance_valid(baked_container):
+		return false
+	if baked_container.get_child_count() <= 0:
+		return false
+	if pending_node != null and is_instance_valid(pending_node) and pending_node.get_child_count() > 0:
+		return false
+	if not _dirty_paint_chunks.is_empty():
+		return false
+	if bake_system != null and bake_system.has_method("has_stale_settings") and bool(bake_system.has_stale_settings()):
+		return false
+	if baked_container.has_meta(BAKED_GEO_HASH_META) and bake_system != null and bake_system.has_method("compute_geometry_fingerprint"):
+		return int(baked_container.get_meta(BAKED_GEO_HASH_META)) == int(bake_system.compute_geometry_fingerprint())
+	return _dirty_brush_ids.is_empty()
+
+
+func playtest_rebake_reason(request: Dictionary = {}) -> String:
+	if bool(request.get("force_runtime_bake", false)):
+		return "force_runtime_bake"
+	if request.get("cordon") is AABB:
+		return "cordon"
+	if baked_container == null or not is_instance_valid(baked_container) or baked_container.get_child_count() <= 0:
+		return "no_baked_geometry"
+	if pending_node != null and is_instance_valid(pending_node) and pending_node.get_child_count() > 0:
+		return "pending_cuts"
+	if not _dirty_paint_chunks.is_empty():
+		return "dirty_paint"
+	if bake_system != null and bake_system.has_method("has_stale_settings") and bool(bake_system.has_stale_settings()):
+		return "stale_settings"
+	if baked_container.has_meta(BAKED_GEO_HASH_META) and bake_system != null and bake_system.has_method("compute_geometry_fingerprint"):
+		if int(baked_container.get_meta(BAKED_GEO_HASH_META)) != int(bake_system.compute_geometry_fingerprint()):
+			return "hash_mismatch"
+		return ""
+	if not _dirty_brush_ids.is_empty():
+		return "dirty_brushes"
+	return ""
 
 
 # ---------------------------------------------------------------------------
@@ -959,7 +1053,7 @@ func _emit_signal_by_name(signal_name: String, args: Array) -> void:
 # Input state (owned by drag_system, accessed via backward-compat accessors)
 # ---------------------------------------------------------------------------
 
-var input_state: HFInputStateType:
+var input_state: Variant:
 	get:
 		return drag_system.input_state if drag_system else null
 var height_pixels_per_unit := 4.0
@@ -1099,18 +1193,63 @@ var _hflevel_freshness_reported: bool = false
 # ===========================================================================
 
 
+func _has_baked_geometry() -> bool:
+	return (
+		baked_container != null
+		and is_instance_valid(baked_container)
+		and baked_container.get_child_count() > 0
+	)
+
+
+func _ensure_runtime_systems() -> bool:
+	var repaired_brush_index := false
+	if entity_system == null:
+		entity_system = _lazy_script("res://addons/hammerforge/systems/hf_entity_system.gd").new(self)
+	if brush_system == null:
+		brush_system = _lazy_script("res://addons/hammerforge/systems/hf_brush_system.gd").new(self)
+		repaired_brush_index = brush_system.reconcile_external_structure()
+	if bake_system == null:
+		bake_system = _lazy_script("res://addons/hammerforge/systems/hf_bake_system.gd").new(self)
+		bake_system.reconcile_baked_containers()
+	if file_system == null:
+		file_system = _lazy_script("res://addons/hammerforge/systems/hf_file_system.gd").new(self)
+	if autosave_scheduler == null:
+		autosave_scheduler = _lazy_script(
+			"res://addons/hammerforge/systems/hf_autosave_scheduler.gd"
+		).new(self)
+	return repaired_brush_index
+
+
 func _ready():
+	var editor_or_headless := _should_initialize_editor_systems()
+	baked_container = get_node_or_null("BakedGeometry") as Node3D
 	_ensure_child_nodes()
-	# Runtime baking and reload keep this small core. Editor tools are loaded below.
-	entity_system = HFEntitySystemType.new(self)
-	brush_system = HFBrushSystemType.new(self)
-	# Serialized scenes already contain brushes before subsystem construction.
-	# Build the live index once so counts, lookups, and the manager are correct
-	# immediately rather than only after the first HammerForge-created brush.
-	var repaired_brush_index := brush_system.reconcile_external_structure()
+	_sync_baked_occluder_visibility()
+	var fast_path := _should_use_runtime_fast_path(editor_or_headless, _has_baked_geometry())
+	if fast_path:
+		# Real playtest / game runtime with BakedGeometry already present:
+		# hide draft brushes and skip constructing editor/bake/IO subsystems.
+		if draft_brushes_node:
+			draft_brushes_node.visible = false
+		if pending_node:
+			pending_node.visible = false
+		if baked_container:
+			baked_container.visible = true
+		_log("Ready [fast path] (grid_visible=%s, follow_grid=%s)" % [_grid_visible, grid_follow_brush])
+		if not Engine.is_editor_hint() and OS.has_feature("debug"):
+			_setup_runtime_reload()
+			var request: Dictionary = HFPlaytestRequest.consume()
+			if auto_spawn_player or not request.is_empty():
+				call_deferred("_start_playtest", request)
+			else:
+				call_deferred("_sync_stale_bake_for_debug_run")
+		return
+
+	# Editor, headless test runner, or runtime fallback missing BakedGeometry.
+	var repaired_brush_index := _ensure_runtime_systems()
 	_keep_old_axes_on_faces_laid_by_hand()
 	# Not in a game: the scene it runs is not one to rewrite.
-	if _should_initialize_editor_systems():
+	if editor_or_headless:
 		brush_system.name_brushes_godot_named()
 	# Dirty tags are intentionally transient. A reopened scene may therefore
 	# contain source edits newer than its serialized BakedGeometry even when all
@@ -1122,8 +1261,6 @@ func _ready():
 		or get_node_or_null("BakedGeometry") != null
 	):
 		tag_full_reconcile()
-	bake_system = HFBakeSystemType.new(self)
-	bake_system.reconcile_baked_containers()
 	# In a running game (including F5/F6 with the project's own player), hide
 	# editor draft brushes whenever baked geometry is already present so
 	# green/unmapped draft overlays do not show through the level.
@@ -1134,10 +1271,8 @@ func _ready():
 		and baked_container.get_child_count() > 0
 	):
 		draft_brushes_node.visible = false
-	paint_system = HFPaintSystemType.new(self)
-	file_system = HFFileSystemType.new(self)
-	autosave_scheduler = HFAutosaveSchedulerType.new(self)
-	if _should_initialize_editor_systems():
+		baked_container.visible = true
+	if editor_or_headless:
 		_initialize_editor_systems()
 	# After the editor systems, because they are what holds the registries, and
 	# after `reconcile_external_structure()` above, because a hollow or an array
@@ -1172,6 +1307,8 @@ func _ready():
 		var request: Dictionary = HFPlaytestRequest.consume()
 		if auto_spawn_player or not request.is_empty():
 			call_deferred("_start_playtest", request)
+		else:
+			call_deferred("_sync_stale_bake_for_debug_run")
 
 
 func refresh_all_draft_brush_previews() -> void:
@@ -1209,7 +1346,7 @@ func _restore_live_registries() -> void:
 	if state_system and not _pending_registries.is_empty():
 		state_system.restore_registries(_pending_registries)
 		# A scene from before #1854 carries none, and keeps the layers it has.
-		if _pending_registries.get("floor_paint") is Dictionary:
+		if paint_system != null and _pending_registries.get("floor_paint") is Dictionary and state_system.has_method("restore_floor_paint"):
 			state_system.restore_floor_paint(_pending_registries["floor_paint"])
 		_pending_registries = {}
 	# A scene with no records still has boxes that kept their faces as loaded.
@@ -1236,9 +1373,8 @@ func _ensure_level_uid() -> void:
 
 
 func _should_initialize_editor_systems() -> bool:
-	# Editor binaries keep these available to headless editor tests and tool scripts.
-	# Export templates do not carry the editor feature and skip the whole graph.
-	return Engine.is_editor_hint() or OS.has_feature("editor")
+	# Real editor or headless test runner (--headless), NEVER normal F5/F6 playtest game runs.
+	return Engine.is_editor_hint() or (OS.has_feature("editor") and DisplayServer.get_name() == "headless")
 
 
 func _initialize_editor_systems() -> void:
@@ -1276,6 +1412,17 @@ func _initialize_editor_systems() -> void:
 		subtract_preview.set_enabled(true)
 	entity_system.load_entity_definitions()
 	grid_system.setup_editor_grid()
+	_sync_baked_occluder_visibility()
+
+
+func _sync_baked_occluder_visibility() -> void:
+	for ch in get_children():
+		if ch is OccluderInstance3D and (str(ch.name) == "BakedOccluder" or str(ch.name).begins_with("BakedOccluder")):
+			if Engine.is_editor_hint():
+				ch.set_meta("_edit_lock_", true)
+				ch.visible = false
+			else:
+				ch.visible = true
 
 
 ## The editor takes a scene out of the tree when you switch to another scene tab
@@ -1292,6 +1439,7 @@ func _enter_tree() -> void:
 		_setup_autosave()
 	if show_subtract_preview and subtract_preview:
 		subtract_preview.set_enabled(true)
+	_sync_baked_occluder_visibility()
 
 
 func _exit_tree() -> void:
@@ -1346,8 +1494,8 @@ func _notification(what: int) -> void:
 			decals_node.visible = true
 		# A level a newer build saved keeps its stamp, so that build still knows it.
 		if format_refusal() == "":
-			format_stamp = HFLevelIO.FORMAT_VERSION
-			format_stamp_pending = HFFormatRecord.pending_names()
+			format_stamp = _hf_level_io().FORMAT_VERSION
+			format_stamp_pending = _hf_format_record().pending_names()
 	elif what == NOTIFICATION_EDITOR_POST_SAVE and file_system:
 		file_system.scene_save_finished()
 		_apply_view_filter_overlays()
@@ -1357,7 +1505,7 @@ func _notification(what: int) -> void:
 ## newer build, or by a development build with format changes this one lacks
 ## (#1638). The dock shows the level read only while this is said.
 func format_refusal() -> String:
-	return HFFormatRecord.refusal(format_stamp, format_stamp_pending, HFLevelIO.FORMAT_VERSION)
+	return _hf_format_record().refusal(format_stamp, format_stamp_pending, _hf_level_io().FORMAT_VERSION)
 
 
 func _process(_delta: float) -> void:
@@ -1536,7 +1684,7 @@ func _apply_view_filter_overlays() -> void:
 		cordon_wireframe.visible = cordon_enabled and not view_filters.has("cordons")
 	# A face, not a node: every Hidden face of the level wears one look (#1719).
 	if material_manager:
-		HFHiddenFaces.set_shown(
+		_hf_hidden_faces().set_shown(
 			material_manager.hidden_face_material(), not view_filters.has("hidden_faces")
 		)
 
@@ -1619,10 +1767,11 @@ var _cordon_mesh: ImmediateMesh = null
 ## (`HFOverlayColors`). One switched off is drawn fainter: still there, so it can
 ## be found and switched back.
 static func cordon_color(active: bool) -> Color:
-	var color := HFOverlayColors.get_color(HFOverlayColors.WIREFRAME)
+	var overlay_colors := _hf_overlay_colors()
+	var color: Color = overlay_colors.get_color(overlay_colors.WIREFRAME)
 	if active:
 		return color
-	return HFOverlayColors.with_alpha(color, color.a * HFOverlayColors.CORDON_OFF_SHARE)
+	return overlay_colors.with_alpha(color, color.a * float(overlay_colors.get("CORDON_OFF_SHARE")))
 
 
 ## Point cordon `index` at the selection, grown by a unit, and turn it on, both
@@ -1947,11 +2096,11 @@ func get_entity_definitions() -> Dictionary:
 
 func place_entity_at_screen(
 	camera: Camera3D, mouse_pos: Vector2, entity_type: String
-) -> DraftEntity:
+) -> Node3D:
 	return entity_system.place_entity_at_screen(camera, mouse_pos, entity_type)
 
 
-func _create_entity_from_map(info: Dictionary) -> DraftEntity:
+func _create_entity_from_map(info: Dictionary) -> Node3D:
 	return entity_system.create_entity_from_map(info)
 
 
@@ -1959,11 +2108,11 @@ func is_entity_node(node: Node) -> bool:
 	return entity_system.is_entity_node(node)
 
 
-func _restore_entity_from_info(info: Dictionary) -> DraftEntity:
+func _restore_entity_from_info(info: Dictionary) -> Node3D:
 	return entity_system.restore_entity_from_info(info)
 
 
-func build_duplicate_entity_info(entity: DraftEntity, offset: Vector3) -> Dictionary:
+func build_duplicate_entity_info(entity: Node3D, offset: Vector3) -> Dictionary:
 	return entity_system.build_duplicate_info(entity, offset)
 
 
@@ -2004,7 +2153,7 @@ func remove_entity_output(entity: Node, index: int) -> void:
 ## The Entity panel's field edits, as one call an undo step can name (#931).
 func set_entity_property(entity: Node3D, prop_name: String, value: Variant) -> void:
 	for node in entity_property_nodes(entity):
-		HFEntityPropUtils.set_entity_property(node, prop_name, value)
+		_hf_entity_prop_utils().set_entity_property(node, prop_name, value)
 		_tag_brush_entity_dirty(node)
 
 
@@ -2025,9 +2174,10 @@ func clear_prefab_kept(node: Node) -> bool:
 ## Set several of an entity's properties at once, such as a preset's, so they
 ## are one undo step.
 func set_entity_properties(entity: Node3D, values: Dictionary) -> void:
+	var prop_utils := _hf_entity_prop_utils()
 	for node in entity_property_nodes(entity):
 		for prop_name in values:
-			HFEntityPropUtils.set_entity_property(node, str(prop_name), values[prop_name])
+			prop_utils.set_entity_property(node, str(prop_name), values[prop_name])
 		_tag_brush_entity_dirty(node)
 
 
@@ -2059,7 +2209,7 @@ func _tag_brush_entity_dirty(node: Node) -> void:
 ## of a brush entity. The bake reads each brush's own, so a door's two leaves set
 ## through one of them opened at two speeds (#1113).
 func entity_property_nodes(entity: Node3D) -> Array:
-	if entity is DraftBrush and HFEntityPropUtils.is_brush_entity(entity):
+	if entity is DraftBrush and bool(_hf_entity_prop_utils().call("is_brush_entity", entity)):
 		return brush_system.brushes_of_entity(entity)
 	return [entity]
 
@@ -2196,6 +2346,12 @@ func snap_managed_nodes_to_grid(brush_ids: Array, entity_paths: Array) -> void:
 	begin_signal_batch()
 	brush_system.snap_brushes_to_grid(brush_ids, grid_snap)
 	entity_system.snap_entities_to_grid(entity_paths, grid_snap)
+	end_signal_batch()
+
+
+func snap_brush_vertices_to_grid(brush_ids: Array) -> void:
+	begin_signal_batch()
+	brush_system.snap_brush_vertices_to_grid(brush_ids, grid_snap)
 	end_signal_batch()
 
 
@@ -2482,6 +2638,10 @@ func move_brushes_to_floor(brush_ids: Array) -> void:
 	brush_system.move_brushes_to_floor(brush_ids)
 
 
+func move_managed_nodes_to_floor(brush_ids: Array, entity_paths: Array) -> void:
+	brush_system.move_managed_nodes_to_floor(brush_ids, entity_paths)
+
+
 func move_brushes_to_ceiling(brush_ids: Array) -> void:
 	brush_system.move_brushes_to_ceiling(brush_ids)
 
@@ -2595,7 +2755,7 @@ func can_build_generator(
 ) -> HFOpResult:
 	if generator_id != "" and generator_system and generator_system.generators.has(generator_id):
 		return generator_system.can_rebuild(generator_id, settings)
-	return HFGeneratorSystem.can_build(type, settings)
+	return _hf_generator_system().can_build(type, settings)
 
 
 ## Whether an Update with these settings would rebuild the pieces that are there
@@ -2850,6 +3010,24 @@ func bevel_edge(brush_id: String, edge: Array, segments: int, radius: float) -> 
 	return ok
 
 
+func bevel_edges_by_positions(
+	brush_id: String, edge_pairs: Array, segments: int, radius: float
+) -> int:
+	var count: int = bevel_system.bevel_edges_by_positions(brush_id, edge_pairs, segments, radius)
+	if count > 0:
+		tag_brush_dirty(brush_id)
+	return count
+
+
+func bevel_vertices_by_positions(
+	brush_id: String, vert_positions: Array, segments: int, radius: float
+) -> int:
+	var count: int = bevel_system.bevel_vertices_by_positions(brush_id, vert_positions, segments, radius)
+	if count > 0:
+		tag_brush_dirty(brush_id)
+	return count
+
+
 func inset_face(brush_id: String, face_index: int, inset_distance: float, height: float) -> bool:
 	var ok: bool = bevel_system.inset_face(brush_id, face_index, inset_distance, height)
 	if ok:
@@ -2901,7 +3079,7 @@ func unlink_selected_faces() -> int:
 ## Select Group: every face of the selected face's texture group. Returns how many,
 ## 0 when it is in none.
 func select_texture_group() -> int:
-	var count := brush_system.select_texture_group()
+	var count: int = brush_system.select_texture_group()
 	if count > 0:
 		face_selection_changed.emit()
 	return count
@@ -3269,15 +3447,20 @@ func clear_hover() -> void:
 		prefab_overlay.hide_overlay()
 
 
-func pick_face(camera: Camera3D, mouse_pos: Vector2) -> Dictionary:
-	return brush_system.pick_face(camera, mouse_pos)
+func pick_face(
+	camera: Camera3D,
+	mouse_pos: Vector2,
+	ignore_cut_brushes: bool = false,
+	restrict_brush: Node3D = null
+) -> Dictionary:
+	return brush_system.pick_face(camera, mouse_pos, ignore_cut_brushes, restrict_brush)
 
 
 func select_face_at_screen(
 	camera: Camera3D, mouse_pos: Vector2, additive: bool, toggle: bool = false
 ) -> bool:
 	var old_sel := face_selection.duplicate(true)
-	var result := brush_system.select_face_at_screen(camera, mouse_pos, additive, toggle)
+	var result: bool = brush_system.select_face_at_screen(camera, mouse_pos, additive, toggle)
 	if face_selection != old_sel:
 		face_selection_changed.emit()
 	return result
@@ -3586,11 +3769,11 @@ func end_drag(camera: Camera3D, mouse_pos: Vector2, size_default: Vector3) -> bo
 ## Tears down whatever tool implementation was active for the old mode so
 ## the state machine and tool objects stay in sync.
 func _on_input_state_force_reset(old_mode: int) -> void:
-	if old_mode == HFInputStateType.Mode.DRAG_BASE or old_mode == HFInputStateType.Mode.DRAG_HEIGHT:
+	if old_mode == _INPUT_MODE_DRAG_BASE or old_mode == _INPUT_MODE_DRAG_HEIGHT:
 		drag_system._clear_preview()
-	elif old_mode == HFInputStateType.Mode.EXTRUDE:
+	elif old_mode == _INPUT_MODE_EXTRUDE:
 		extrude_tool.cancel_extrude()
-	elif old_mode == HFInputStateType.Mode.VERTEX_EDIT:
+	elif old_mode == _INPUT_MODE_VERTEX_EDIT:
 		if vertex_system:
 			vertex_system.clear_selection()
 
@@ -3613,6 +3796,10 @@ func set_alt_pressed(pressed: bool) -> void:
 
 func toggle_drag_cut_through() -> bool:
 	return drag_system.toggle_drag_cut_through()
+
+
+func set_drag_operation(new_op: int) -> bool:
+	return drag_system.set_drag_operation(new_op) if drag_system else false
 
 
 # ===========================================================================
@@ -3733,6 +3920,7 @@ func bake(
 	preview_mode: int = 0,
 	force_csg: bool = false
 ) -> Variant:
+	_ensure_runtime_systems()
 	return bake_system.answer_to(
 		bake_system.bake.bind(apply_cuts, hide_live, collision_layer_mask, preview_mode, force_csg)
 	)
@@ -3749,6 +3937,7 @@ func bake(
 func bake_whole_level(
 	apply_cuts: bool = true, hide_live: bool = false, collision_layer_mask: int = 0
 ) -> Variant:
+	_ensure_runtime_systems()
 	if not cordon_enabled or get_cordon_regions().is_empty():
 		return bake_system.answer_to(bake.bind(apply_cuts, hide_live, collision_layer_mask))
 	var put_back := capture_cordons()
@@ -3778,6 +3967,7 @@ func _put_cordons_back(_baked: Variant, put_back: Dictionary, baking: Dictionary
 func bake_selected(
 	brush_nodes: Array, collision_layer_mask: int = 0, preview_mode: int = 0
 ) -> Variant:
+	_ensure_runtime_systems()
 	if bake_system:
 		return bake_system.answer_to(
 			bake_system.bake_selected.bind(brush_nodes, collision_layer_mask, preview_mode)
@@ -3786,6 +3976,7 @@ func bake_selected(
 
 
 func bake_dirty(collision_layer_mask: int = 0, preview_mode: int = 0) -> Variant:
+	_ensure_runtime_systems()
 	if bake_system:
 		return bake_system.answer_to(
 			bake_system.bake_dirty.bind(collision_layer_mask, preview_mode)
@@ -3814,15 +4005,18 @@ func bake_dry_run() -> Dictionary:
 
 
 func clear_baked_geometry() -> void:
+	_ensure_runtime_systems()
 	if bake_system:
 		bake_system.clear_baked_containers()
 
 
 func capture_baked_geometry_snapshot() -> PackedScene:
+	_ensure_runtime_systems()
 	return bake_system.capture_baked_geometry_snapshot() if bake_system else null
 
 
 func restore_baked_geometry_snapshot(snapshot: PackedScene, preview_mode: int = 0) -> void:
+	_ensure_runtime_systems()
 	if bake_system:
 		bake_system.restore_baked_geometry_snapshot(snapshot, preview_mode)
 
@@ -3830,6 +4024,7 @@ func restore_baked_geometry_snapshot(snapshot: PackedScene, preview_mode: int = 
 func restore_state_with_baked_snapshot(state: Dictionary, baked_snapshot: PackedScene) -> void:
 	var preview_mode := int(state.get("bake_preview_mode", 0))
 	restore_state(state)
+	_ensure_runtime_systems()
 	if bake_system:
 		# Snapshot metadata is authoritative for current actions. The state value
 		# keeps snapshots created before preview-mode metadata backward compatible.
@@ -3837,7 +4032,7 @@ func restore_state_with_baked_snapshot(state: Dictionary, baked_snapshot: Packed
 
 
 # ===========================================================================
-# Paint API (delegates to paint_system)
+# Paint API (delegates to paint_system — 2D floor paint removed, null-safe no-ops)
 # ===========================================================================
 
 
@@ -3852,6 +4047,8 @@ func handle_paint_input(
 	paint_brush_shape: int = 1,
 	paint_options: Dictionary = {}
 ) -> bool:
+	if paint_system == null:
+		return false
 	return paint_system.handle_paint_input(
 		camera,
 		event,
@@ -3866,28 +4063,40 @@ func handle_paint_input(
 
 
 func prepare_paint_stroke(camera: Camera3D, screen_pos: Vector2, tool_id := -1) -> void:
+	if paint_system == null:
+		return
 	paint_system.prepare_paint_stroke(camera, screen_pos, tool_id)
 
 
 func get_paint_layer_names() -> Array:
+	if paint_system == null:
+		return []
 	return paint_system.get_paint_layer_names()
 
 
 func get_active_paint_layer_index() -> int:
+	if paint_system == null:
+		return 0
 	return paint_system.get_active_paint_layer_index()
 
 
 func set_active_paint_layer(index: int) -> void:
+	if paint_system == null:
+		return
 	paint_system.set_active_paint_layer(index)
 	paint_layer_changed.emit(index)
 
 
 func add_paint_layer() -> void:
+	if paint_system == null:
+		return
 	paint_system.add_paint_layer()
 	paint_layer_changed.emit(paint_system.get_active_paint_layer_index())
 
 
 func rename_paint_layer(index: int, new_name: String) -> bool:
+	if paint_system == null:
+		return false
 	if not paint_system.rename_paint_layer(index, new_name):
 		return false
 	paint_layer_changed.emit(paint_system.get_active_paint_layer_index())
@@ -3895,16 +4104,22 @@ func rename_paint_layer(index: int, new_name: String) -> bool:
 
 
 func set_terrain_slot_texture(slot: int, path: String) -> void:
+	if paint_system == null:
+		return
 	paint_system.set_terrain_slot_texture(slot, path)
 	paint_layer_changed.emit(paint_system.get_active_paint_layer_index())
 
 
 func set_terrain_slot_uv_scale(slot: int, value: float) -> void:
+	if paint_system == null:
+		return
 	paint_system.set_terrain_slot_uv_scale(slot, value)
 	paint_layer_changed.emit(paint_system.get_active_paint_layer_index())
 
 
 func remove_active_paint_layer() -> void:
+	if paint_system == null:
+		return
 	paint_system.remove_active_paint_layer()
 	paint_layer_changed.emit(paint_system.get_active_paint_layer_index())
 
@@ -3935,16 +4150,22 @@ func handle_surface_paint_input(
 	strength: float,
 	layer_idx: int
 ) -> bool:
+	if paint_system == null:
+		return false
 	return paint_system.handle_surface_paint_input(
 		camera, event, mouse_pos, radius_uv, strength, layer_idx
 	)
 
 
 func import_heightmap(path: String) -> void:
+	if paint_system == null:
+		return
 	paint_system.import_heightmap(path)
 
 
 func generate_heightmap_noise(settings: Dictionary = {}) -> void:
+	if paint_system == null:
+		return
 	paint_system.generate_heightmap_noise(settings)
 
 
@@ -3952,11 +4173,15 @@ func generate_heightmap_noise(settings: Dictionary = {}) -> void:
 ## do. A redo calls them again, and the spins went on showing the value from
 ## before it (#2030).
 func set_heightmap_scale(value: float) -> void:
+	if paint_system == null:
+		return
 	paint_system.set_heightmap_scale(value)
 	paint_layer_changed.emit(paint_system.get_active_paint_layer_index())
 
 
 func set_layer_y(value: float) -> void:
+	if paint_system == null:
+		return
 	paint_system.set_layer_y(value)
 	paint_layer_changed.emit(paint_system.get_active_paint_layer_index())
 
@@ -4056,10 +4281,12 @@ func _apply_hflevel_settings(settings: Dictionary) -> void:
 
 
 func save_hflevel(path: String = "", force: bool = false, autosave: bool = false) -> int:
+	_ensure_runtime_systems()
 	return file_system.save_hflevel(path, force, autosave)
 
 
 func load_hflevel(path: String = "") -> bool:
+	_ensure_runtime_systems()
 	var ok = file_system.load_hflevel(path)
 	if ok:
 		state_loaded.emit()
@@ -4068,12 +4295,14 @@ func load_hflevel(path: String = "") -> bool:
 
 ## Whether a `.hflevel` would load, without loading it.
 func validate_hflevel(path: String) -> Dictionary:
+	_ensure_runtime_systems()
 	var read: Dictionary = file_system.read_hflevel(path)
 	return {"ok": bool(read.get("ok", false)), "error": str(read.get("error", ""))}
 
 
 ## Whether this level's `.hflevel` is newer than the scene that opened (#646).
 func check_hflevel_freshness() -> Dictionary:
+	_ensure_runtime_systems()
 	return file_system.check_hflevel_freshness()
 
 
@@ -4095,27 +4324,31 @@ func take_hflevel_freshness_report() -> Dictionary:
 
 
 func validate_map(
-	path: String, units_per_metre: float = MapIO.QUAKE_UNITS_PER_METRE, convert_axes: bool = true
+	path: String, units_per_metre: float = _QUAKE_UNITS_PER_METRE, convert_axes: bool = true
 ) -> Dictionary:
+	_ensure_runtime_systems()
 	return file_system.validate_map(path, units_per_metre, convert_axes)
 
 
 func import_map(
-	path: String, units_per_metre: float = MapIO.QUAKE_UNITS_PER_METRE, convert_axes: bool = true
+	path: String, units_per_metre: float = _QUAKE_UNITS_PER_METRE, convert_axes: bool = true
 ) -> int:
+	_ensure_runtime_systems()
 	return file_system.import_map(path, units_per_metre, convert_axes)
 
 
 func export_map(
 	path: String,
 	format: String = "quake",
-	units_per_metre: float = MapIO.QUAKE_UNITS_PER_METRE,
+	units_per_metre: float = _QUAKE_UNITS_PER_METRE,
 	convert_axes: bool = true
 ) -> int:
+	_ensure_runtime_systems()
 	return file_system.export_map(path, format, units_per_metre, convert_axes)
 
 
 func export_baked_gltf(path: String) -> int:
+	_ensure_runtime_systems()
 	return file_system.export_baked_gltf(path)
 
 
@@ -4209,7 +4442,7 @@ func _compute_level_aabb() -> AABB:
 		if child is Node3D:
 			var brush_aabb: AABB
 			if child is DraftBrush:
-				brush_aabb = HFBakeSystemType.brush_world_aabb(child, child.global_transform)
+				brush_aabb = _lazy_script("res://addons/hammerforge/systems/hf_bake_system.gd").brush_world_aabb(child, child.global_transform)
 			else:
 				var pos: Vector3 = child.global_position
 				var sz: Vector3 = child.get("size") if child.get("size") else Vector3.ONE
@@ -4240,14 +4473,42 @@ func export_game_scene(path: String, metadata: Dictionary = {}) -> bool:
 
 ## The WorldEnvironment the mapper gave the level: one under LevelRoot, or one
 ## beside it at the top of the scene it is in. Null for none.
+func _playtest_scene_roots() -> Array[Node]:
+	var roots: Array[Node] = []
+	var seen: Dictionary = {}
+	var candidates: Array[Node] = [self]
+	if owner != null and is_instance_valid(owner):
+		candidates.append(owner)
+	var tree := get_tree()
+	var top_ancestor: Node = null
+	var cur: Node = get_parent()
+	while cur != null and is_instance_valid(cur):
+		if cur is Viewport:
+			break
+		top_ancestor = cur
+		cur = cur.get_parent()
+	if top_ancestor != null:
+		candidates.append(top_ancestor)
+	if tree != null and tree.current_scene != null and is_instance_valid(tree.current_scene):
+		candidates.append(tree.current_scene)
+	for node in candidates:
+		var nid := node.get_instance_id()
+		if not seen.has(nid):
+			seen[nid] = true
+			roots.append(node)
+	return roots
+
+
 func find_level_environment() -> WorldEnvironment:
-	var places: Array[Node] = [self]
-	if owner:
-		places.append(owner)
-	for place in places:
+	for place in _playtest_scene_roots():
+		if place is WorldEnvironment:
+			return place as WorldEnvironment
 		for child in place.get_children():
 			if child is WorldEnvironment:
 				return child as WorldEnvironment
+		var nested := place.find_children("*", "WorldEnvironment", true, false)
+		if not nested.is_empty():
+			return nested[0] as WorldEnvironment
 	return null
 
 
@@ -4280,8 +4541,8 @@ func export_playtest_scene(
 			if child is Node3D and not _stays_in_the_editor(child):
 				var built := _playtest_node_for_entity(child as Node3D)
 				var dup: Node = built if built else child.duplicate()
-				if built == null and child is DraftEntity:
-					dup.set_meta("entity_data", _shipped_entity_data(child as DraftEntity))
+				if built == null and _is_draft_entity(child):
+					dup.set_meta("entity_data", _shipped_entity_data(child))
 				scene_root.add_child(dup)
 				# A `Timer` is a `Node` and has no place to put one (#826).
 				if dup is Node3D:
@@ -4337,7 +4598,7 @@ func export_playtest_scene(
 	# under a Nonstructural holder, so scan the packed tree, not only roots.
 	var has_io := _node_tree_has_io(scene_root)
 	if has_io:
-		var io_dispatcher := HFIORuntime.new()
+		var io_dispatcher: Node = _hf_io_runtime().new()
 		io_dispatcher.name = "HFIODispatcher"
 		scene_root.add_child(io_dispatcher)
 		_own_tree(io_dispatcher, scene_root)
@@ -4380,7 +4641,7 @@ func export_playtest_scene(
 ## A note, and an entity in a visgroup left out of the bake: neither goes into a
 ## scene that runs (#1700, #1980).
 func _stays_in_the_editor(entity: Node) -> bool:
-	if HFNotes.is_editor_only(self, entity):
+	if bool(_hf_notes().call("is_editor_only", self, entity)):
 		return true
 	return visgroup_system != null and visgroup_system.is_left_out_of_bake(entity)
 
@@ -4396,9 +4657,9 @@ func _stays_in_the_editor(entity: Node) -> bool:
 ## The class need not be spatial. `logic_timer` names `Timer`, which is a `Node`,
 ## and a `Node3D` only test shipped every timer as its editor marker (#826).
 func _playtest_node_for_entity(entity: Node3D) -> Node:
-	if not (entity is DraftEntity):
+	if not _is_draft_entity(entity):
 		return null
-	var draft := entity as DraftEntity
+	var draft := entity
 	var key: String = draft.entity_class if draft.entity_class != "" else draft.entity_type
 	if key == "":
 		return null
@@ -4481,7 +4742,8 @@ func _playtest_node_for_entity(entity: Node3D) -> Node:
 ## listed under a LevelRoot, so a shipped marker kept none of its values and a
 ## relay's Fire Once was lost on the way to the game (#1209). A value the level
 ## does not store goes in at the class default, as it does on a built node.
-func _shipped_entity_data(draft: DraftEntity) -> Dictionary:
+func _shipped_entity_data(draft: Node3D) -> Dictionary:
+	var prop_utils := _hf_entity_prop_utils()
 	var data: Dictionary = draft.entity_data.duplicate(true)
 	var key: String = draft.entity_class if draft.entity_class != "" else draft.entity_type
 	for prop in get_entity_definition(key).get("properties", []):
@@ -4489,7 +4751,7 @@ func _shipped_entity_data(draft: DraftEntity) -> Dictionary:
 			continue
 		var declared := str(prop.get("name", ""))
 		if declared != "" and not data.has(declared):
-			data[declared] = HFEntityPropUtils.coerce_default(
+			data[declared] = prop_utils.coerce_default(
 				str(prop.get("type", "")), prop["default"]
 			)
 	return data
@@ -4506,8 +4768,9 @@ func _shipped_entity_data(draft: DraftEntity) -> Dictionary:
 ## stores nothing for it, and skipping it shipped the engine's own default
 ## instead: a `logic_timer` that never started (#835).
 func _apply_entity_properties_to_node(
-	node: Node, draft: DraftEntity, definition: Dictionary
+	node: Node, draft: Node3D, definition: Dictionary
 ) -> void:
+	var prop_utils := _hf_entity_prop_utils()
 	var declared_props = definition.get("properties", [])
 	if not (declared_props is Array):
 		return
@@ -4527,7 +4790,7 @@ func _apply_entity_properties_to_node(
 		if draft.entity_data.has(declared):
 			value = draft.entity_data[declared]
 		elif prop.has("default"):
-			value = HFEntityPropUtils.coerce_default(str(prop.get("type", "")), prop["default"])
+			value = prop_utils.coerce_default(str(prop.get("type", "")), prop["default"])
 		else:
 			continue
 		node.set(target, _entity_property_value(definition, declared, value))
@@ -4592,7 +4855,7 @@ func _own_tree(node: Node, scene_owner: Node) -> void:
 func _resolve_playtest_spawn(request: Dictionary = {}) -> Dictionary:
 	var spawn: Node3D = null
 	var spawn_yaw := 0.0
-	var offset := Vector3(0, HFSpawnSystem.PLAYER_HEIGHT / 2.0, 0)
+	var offset := Vector3(0, _PLAYTEST_PLAYER_HEIGHT / 2.0, 0)
 	if request.get("spawn_position") is Vector3:
 		return {
 			"position": (request["spawn_position"] as Vector3) + offset,
@@ -4602,11 +4865,11 @@ func _resolve_playtest_spawn(request: Dictionary = {}) -> Dictionary:
 		spawn = spawn_system.get_active_spawn()
 	if not spawn:
 		for node in _iter_pick_nodes():
-			if node is DraftEntity:
-				var draft_entity := node as DraftEntity
-				var ec := draft_entity.entity_class
+			if _is_draft_entity(node):
+				var draft_entity := node as Node3D
+				var ec := str(draft_entity.entity_class)
 				if ec == "":
-					ec = draft_entity.entity_type
+					ec = str(draft_entity.entity_type)
 				if ec == "player_start":
 					spawn = draft_entity
 					break
@@ -4614,7 +4877,7 @@ func _resolve_playtest_spawn(request: Dictionary = {}) -> Dictionary:
 	var found_spawn := spawn != null
 	if found_spawn:
 		spawn_pos = (spawn.global_position if spawn.is_inside_tree() else spawn.position)
-		if spawn is DraftEntity:
+		if _is_draft_entity(spawn):
 			spawn_yaw = deg_to_rad(float(spawn.entity_data.get("angle", 0.0)))
 	# A spawn marker is the player's feet. `HFSpawnSystem` builds its test capsule
 	# at `pos + PLAYER_HEIGHT / 2` and puts a marker at
@@ -4641,7 +4904,7 @@ func _make_playtest_player() -> Node3D:
 		custom.free()
 	var player := CharacterBody3D.new()
 	player.name = "PlaytestPlayer"
-	player.set_script(PlaytestFPS)
+	player.set_script(_playtest_fps_script())
 	return player
 
 
@@ -4663,7 +4926,7 @@ func _playtest_existing_player() -> Node3D:
 ## down by half a player so its capsule sits where the debug one's did.
 func _playtest_pose_position(player: Node3D, position: Vector3) -> Vector3:
 	if playtest_player_feet_at_origin and player.scene_file_path != "":
-		return position - Vector3(0, HFSpawnSystem.PLAYER_HEIGHT * 0.5, 0)
+		return position - Vector3(0, _PLAYTEST_PLAYER_HEIGHT * 0.5, 0)
 	return position
 
 
@@ -4672,7 +4935,7 @@ func _playtest_pose_position(player: Node3D, position: Vector3) -> Vector3:
 # ===========================================================================
 
 
-func get_material_manager() -> MaterialManager:
+func get_material_manager() -> Node:
 	return material_manager
 
 
@@ -4707,6 +4970,7 @@ func set_materials(materials: Array) -> void:
 				)
 			)
 	material_manager.materials = typed
+	material_manager.sync_material_paths()
 	_refresh_brush_previews()
 
 
@@ -4763,6 +5027,7 @@ func remove_materials_from_palette(indices: Array) -> int:
 			moved.append(kept.size())
 			kept.append(material_manager.materials[i])
 	material_manager.materials = kept
+	material_manager.sync_material_paths()
 	_apply_material_index_map(moved)
 	_refresh_brush_previews()
 	material_list_changed.emit()
@@ -4852,7 +5117,8 @@ func add_prototype_materials() -> int:
 	if not material_manager:
 		_setup_material_manager()
 	begin_signal_batch()
-	var count := HFPrototypeTextures.load_all_into(material_manager)
+	var count: int = _hf_prototype_textures().load_all_into(material_manager)
+	material_manager.sync_material_paths()
 	_refresh_brush_previews()
 	end_signal_batch()
 	material_list_changed.emit()
@@ -4875,6 +5141,7 @@ func add_materials_to_palette(materials: Array) -> int:
 		material_manager.add_material(material)
 		count += 1
 	if count > 0:
+		material_manager.sync_material_paths()
 		_refresh_brush_previews()
 		material_list_changed.emit()
 	return count
@@ -4920,6 +5187,15 @@ func _ensure_child_nodes() -> void:
 	_setup_committed()
 	_setup_entities_container()
 	_setup_decals_container()
+	if _should_use_runtime_fast_path(_should_initialize_editor_systems(), _has_baked_geometry()):
+		# Bind existing helper nodes by reference without compiling or creating
+		# editor-only managers during a runtime playtest.
+		brush_manager = get_node_or_null("BrushManager")
+		material_manager = get_node_or_null("MaterialManager")
+		baker = get_node_or_null("Baker")
+		surface_paint = get_node_or_null("SurfacePaint")
+		_setup_paint_system()
+		return
 	_setup_manager()
 	_setup_material_manager()
 	_setup_baker()
@@ -5013,113 +5289,84 @@ func _setup_decals_container() -> void:
 
 
 func _setup_manager() -> void:
-	brush_manager = get_node_or_null("BrushManager") as BrushManager
+	brush_manager = get_node_or_null("BrushManager")
 	if not brush_manager:
-		brush_manager = BrushManager.new()
+		brush_manager = _brush_manager_script().new()
 		brush_manager.name = "BrushManager"
 		add_child(brush_manager)
 		_assign_owner(brush_manager)
 
 
 func _setup_material_manager() -> void:
-	material_manager = get_node_or_null("MaterialManager") as MaterialManager
+	material_manager = get_node_or_null("MaterialManager")
 	if not material_manager:
-		material_manager = MaterialManager.new()
+		material_manager = _material_manager_script().new()
 		material_manager.name = "MaterialManager"
 		add_child(material_manager)
 		_assign_owner(material_manager)
-	if Engine.is_editor_hint() and material_manager.materials.is_empty():
-		HFPrototypeTextures.load_all_into(material_manager)
+	# Recover surviving material slots in place before ever considering prototypes.
+	var scene_path := ""
+	if owner != null and owner.scene_file_path != "":
+		scene_path = owner.scene_file_path
+	elif Engine.is_editor_hint():
+		var edited_root := EditorInterface.get_edited_scene_root()
+		if edited_root != null and (edited_root == self or edited_root.is_ancestor_of(self)):
+			scene_path = edited_root.scene_file_path
+	if material_manager.materials.is_empty() or material_manager.materials.size() < material_manager.material_paths.size():
+		var rec: Dictionary = material_manager.recover_missing_materials(scene_path)
+		var rec_n := int(rec.get("recovered", 0))
+		var miss: PackedStringArray = rec.get("missing", PackedStringArray())
+		if rec_n > 0 or not miss.is_empty():
+			HFLog.warn(
+				"MaterialManager recovered %d slot(s) via %s; missing: %s"
+				% [rec_n, str(rec.get("source", "")), ", ".join(miss) if not miss.is_empty() else "none"]
+			)
+	elif not material_manager.materials.is_empty() and material_manager.material_paths.size() != material_manager.materials.size():
+		material_manager.sync_material_paths()
+	# Safety lock: never overwrite an existing level's palette with 150 arrow prototypes.
+	var has_existing_brushes := (
+		(draft_brushes_node != null and draft_brushes_node.get_child_count() > 0)
+		or (pending_node != null and pending_node.get_child_count() > 0)
+		or (committed_node != null and committed_node.get_child_count() > 0)
+	)
+	if Engine.is_editor_hint() and material_manager.materials.is_empty() and material_manager.material_paths.is_empty():
+		if not has_existing_brushes:
+			_hf_prototype_textures().load_all_into(material_manager)
+		else:
+			HFLog.warn(
+				"MaterialManager palette is empty on a level that already has brushes — skipping prototype auto-load to protect face assignments."
+			)
 
 
 func _setup_baker() -> void:
-	baker = get_node_or_null("Baker") as Baker
+	baker = get_node_or_null("Baker")
 	if not baker:
-		baker = Baker.new()
+		baker = _baker_script().new()
 		baker.name = "Baker"
 		add_child(baker)
 		_assign_owner(baker)
 
 
 func _setup_surface_paint() -> void:
-	surface_paint = get_node_or_null("SurfacePaint") as SurfacePaint
+	surface_paint = get_node_or_null("SurfacePaint")
 	if not surface_paint:
-		surface_paint = SurfacePaint.new()
+		surface_paint = _surface_paint_script().new()
 		surface_paint.name = "SurfacePaint"
 		add_child(surface_paint)
 		_assign_owner(surface_paint)
 
 
 func _setup_paint_system() -> void:
-	paint_layers = get_node_or_null("PaintLayers") as HFPaintLayerManager
-	if not paint_layers:
-		paint_layers = HFPaintLayerManager.new()
-		paint_layers.name = "PaintLayers"
-		add_child(paint_layers)
-		_assign_owner(paint_layers)
-	_sync_paint_grid_from_root()
-	if paint_layers.layers.is_empty():
-		paint_layers.create_layer(&"layer_0", grid_plane_origin.y)
-
+	# 2D Floor Paint is decoupled from LevelRoot: only adopt existing legacy
+	# nodes if present in a scene file; never preload or instantiate paint/*.gd.
+	paint_layers = get_node_or_null("PaintLayers")
 	generated_node = get_node_or_null("Generated") as Node3D
-	if not generated_node:
-		generated_node = Node3D.new()
-		generated_node.name = "Generated"
-		add_child(generated_node)
-		_assign_owner(generated_node)
-	generated_floors = generated_node.get_node_or_null("Floors") as Node3D
-	if not generated_floors:
-		generated_floors = Node3D.new()
-		generated_floors.name = "Floors"
-		generated_node.add_child(generated_floors)
-		_assign_owner(generated_floors)
-	generated_walls = generated_node.get_node_or_null("Walls") as Node3D
-	if not generated_walls:
-		generated_walls = Node3D.new()
-		generated_walls.name = "Walls"
-		generated_node.add_child(generated_walls)
-		_assign_owner(generated_walls)
-	generated_heightmap_floors = generated_node.get_node_or_null("HeightmapFloors") as Node3D
-	if not generated_heightmap_floors:
-		generated_heightmap_floors = Node3D.new()
-		generated_heightmap_floors.name = "HeightmapFloors"
-		generated_node.add_child(generated_heightmap_floors)
-		_assign_owner(generated_heightmap_floors)
-	generated_region_overlay = generated_node.get_node_or_null("RegionOverlay") as MeshInstance3D
-	if not generated_region_overlay:
-		generated_region_overlay = MeshInstance3D.new()
-		generated_region_overlay.name = "RegionOverlay"
-		generated_region_overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		generated_node.add_child(generated_region_overlay)
-		_assign_owner(generated_region_overlay)
-	if generated_region_overlay.mesh == null:
-		# An ArrayMesh with no surfaces: nothing is drawn until a region is painted,
-		# but a MeshInstance3D with no mesh at all warns in the Scene dock for the
-		# life of the level (#774). Outside the branch above on purpose, so a level
-		# saved before this stops warning as soon as it is opened.
-		generated_region_overlay.mesh = ArrayMesh.new()
-
-	paint_tool = get_node_or_null("PaintTool") as HFPaintTool
-	if not paint_tool:
-		paint_tool = HFPaintTool.new()
-		paint_tool.name = "PaintTool"
-		add_child(paint_tool)
-		_assign_owner(paint_tool)
-	paint_tool.layer_manager = paint_layers
-	if not paint_tool.stroke_committed.is_connected(_on_paint_stroke_committed):
-		paint_tool.stroke_committed.connect(_on_paint_stroke_committed)
-	if not paint_tool.geometry:
-		paint_tool.geometry = HFGeometrySynth.new()
-	if not paint_tool.reconciler:
-		paint_tool.reconciler = HFGeneratedReconciler.new()
-	if not paint_tool.heightmap_synth:
-		paint_tool.heightmap_synth = HFHeightmapSynth.new()
-	paint_tool.reconciler.floors_root = generated_floors
-	paint_tool.reconciler.walls_root = generated_walls
-	paint_tool.reconciler.heightmap_floors_root = generated_heightmap_floors
-	paint_tool.reconciler.owner = _get_editor_owner()
-	if not paint_tool.reconciler.chunks_reconciled.is_connected(_on_paint_chunks_reconciled):
-		paint_tool.reconciler.chunks_reconciled.connect(_on_paint_chunks_reconciled)
+	if generated_node:
+		generated_floors = generated_node.get_node_or_null("Floors") as Node3D
+		generated_walls = generated_node.get_node_or_null("Walls") as Node3D
+		generated_heightmap_floors = generated_node.get_node_or_null("HeightmapFloors") as Node3D
+		generated_region_overlay = generated_node.get_node_or_null("RegionOverlay") as MeshInstance3D
+	paint_tool = get_node_or_null("PaintTool")
 
 
 func _on_paint_stroke_committed(changed_cell_count: int) -> void:
@@ -5136,10 +5383,8 @@ func _on_paint_chunks_reconciled(chunk_ids: Array[Vector2i]) -> void:
 
 
 func _sync_paint_grid_from_root() -> void:
-	if not paint_layers:
+	if not paint_layers or not paint_layers.base_grid:
 		return
-	if not paint_layers.base_grid:
-		paint_layers.base_grid = HFPaintGrid.new()
 	var cell_size = max(_grid_snap, 0.1)
 	paint_layers.base_grid.cell_size = cell_size
 	paint_layers.base_grid.origin = global_position
@@ -5175,9 +5420,11 @@ func _setup_highlight() -> void:
 	hover_highlight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# A wireframe BoxMesh reveals the two render triangles on every quad. Draw
 	# the twelve semantic box edges explicitly so hover remains a quiet outline.
-	hover_highlight.mesh = HFOutlineUtil.line_mesh(HFOutlineUtil.box_lines())
+	var outline_util := _hf_outline_util()
+	var overlay_colors := _hf_overlay_colors()
+	hover_highlight.mesh = outline_util.line_mesh(outline_util.box_lines())
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = HFOverlayColors.get_color(HFOverlayColors.HOVER)
+	mat.albedo_color = overlay_colors.get_color(overlay_colors.HOVER)
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.no_depth_test = true
@@ -5193,8 +5440,9 @@ func _setup_highlight() -> void:
 ## asks for them only when a colour drawn on them changed.
 func refresh_overlay_colors(brushes: bool = true) -> void:
 	if hover_highlight and hover_highlight.material_override is StandardMaterial3D:
+		var overlay_colors := _hf_overlay_colors()
 		var hover_mat := hover_highlight.material_override as StandardMaterial3D
-		hover_mat.albedo_color = HFOverlayColors.get_color(HFOverlayColors.HOVER)
+		hover_mat.albedo_color = overlay_colors.get_color(overlay_colors.HOVER)
 	if cordon_wireframe:
 		update_cordon_visual()
 	if not brushes:
@@ -5216,7 +5464,7 @@ func highlight_hovered_face(camera: Camera3D, mouse_pos: Vector2, color: Color) 
 		return false
 	# Use the same eligibility, visibility, broad phase, and exact face test as
 	# click selection so hover never promises a face that cannot be selected.
-	var hit := brush_system.pick_face(camera, mouse_pos) if brush_system else {}
+	var hit: Dictionary = brush_system.pick_face(camera, mouse_pos) if brush_system else {}
 	if hit.is_empty():
 		clear_face_hover_highlight()
 		return false
@@ -5440,15 +5688,91 @@ func request_remote_reload() -> void:
 
 ## `request` is what the launch asked this run to do differently from the scene,
 ## from `HFPlaytestRequest.consume()`.
+func should_runtime_playtest_rebake(request: Dictionary = {}) -> bool:
+	if bool(request.get("force_runtime_bake", false)):
+		return true
+	if request.get("cordon") is AABB:
+		return true
+	if baked_container == null or not is_instance_valid(baked_container) or baked_container.get_child_count() <= 0:
+		return true
+	if pending_node != null and is_instance_valid(pending_node) and pending_node.get_child_count() > 0:
+		return true
+	if bake_system != null and bake_system.has_method("compute_geometry_fingerprint"):
+		if baked_container.has_meta(BAKED_GEO_HASH_META):
+			if int(baked_container.get_meta(BAKED_GEO_HASH_META)) != int(bake_system.compute_geometry_fingerprint()):
+				return true
+	return false
+
+
+func _disable_stale_lightmaps_for_playtest(geo_just_rebaked: bool) -> int:
+	var disabled := 0
+	var tree := get_tree()
+	var search_root: Node = tree.current_scene if (tree != null and tree.current_scene != null) else get_parent()
+	if search_root == null:
+		search_root = self
+	var lm_nodes: Array[Node] = []
+	if search_root is LightmapGI:
+		lm_nodes.append(search_root)
+	lm_nodes.append_array(search_root.find_children("*", "LightmapGI", true, false))
+	var baked_time := 0
+	if baked_container != null and is_instance_valid(baked_container) and baked_container.has_meta(BAKED_TIME_META):
+		baked_time = int(baked_container.get_meta(BAKED_TIME_META))
+	for node in lm_nodes:
+		var lgi := node as LightmapGI
+		if lgi == null or lgi.light_data == null:
+			continue
+		if geo_just_rebaked:
+			lgi.light_data = null
+			disabled += 1
+			_log("Playtest: temporarily disabled LightmapGI (%s) after runtime geometry rebuild; re-bake lightmap to refresh" % lgi.name)
+			continue
+		if baked_time > 0:
+			var lmp := lgi.light_data.resource_path
+			if lmp != "":
+				var abs_lmp := ProjectSettings.globalize_path(lmp)
+				if FileAccess.file_exists(abs_lmp):
+					var lm_mtime := int(FileAccess.get_modified_time(abs_lmp))
+					if lm_mtime > 0 and baked_time > lm_mtime + 2:
+						var msg := "HammerForge: LightmapGI (%s) .lmbake is older than BakedGeometry; re-bake lightmap in editor to refresh (keeping light_data intact)." % lgi.name
+						push_warning(msg)
+						_log(msg)
+	return disabled
+
+
+func _sync_stale_bake_for_debug_run() -> void:
+	if Engine.is_editor_hint() or not is_inside_tree():
+		return
+	var has_baked := (
+		baked_container != null
+		and is_instance_valid(baked_container)
+		and baked_container.get_child_count() > 0
+	)
+	if has_baked:
+		baked_container.visible = true
+		if draft_brushes_node:
+			draft_brushes_node.visible = false
+		if pending_node:
+			pending_node.visible = false
+		if should_runtime_playtest_rebake({}):
+			var msg := "HammerForge: BakedGeometry may be out of date with DraftBrushes; re-bake in editor if needed (keeping existing BakedGeometry & LightmapGI intact)."
+			push_warning(msg)
+			_log(msg)
+		_disable_stale_lightmaps_for_playtest(false)
+		return
+	_log("Debug run: no BakedGeometry found — building runtime geometry")
+	await bake(true, true)
+	if baked_container:
+		baked_container.visible = true
+		if draft_brushes_node:
+			draft_brushes_node.visible = false
+		if pending_node:
+			pending_node.visible = false
+	_disable_stale_lightmaps_for_playtest(false)
+
+
 func _start_playtest(request: Dictionary = {}) -> void:
 	_log("Starting Playtest...")
 
-	if draft_brushes_node:
-		draft_brushes_node.visible = true
-	if pending_node:
-		pending_node.visible = true
-	if subtract_preview and subtract_preview.has_method("sync_visibility"):
-		subtract_preview.sync_visibility()
 	if entities_node:
 		for entity in entities_node.get_children():
 			if entity.has_method("_clear_preview"):
@@ -5459,19 +5783,52 @@ func _start_playtest(request: Dictionary = {}) -> void:
 	# The selected area alone: an extra cordon the scene holds would add its own
 	# rooms to the run, and a first cordon the scene keeps switched off would
 	# leave the area out.
-	if request.get("cordon") is AABB:
-		cordon_enabled = true
-		cordon_aabb = request["cordon"]
-		cordon_extra_aabbs = []
-		cordon_active = []
-	await bake(true, true)
+	var is_plain_f6 := request.is_empty()
+	var has_baked := (
+		baked_container != null
+		and is_instance_valid(baked_container)
+		and baked_container.get_child_count() > 0
+	)
+	var need_bake := should_runtime_playtest_rebake(request)
+	var geo_just_rebaked := bool(request.get("geo_rebaked", false)) or need_bake
+	if is_plain_f6 and has_baked:
+		# Plain F6 on a scene with auto_spawn_player=true must preserve existing
+		# BakedGeometry and LightmapGI just like _sync_stale_bake_for_debug_run().
+		if need_bake:
+			var stale_msg := "HammerForge: F6 detected stale BakedGeometry (%s); keeping existing BakedGeometry & LightmapGI intact (re-bake in editor if needed)." % playtest_rebake_reason(request)
+			push_warning(stale_msg)
+			_log(stale_msg)
+		need_bake = false
+		geo_just_rebaked = false
+	if need_bake:
+		var reason := playtest_rebake_reason(request)
+		_log("Playtest: rebuilding runtime geometry (reason=%s)" % reason)
+		_ensure_runtime_systems()
+		if draft_brushes_node:
+			draft_brushes_node.visible = true
+		if pending_node:
+			pending_node.visible = true
+		if subtract_preview and subtract_preview.has_method("sync_visibility"):
+			subtract_preview.sync_visibility()
+		if request.get("cordon") is AABB:
+			cordon_enabled = true
+			cordon_aabb = request["cordon"]
+			cordon_extra_aabbs = []
+			cordon_active = []
+		await bake(true, true)
+	else:
+		_log("Playtest: reusing baked geometry (skipping runtime re-bake)")
+
 	if baked_container:
+		baked_container.visible = true
 		if draft_brushes_node:
 			draft_brushes_node.visible = false
 		if pending_node:
 			pending_node.visible = false
 		if subtract_preview and subtract_preview.has_method("sync_visibility"):
 			subtract_preview.sync_visibility()
+
+	_disable_stale_lightmaps_for_playtest(geo_just_rebaked)
 
 	var pose := _resolve_playtest_spawn(request)
 	# After the spawn, because a `player_start` is found by its marker.
@@ -5500,9 +5857,12 @@ func _light_like_a_playtest_export() -> void:
 	var world := get_world_3d()
 	if find_level_environment() == null and (world == null or world.environment == null):
 		add_child(_playtest_environment())
-	var tree := get_tree()
-	var scene: Node = tree.current_scene if tree and tree.current_scene else self
-	if scene.find_children("*", "Light3D", true, false).is_empty():
+	var has_light := false
+	for place in _playtest_scene_roots():
+		if place is Light3D or not place.find_children("*", "Light3D", true, false).is_empty():
+			has_light = true
+			break
+	if not has_light:
 		add_child(_playtest_sun())
 
 
@@ -5560,8 +5920,8 @@ func _run_entities_as_nodes() -> void:
 		swapped = true
 	# The bake wired the dispatcher to the markers.
 	if swapped and baked_container:
-		var dispatcher := baked_container.get_node_or_null("HFIODispatcher") as HFIORuntime
-		if dispatcher:
+		var dispatcher := baked_container.get_node_or_null("HFIODispatcher")
+		if dispatcher and dispatcher.has_method("wire"):
 			dispatcher.wire()
 
 
@@ -5571,19 +5931,39 @@ func _run_entities_as_nodes() -> void:
 
 
 func create_floor() -> void:
-	var temp_floor = get_node_or_null("TempFloor") as CSGBox3D
-	if not temp_floor:
-		temp_floor = CSGBox3D.new()
-		temp_floor.name = "TempFloor"
-		add_child(temp_floor)
-	# Not only when it is new: a floor that came back with the root after an undo
-	# lost its owner on the way out of the tree. Only when it has none, so a level
-	# inside an instanced scene keeps the instance's ownership.
-	if temp_floor.owner == null:
-		_assign_owner(temp_floor)
-	temp_floor.size = Vector3(1024, 16, 1024)
-	temp_floor.position = Vector3(0, -8, 0)
-	temp_floor.use_collision = true
+	_ensure_child_nodes()
+	var floor_size := Vector3(64.0, 1.0, 64.0)
+	var floor_center := Vector3(0.0, -0.5, 0.0)
+	var existing: DraftBrush = null
+	if draft_brushes_node != null:
+		for child in draft_brushes_node.get_children():
+			if child is DraftBrush and bool(child.get_meta(&"_hf_default_floor", false)):
+				existing = child as DraftBrush
+				break
+	if existing != null and is_instance_valid(existing):
+		existing.size = floor_size
+		existing.position = floor_center
+		existing.operation = CSGShape3D.OPERATION_UNION
+		if existing.owner == null:
+			_assign_owner(existing)
+		existing.rebuild_preview()
+		return
+	var created: Variant = create_brush_from_info({
+		"shape": DraftBrush.BrushShape.BOX,
+		"size": floor_size,
+		"center": floor_center,
+		"operation": CSGShape3D.OPERATION_UNION,
+		"brush_id": _next_brush_id(),
+	})
+	var floor_brush: DraftBrush = created as DraftBrush
+	if floor_brush == null and draft_brushes_node != null and draft_brushes_node.get_child_count() > 0:
+		var last := draft_brushes_node.get_child(draft_brushes_node.get_child_count() - 1)
+		if last is DraftBrush:
+			floor_brush = last as DraftBrush
+	if floor_brush != null and is_instance_valid(floor_brush):
+		floor_brush.set_meta(&"_hf_default_floor", true)
+		if floor_brush.owner == null:
+			_assign_owner(floor_brush)
 
 
 ## Create a starter level with floor, directional light, and player spawn.
@@ -5763,7 +6143,7 @@ func scene_contents_description() -> String:
 ## handed is structure the scene keeps either way: the containers, the managers,
 ## the floor and the sun.
 func _is_level_source(node: Node) -> bool:
-	return node is DraftBrush or node is DraftEntity
+	return node is DraftBrush or _is_draft_entity(node)
 
 
 func _assign_owner(node: Node) -> void:
@@ -6067,19 +6447,20 @@ static func screen_ray_to_y_plane(camera: Camera3D, mouse_pos: Vector2, y: float
 func _entity_pick_distance(entity: Node3D, ray_origin: Vector3, ray_dir: Vector3) -> float:
 	if not _is_pick_visible(entity):
 		return -1.0
+	var outline_util := _hf_outline_util()
 	# Use the same exact preview triangles as the native gizmo. AABB picking lets
 	# empty cone/custom/concave bounds steal clicks from real geometry behind it.
-	var triangles := HFOutlineUtil.visible_preview_collision_triangle_vertices(entity, Vector3.ONE)
+	var triangles: PackedVector3Array = outline_util.visible_preview_collision_triangle_vertices(entity, Vector3.ONE)
 	if not triangles.is_empty():
 		return _local_triangle_pick_distance(
 			triangles, entity.global_transform, ray_origin, ray_dir
 		)
 	# A deliberately hidden preview must not leave an invisible target. Truly
 	# geometry-less entities keep the same small marker used by the native gizmo.
-	if HFOutlineUtil.has_preview_geometry_descendant(entity):
+	if bool(outline_util.call("has_preview_geometry_descendant", entity)):
 		return -1.0
 	return _local_triangle_pick_distance(
-		HFOutlineUtil.box_triangle_vertices(Vector3.ONE),
+		outline_util.box_triangle_vertices(Vector3.ONE),
 		entity.global_transform,
 		ray_origin,
 		ray_dir
@@ -6101,9 +6482,10 @@ static func _local_triangle_pick_distance(
 	var local_dir := world_to_local.basis * ray_dir.normalized()
 	if local_dir.length_squared() <= 0.0000000001:
 		return -1.0
+	var face_selector := _face_selector()
 	var best_t := INF
 	for index in range(0, triangles.size() - 2, 3):
-		var t := FaceSelector._ray_triangle(
+		var t: float = face_selector._ray_triangle(
 			local_origin, local_dir, triangles[index], triangles[index + 1], triangles[index + 2]
 		)
 		if t >= 0.0 and t < best_t:

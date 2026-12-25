@@ -50,7 +50,35 @@ static func finish_extrude(plugin: Object, root: Node) -> void:
 			before.get("scope_ids", [])
 		)
 	elif not info.is_empty():
-		plugin._commit_brush_placement(root, info)
+		if bool(info.get("destructive_recess", false)):
+			_commit_destructive_recess(plugin, root, info)
+		else:
+			plugin._commit_brush_placement(root, info)
+
+
+static func _commit_destructive_recess(plugin: Object, root: Node, info: Dictionary) -> bool:
+	if root == null or not root.has_method("carve_with_brush"):
+		return false
+	var before_state: Dictionary = root.capture_state()
+	var carver = root.create_brush_from_info(info)
+	if carver == null:
+		return false
+	var carver_id := str(carver.brush_id)
+	var res = root.carve_with_brush(carver_id)
+	if res == null or not res.ok:
+		if root.get("brush_system") != null:
+			root.brush_system.delete_brush_by_id(carver_id)
+		if plugin.get("dock") != null and res != null:
+			plugin.dock.show_toast(res.user_text(), 1)
+		return false
+	HFUndoHelperType.commit_completed(
+		plugin._get_undo_redo(),
+		root,
+		"Extrude Recess",
+		before_state,
+		Callable(plugin, "_record_history")
+	)
+	return true
 
 
 static func handle_draw(

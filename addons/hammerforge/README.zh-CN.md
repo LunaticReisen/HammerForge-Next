@@ -3,10 +3,10 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 > 基于 **HammerForge**（`0.4.1-dev`，原作者 Shane Wall）深度重构的独立分支，继续采用 MIT 协议开源。
-> 独立语义化版本号：**`v0.3.2`** · 定位：**轻量化 Source 2 Hammer（Godot 4.7+ / 4.8 实测）**
+> 独立语义化版本号：**`v0.3.5`** · 定位：**轻量化 Source 2 Hammer（Godot 4.7+ / 4.8 实测）**
 
 > **📖 完整使用文档位于仓库根目录 `docs/guide/`**
-> - `docs/guide/USER_GUIDE.md` — `v0.3.2` 使用指南与一页纸快捷键速查
+> - `docs/guide/USER_GUIDE.md` — `v0.3.5` 使用指南与一页纸快捷键速查
 > - `docs/guide/VS_UPSTREAM_0.4.1.md` — 与上游 HammerForge `0.4.1-dev` 差异总览
 > - `docs/dev/FORK_CHANGES.md` · `docs/dev/UI_DESIGN_SYSTEM.md` — 开发者技术记录
 
@@ -24,7 +24,7 @@
 3. 挖空绘制时按 **`Shift+Z`** 一键穿透当前物体；按住 **`Shift`** 锁正形、**`Alt`** 中心外扩、**`Ctrl`** 临时反转吸附 / 绕过智能辅助线。
 4. 点击顶栏 **测试关卡（Test Level）** 一键自检、烘焙并试玩。
 
-## `v0.3.2` 核心亮点（相比上游 `0.4.1-dev`）
+## `v0.3.5` 核心亮点（相比上游 `0.4.1-dev`）
 
 - **原生 Godot 4.8 `EditorTheme` 与可分屏工作区**（`UV / 对象 / 材质 / 关卡` 上下/左右分屏与真原生浮窗）
 - **局部点阵网格**（零闪烁、按模式着色、物体模式自动隐藏）

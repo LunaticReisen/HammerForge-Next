@@ -33,6 +33,9 @@ static func toggle_mode(plugin: Object, root: Node) -> void:
 	if plugin._vertex_mode:
 		plugin._deactivate_external_tool()
 		if root and root.vertex_system:
+			var prefs = plugin.get("_user_prefs")
+			if prefs != null and prefs.has_method("get_pref"):
+				root.vertex_system.auto_merge_enabled = bool(prefs.get_pref("vertex_auto_merge", false))
 			root.vertex_system.clear_selection()
 			# Pass current brush selection
 			var brushes: Array = []
@@ -46,6 +49,9 @@ static func toggle_mode(plugin: Object, root: Node) -> void:
 			if plugin._vertex_drag_active:
 				root.vertex_system.cancel_drag()
 				plugin._vertex_drag_active = false
+			plugin._vertex_modal_grab = false
+			plugin._vertex_drag_axis_lock = 0
+			plugin._vertex_numeric_buffer = ""
 			root.vertex_system.clear_selection()
 			root.input_state.end_vertex_edit()
 		plugin._clear_vertex_overlay()
@@ -256,34 +262,65 @@ static func _committed(
 	return true
 
 
-static func merge_selected(plugin: Object, root: Node) -> bool:
+static func merge_selected_with_mode(plugin: Object, root: Node, mode: String = "center") -> bool:
 	var vs = root.vertex_system if root else null
 	if not vs:
 		return false
-	var brush_ids: Array = []
-	for brush_id in vs.selected_vertices:
-		if vs.selected_vertices[brush_id].size() >= 2:
-			brush_ids.append(brush_id)
-	if brush_ids.is_empty():
-		root.emit_signal(
-			"user_message", "Merge Vertices: select two or more vertices of one brush", 1
-		)
-		return false
+	var is_edge_mode: bool = int(vs.sub_mode) == int(vs.VertexSubMode.EDGE)
 	var snapshots: Dictionary = {}
-	for brush_id in brush_ids:
-		var merged: bool = vs.merge_vertices(brush_id, vs.selected_vertices[brush_id])
-		# Each merge snapshots only its own brush, and a refused one leaves its
-		# snapshot behind, so take it either way and keep the ones that merged.
-		var taken: Dictionary = vs.get_pre_op_snapshots()
-		if merged:
-			snapshots.merge(taken)
+	var did_edge_pair := false
+	var action_name := "Merge Vertices"
+	if is_edge_mode and vs.selected_edges is Dictionary and not vs.selected_edges.is_empty():
+		for bid in vs.selected_edges.keys():
+			var elist: Array = vs.selected_edges[bid]
+			if elist.size() == 2:
+				did_edge_pair = true
+				var ok_e: bool = vs.merge_two_edges(str(bid), elist[0], elist[1], mode)
+				var taken_e: Dictionary = vs.get_pre_op_snapshots()
+				if ok_e:
+					snapshots.merge(taken_e)
+					action_name = "Merge Edges"
+	if not did_edge_pair:
+		var brush_ids: Array = []
+		for brush_id in vs.selected_vertices:
+			if vs.selected_vertices[brush_id].size() >= 2:
+				brush_ids.append(brush_id)
+		if brush_ids.is_empty():
+			root.emit_signal(
+				"user_message", "Merge Vertices: select two or more vertices of one brush", 1
+			)
+			return false
+		for brush_id in brush_ids:
+			var merged: bool = vs.merge_vertices_mode(brush_id, vs.selected_vertices[brush_id], mode)
+			var taken: Dictionary = vs.get_pre_op_snapshots()
+			if merged:
+				snapshots.merge(taken)
 	vs.clear_selection()
 	if plugin._vertex_mode:
 		plugin._update_vertex_overlay(root, null)
 	if snapshots.is_empty():
 		return false
-	commit_op(plugin, root, snapshots, "Merge Vertices")
+	commit_op(plugin, root, snapshots, action_name)
+	plugin._update_hud_context()
+	if plugin.has_method("update_overlays"):
+		plugin.update_overlays()
 	return true
+
+
+static func merge_selected(plugin: Object, root: Node) -> bool:
+	return merge_selected_with_mode(plugin, root, "center")
+
+
+static func flatten_selected(
+	plugin: Object, root: Node, axis: int, target_mode: String = "avg"
+) -> bool:
+	var vs = root.vertex_system if root else null
+	if vs == null or not vs.has_selection():
+		if root:
+			root.emit_signal("user_message", "Flatten Vertices: select vertices or edges first", 1)
+		return false
+	var snapshots: Dictionary = vs.flatten_selected_axis(axis, target_mode)
+	return _committed(plugin, root, snapshots, "Flatten Vertices")
 
 
 ## Split Edge, from its key and from the palette and toolbar alike: a vertex at

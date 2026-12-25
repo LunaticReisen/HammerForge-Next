@@ -157,10 +157,9 @@ func build(parent: Control) -> void:
 	dock.layer_y_spin = dock._make_spin(-1000, 1000, 0.5, 0.0)
 	dock.height_scale_spin = dock._make_spin(0.1, 100, 0.1, 10.0)
 
-	# --- Heightmap section ---
+	# --- Heightmap section (hidden compat) ---
 	var hm_sec = hf_collapsible_section.create("Heightmap", false)
-	root_vbox.add_child(hm_sec)
-	dock._register_section(hm_sec, "Heightmap")
+	hidden_terrain_holder.add_child(hm_sec)
 	var hmc = hm_sec.get_content()
 
 	hmc.add_child(layer_row)
@@ -242,10 +241,9 @@ func build(parent: Control) -> void:
 	dock._sculpt_falloff_spin = dock._make_spin(0.0, 1.0, 0.1, 0.5)
 	hmc.add_child(dock._make_label_row("Falloff", dock._sculpt_falloff_spin))
 
-	# --- Blend & Terrain section ---
+	# --- Blend & Terrain section (hidden compat) ---
 	var blend_sec = hf_collapsible_section.create("Blend & Terrain", false)
-	root_vbox.add_child(blend_sec)
-	dock._register_section(blend_sec, "Blend & Terrain")
+	hidden_terrain_holder.add_child(blend_sec)
 	var bc = blend_sec.get_content()
 
 	dock._terrain_blend_btn = Button.new()
@@ -290,10 +288,9 @@ func build(parent: Control) -> void:
 	dock.terrain_slot_c_scale = slot_scales[2]
 	dock.terrain_slot_d_scale = slot_scales[3]
 
-	# --- Foliage & Scatter section ---
+	# --- Foliage & Scatter section (hidden compat) ---
 	var foliage_sec = hf_collapsible_section.create("Foliage & Scatter", false)
-	root_vbox.add_child(foliage_sec)
-	dock._register_section(foliage_sec, "Foliage & Scatter")
+	hidden_terrain_holder.add_child(foliage_sec)
 	var flc = foliage_sec.get_content()
 
 	dock.scatter_mesh_btn = Button.new()
@@ -367,10 +364,9 @@ func build(parent: Control) -> void:
 	scatter_btn_row.add_child(dock.scatter_clear_btn)
 	flc.add_child(scatter_btn_row)
 
-	# --- Regions section ---
+	# --- Regions section (hidden compat) ---
 	var region_sec = hf_collapsible_section.create("Regions", false)
-	root_vbox.add_child(region_sec)
-	dock._register_section(region_sec, "Regions")
+	hidden_terrain_holder.add_child(region_sec)
 	var rc = region_sec.get_content()
 
 	dock.region_enable = CheckBox.new()
@@ -985,14 +981,20 @@ func build(parent: Control) -> void:
 	surface_row.add_theme_constant_override("separation", 3)
 	dock.uv_link_btn = Button.new()
 	dock.uv_link_btn.text = "Link"
+	dock.uv_link_btn.clip_text = true
+	dock.uv_link_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	dock.uv_link_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	surface_row.add_child(dock.uv_link_btn)
 	dock.uv_unlink_btn = Button.new()
 	dock.uv_unlink_btn.text = "Unlink"
+	dock.uv_unlink_btn.clip_text = true
+	dock.uv_unlink_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	dock.uv_unlink_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	surface_row.add_child(dock.uv_unlink_btn)
 	dock.uv_select_group_btn = Button.new()
 	dock.uv_select_group_btn.text = "Select Group"
+	dock.uv_select_group_btn.clip_text = true
+	dock.uv_select_group_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	dock.uv_select_group_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	surface_row.add_child(dock.uv_select_group_btn)
 	auc.add_child(surface_row)
@@ -1032,9 +1034,10 @@ func build(parent: Control) -> void:
 	dock.surface_paint_texture.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(dock.surface_paint_texture)
 
-	# Keep high-frequency material & face tools at top; place collapsed Terrain & Scatter below.
+	# Keep high-frequency material & face tools at top; guard legacy hidden compat sections.
 	for terrain_sec in [hm_sec, blend_sec, foliage_sec, region_sec]:
-		root_vbox.move_child(terrain_sec, root_vbox.get_child_count() - 1)
+		if terrain_sec != null and terrain_sec.get_parent() == root_vbox:
+			root_vbox.move_child(terrain_sec, root_vbox.get_child_count() - 1)
 
 
 func connect_signals() -> void:
@@ -1054,22 +1057,7 @@ func connect_signals() -> void:
 		dock.heightmap_generate.pressed.connect(dock._on_heightmap_generate)
 	if dock.height_scale_spin:
 		dock.height_scale_spin.value_changed.connect(dock._on_height_scale_changed)
-	if dock._sculpt_raise_btn:
-		dock._sculpt_raise_btn.toggled.connect(
-			dock._on_sculpt_tool_toggled.bind(HFStroke.Tool.SCULPT_RAISE)
-		)
-	if dock._sculpt_lower_btn:
-		dock._sculpt_lower_btn.toggled.connect(
-			dock._on_sculpt_tool_toggled.bind(HFStroke.Tool.SCULPT_LOWER)
-		)
-	if dock._sculpt_smooth_btn:
-		dock._sculpt_smooth_btn.toggled.connect(
-			dock._on_sculpt_tool_toggled.bind(HFStroke.Tool.SCULPT_SMOOTH)
-		)
-	if dock._sculpt_flatten_btn:
-		dock._sculpt_flatten_btn.toggled.connect(
-			dock._on_sculpt_tool_toggled.bind(HFStroke.Tool.SCULPT_FLATTEN)
-		)
+	# Deprecated 2D Floor Paint sculpt signals removed (Floor Paint backend deprecated).
 	if dock._sculpt_strength_spin:
 		dock._sculpt_strength_spin.value_changed.connect(dock._on_sculpt_strength_changed)
 	if dock._sculpt_radius_spin:
@@ -1240,11 +1228,7 @@ func connect_signals() -> void:
 		dock.uv_select_group_btn.pressed.connect(dock._on_uv_select_group)
 	if dock.uv_apply_look_btn:
 		dock.uv_apply_look_btn.pressed.connect(dock._on_apply_picked_look)
-	# Scatter / foliage signals
-	if dock._terrain_blend_btn:
-		dock._terrain_blend_btn.toggled.connect(
-			dock._on_sculpt_tool_toggled.bind(HFStroke.Tool.BLEND)
-		)
+	# Deprecated 2D Floor Paint terrain blend signal removed.
 	if dock.scatter_mesh_btn:
 		dock.scatter_mesh_btn.pressed.connect(dock._on_scatter_mesh_pick)
 	if dock.scatter_preview_btn:

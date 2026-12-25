@@ -97,7 +97,7 @@ static func is_hidden_material(material: Variant) -> bool:
 	for tag in [rname, fname]:
 		if tag == "":
 			continue
-		if tag.contains("nodraw") or MAP_NAMES.has(tag):
+		if tag.contains("nodraw"):
 			return true
 	return false
 

@@ -2,21 +2,60 @@
 extends Node3D
 class_name DraftBrush
 
-const LevelRootType = preload("level_root.gd")
-const BrushShape = LevelRootType.BrushShape
-# Preloaded under their global names so the script parses before Godot has
-# registered the global classes, as on a fresh clone.
+const HFBrushShape = preload("hf_brush_shape.gd")
+const BrushShape = HFBrushShape.BrushShape
+# Keep FaceData typed because `@export var faces: Array[FaceData]` is required
+# for Godot scene serialization. All other heavy helpers are lazy-loaded so
+# runtime scenes do not compile editor-only scripts on load.
 @warning_ignore_start("shadowed_global_identifier")
-const PrefabFactory = preload("prefab_factory.gd")
 const FaceData = preload("face_data.gd")
-const MaterialManager = preload("material_manager.gd")
-const HFBrushEntity = preload("hf_brush_entity.gd")
-const HFSmoothing = preload("hf_smoothing.gd")
 @warning_ignore_restore("shadowed_global_identifier")
-const HFOutlineUtil = preload("hf_outline_util.gd")
-const HFOverlayColors = preload("hf_overlay_colors.gd")
-const HFFaceDirection = preload("hf_face_direction.gd")
-const HFBlendMaterialHelperType = preload("systems/hf_blend_material_helper.gd")
+
+static var _lazy_script_cache: Dictionary = {}
+
+
+static func _lazy_script(path: String) -> GDScript:
+	if _lazy_script_cache.has(path):
+		return _lazy_script_cache[path] as GDScript
+	var scr := load(path) as GDScript
+	_lazy_script_cache[path] = scr
+	return scr
+
+
+static func _prefab_factory() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/prefab_factory.gd")
+
+
+static func _hf_brush_entity() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/hf_brush_entity.gd")
+
+
+static func _hf_smoothing() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/hf_smoothing.gd")
+
+
+static func _hf_outline_util() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/hf_outline_util.gd")
+
+
+static func _hf_overlay_colors() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/hf_overlay_colors.gd")
+
+
+static func _hf_face_direction() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/hf_face_direction.gd")
+
+
+static func _hf_blend_material_helper() -> GDScript:
+	return _lazy_script("res://addons/hammerforge/systems/hf_blend_material_helper.gd")
+
+
+static func _is_editor_or_headless() -> bool:
+	return Engine.is_editor_hint() or (OS.has_feature("editor") and DisplayServer.get_name() == "headless")
+
+
+static func _should_skip_runtime_preview(editor_or_headless: bool) -> bool:
+	return not editor_or_headless
 
 @export var shape: int = BrushShape.BOX:
 	set = set_shape
@@ -102,6 +141,8 @@ var _drawing_for_neighbour := false
 
 
 func _ready() -> void:
+	if _should_skip_runtime_preview(_is_editor_or_headless()):
+		return
 	_ensure_mesh_instance()
 	# Every move has to reach the faces: a planar UV is taken in world space now,
 	# so a face that does not know where its brush is textures as though the brush
@@ -189,8 +230,16 @@ func _ensure_mesh_instance() -> void:
 		else:
 			mesh_instance = MeshInstance3D.new()
 			mesh_instance.name = "Mesh"
-			add_child(mesh_instance)
+			add_child(mesh_instance, false, Node.INTERNAL_MODE_BACK)
+	elif get_children(false).has(mesh_instance):
+		# Migrate legacy regular-child meshes to internal mode so Godot hides
+		# the yellow selection AABB box on brushes without affecting other nodes.
+		var prev_xform := mesh_instance.transform
+		remove_child(mesh_instance)
+		add_child(mesh_instance, false, Node.INTERNAL_MODE_BACK)
+		mesh_instance.transform = prev_xform
 
+	mesh_instance.owner = null
 	mesh_instance.set_meta(BASE_MESH_MARKER_META, true)
 	for candidate in private_base_meshes:
 		if candidate != mesh_instance:
@@ -199,6 +248,24 @@ func _ensure_mesh_instance() -> void:
 		_discard_private_visual(legacy_base_mesh)
 	if mesh_instance.name != &"Mesh":
 		mesh_instance.name = "Mesh"
+
+
+func get_local_geometry_aabb() -> AABB:
+	var box := AABB()
+	var seeded := false
+	for face in faces:
+		if face == null:
+			continue
+		for corner in face.local_verts:
+			if seeded:
+				box = box.expand(corner)
+			else:
+				box = AABB(corner, Vector3.ZERO)
+				seeded = true
+	if seeded:
+		return box
+	var abs_sz := size.abs()
+	return AABB(-abs_sz * 0.5, abs_sz)
 
 
 func get_faces() -> Array:
@@ -393,7 +460,7 @@ func refresh_editor_look() -> void:
 
 
 func _refresh_preview_visuals() -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or (_should_skip_runtime_preview(_is_editor_or_headless()) and mesh_instance == null):
 		return
 	_ensure_mesh_instance()
 	# Custom/painted geometry needs its surfaces rebuilt so material changes are
@@ -406,7 +473,7 @@ func _refresh_preview_visuals() -> void:
 
 
 func _update_visuals() -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or (_should_skip_runtime_preview(_is_editor_or_headless()) and mesh_instance == null):
 		return
 	_ensure_mesh_instance()
 	var build = _build_base_mesh()
@@ -455,7 +522,8 @@ func rebuild_preview(base_mesh: Mesh = null, mesh_scale: Vector3 = Vector3.ONE) 
 	# The bake's shading: this brush's faces, and the smoothed faces of the
 	# brushes it touches, placed in its own space, so a join between two brushes
 	# in one group shades as the bake shades it (#1429, #1625).
-	var shading := HFSmoothing.new()
+	var smoothing_script := _hf_smoothing()
+	var shading = smoothing_script.new()
 	var handles: Dictionary = {}
 	var cut := operation == CSGShape3D.OPERATION_SUBTRACTION
 	_smooths_any = false
@@ -494,7 +562,8 @@ func rebuild_preview(base_mesh: Mesh = null, mesh_scale: Vector3 = Vector3.ONE) 
 		var group = groups[key]
 		var prev_vert_count: int = (group["verts"] as PackedVector3Array).size()
 		var face_colors: PackedColorArray = tri.get("colors", PackedColorArray())
-		var force_blend_colors: bool = mat != null and HFBlendMaterialHelperType.is_blend_material(mat)
+		var blend_helper := _hf_blend_material_helper()
+		var force_blend_colors: bool = mat != null and blend_helper != null and bool(blend_helper.call("is_blend_material", mat))
 		var face_has_colors: bool = face_colors.size() == verts.size() and not verts.is_empty()
 		if (face_has_colors or force_blend_colors) and not bool(group["has_colors"]):
 			var g_colors: PackedColorArray = group["colors"]
@@ -502,7 +571,7 @@ func rebuild_preview(base_mesh: Mesh = null, mesh_scale: Vector3 = Vector3.ONE) 
 				g_colors.append(Color(0.0, 0.0, 0.0, 1.0))
 			group["colors"] = g_colors
 			group["has_colors"] = true
-		var smoothed := HFSmoothing.fan(shading.corner_normals(handles[face]))
+		var smoothed: PackedVector3Array = smoothing_script.call("fan", shading.corner_normals(handles[face]))
 		# A sculpted face's own normals, worked out over its grid, as the bake
 		# takes them. With only the face's normal the relief shaded flat (#1597).
 		var own: PackedVector3Array = tri.get("normals", PackedVector3Array())
@@ -564,7 +633,8 @@ func _touching_smoothed_brushes() -> Array:
 	var root := _level_root()
 	if root == null:
 		return out
-	var bounds := _world_face_bounds().grow(HFSmoothing.WELD * 2.0)
+	var smoothing_script := _hf_smoothing()
+	var bounds := _world_face_bounds().grow(float(smoothing_script.get("WELD")) * 2.0)
 	for node in root._iter_managed_brush_nodes():
 		if node == self or not (node is DraftBrush) or not is_instance_valid(node):
 			continue
@@ -573,7 +643,7 @@ func _touching_smoothed_brushes() -> Array:
 			continue
 		var smooths := false
 		for face in other.faces:
-			if HFSmoothing.smooths(face):
+			if bool(smoothing_script.call("smooths", face)):
 				smooths = true
 				break
 		if smooths and bounds.intersects(other._world_face_bounds()):
@@ -1365,19 +1435,19 @@ func _build_base_mesh() -> Dictionary:
 				size.z / max(0.1, torus_size.z)
 			)
 		BrushShape.PYRAMID:
-			mesh = PrefabFactory._pyramid_mesh(size, sides)
+			mesh = _prefab_factory()._pyramid_mesh(size, sides)
 		BrushShape.PRISM_TRI:
 			mesh = _build_prism_mesh(3)
 		BrushShape.PRISM_PENT:
 			mesh = _build_prism_mesh(5)
 		BrushShape.TETRAHEDRON:
-			mesh = _mesh_from_prefab_data(PrefabFactory._tetrahedron_data(), size)
+			mesh = _mesh_from_prefab_data(_prefab_factory()._tetrahedron_data(), size)
 		BrushShape.OCTAHEDRON:
-			mesh = _mesh_from_prefab_data(PrefabFactory._octahedron_data(), size)
+			mesh = _mesh_from_prefab_data(_prefab_factory()._octahedron_data(), size)
 		BrushShape.ICOSAHEDRON:
-			mesh = _mesh_from_prefab_data(PrefabFactory._icosahedron_data(), size)
+			mesh = _mesh_from_prefab_data(_prefab_factory()._icosahedron_data(), size)
 		BrushShape.DODECAHEDRON:
-			mesh = _mesh_from_prefab_data(PrefabFactory._dodecahedron_data(), size)
+			mesh = _mesh_from_prefab_data(_prefab_factory()._dodecahedron_data(), size)
 		_:
 			var fallback = BoxMesh.new()
 			fallback.size = size
@@ -1403,39 +1473,48 @@ func _build_wedge_mesh() -> ArrayMesh:
 		PackedInt32Array([0, 2, 5, 3]),
 		PackedInt32Array([2, 1, 4, 5]),
 	]
-	return PrefabFactory._mesh_from_faces(vertices, face_list)
+	return _prefab_factory()._mesh_from_faces(vertices, face_list)
 
 
 ## Single semantic outline source shared by idle hover and the native selection
 ## gizmo. Curved primitives use a few readable profiles; generated polyhedra
 ## keep real creases while dropping coplanar triangulation diagonals.
 func get_editor_outline_lines() -> PackedVector3Array:
+	var outline_util := _hf_outline_util()
 	var outline_size := normalized_size_for_shape(shape, size)
 	match shape:
 		BrushShape.BOX:
-			return HFOutlineUtil.box_lines(outline_size)
+			if not faces.is_empty():
+				var real_lines: PackedVector3Array = outline_util.biased_face_boundary_lines(faces, 0.0035)
+				if not real_lines.is_empty():
+					return real_lines
+			return outline_util.box_lines(outline_size)
 		BrushShape.CYLINDER:
-			return HFOutlineUtil.cylinder_lines(outline_size)
+			return outline_util.cylinder_lines(outline_size)
 		BrushShape.SPHERE:
-			return HFOutlineUtil.sphere_lines(outline_size)
+			return outline_util.sphere_lines(outline_size)
 		BrushShape.CONE:
-			return HFOutlineUtil.cone_lines(outline_size)
+			return outline_util.cone_lines(outline_size)
 		BrushShape.ELLIPSOID:
-			return HFOutlineUtil.ellipsoid_lines(outline_size)
+			return outline_util.ellipsoid_lines(outline_size)
 		BrushShape.CAPSULE:
-			return HFOutlineUtil.capsule_lines(outline_size)
+			return outline_util.capsule_lines(outline_size)
 		BrushShape.TORUS:
-			return HFOutlineUtil.torus_lines(outline_size)
+			return outline_util.torus_lines(outline_size)
 		BrushShape.PYRAMID:
-			return HFOutlineUtil.mesh_line_vertices(_generate_wire_mesh())
+			if not faces.is_empty():
+				var pyr_lines: PackedVector3Array = outline_util.biased_face_boundary_lines(faces, 0.0035)
+				if not pyr_lines.is_empty():
+					return pyr_lines
+			return outline_util.mesh_line_vertices(_generate_wire_mesh())
 		BrushShape.CUSTOM:
-			var custom_lines := HFOutlineUtil.semantic_face_lines(faces)
-			return custom_lines if not custom_lines.is_empty() else HFOutlineUtil.box_lines(size)
+			var custom_lines: PackedVector3Array = outline_util.biased_face_boundary_lines(faces, 0.0035)
+			return custom_lines if not custom_lines.is_empty() else outline_util.box_lines(size)
 		_:
-			var semantic_lines := HFOutlineUtil.semantic_face_lines(faces)
-			if not semantic_lines.is_empty():
-				return semantic_lines
-			return HFOutlineUtil.mesh_line_vertices(_generate_wire_mesh())
+			var real_default: PackedVector3Array = outline_util.biased_face_boundary_lines(faces, 0.0035)
+			if not real_default.is_empty():
+				return real_default
+			return outline_util.mesh_line_vertices(_generate_wire_mesh())
 
 
 func _build_prism_mesh(edge_count: int) -> ArrayMesh:
@@ -1443,7 +1522,7 @@ func _build_prism_mesh(edge_count: int) -> ArrayMesh:
 	var half_z = size.z * 0.5
 	var base: Array = []
 	var top: Array = []
-	var profile := PrefabFactory._regular_polygon_points(count, Vector2(size.x, size.y) * 0.5)
+	var profile: PackedVector2Array = _prefab_factory()._regular_polygon_points(count, Vector2(size.x, size.y) * 0.5)
 	for point in profile:
 		base.append(Vector3(point.x, point.y, -half_z))
 		top.append(Vector3(point.x, point.y, half_z))
@@ -1477,7 +1556,7 @@ func _build_prism_mesh(edge_count: int) -> ArrayMesh:
 func _mesh_from_prefab_data(data: Dictionary, target_size: Vector3) -> Mesh:
 	var vertices: Array = data.get("vertices", [])
 	var face_list: Array = data.get("faces", [])
-	var mesh = PrefabFactory._mesh_from_faces(vertices, face_list)
+	var mesh = _prefab_factory()._mesh_from_faces(vertices, face_list)
 	return _scale_mesh(mesh, target_size)
 
 
@@ -2039,15 +2118,22 @@ func _scale_vec3(value: Vector3, factor: Vector3) -> Vector3:
 	return Vector3(value.x * factor.x, value.y * factor.y, value.z * factor.z)
 
 
-func _resolve_material_manager() -> MaterialManager:
+static func _is_material_manager_node(node: Variant) -> bool:
+	if node == null or not (node is Node):
+		return false
+	var scr: Script = (node as Node).get_script()
+	return scr != null and scr.resource_path.ends_with("/material_manager.gd")
+
+
+func _resolve_material_manager() -> Node:
 	var current: Node = self
 	while current:
-		if current is MaterialManager:
-			return current as MaterialManager
+		if _is_material_manager_node(current):
+			return current
 		if current.has_method("get_material_manager"):
 			var mgr = current.call("get_material_manager")
-			if mgr is MaterialManager:
-				return mgr
+			if _is_material_manager_node(mgr):
+				return mgr as Node
 		current = current.get_parent()
 	return null
 
@@ -2056,11 +2142,11 @@ func _resolve_material_manager() -> MaterialManager:
 ## (#902). The editor material stands in for a palette slot here and nowhere
 ## else, and the translucent default only when nothing else does.
 func _material_for_face(
-	face: FaceData, material_manager: MaterialManager, include_paint: bool = true
+	face: FaceData, material_manager: Node, include_paint: bool = true
 ) -> Material:
 	# A clip is drawn in its own tint whatever its faces carry, so it never reads
 	# as geometry the player will see (#1409).
-	if HFBrushEntity.is_volume(self):
+	if bool(_hf_brush_entity().call("is_volume", self)):
 		return _default_material()
 	var mat := face.resolved_material(
 		material_manager, material_override, editor_material, include_paint
@@ -2086,13 +2172,15 @@ func _default_material() -> StandardMaterial3D:
 	if is_pending_cut():
 		return pending_cut_look()
 	var base := StandardMaterial3D.new()
+	var overlay_colors := _hf_overlay_colors()
+	var brush_entity := _hf_brush_entity()
 	# The glow is the fill's own colour, so a picked colour reads the same lit or
 	# in shadow.
 	if operation == CSGShape3D.OPERATION_SUBTRACTION:
-		base.albedo_color = HFOverlayColors.get_color(HFOverlayColors.SUBTRACTIVE_BRUSH)
+		base.albedo_color = overlay_colors.get_color(overlay_colors.SUBTRACTIVE_BRUSH)
 		base.emission_energy_multiplier = 0.2
 	else:
-		base.albedo_color = HFOverlayColors.get_color(HFOverlayColors.ADDITIVE_BRUSH)
+		base.albedo_color = overlay_colors.get_color(overlay_colors.ADDITIVE_BRUSH)
 		base.emission_energy_multiplier = 0.1
 	# A brush entity's look is a Settings colour as well, so High Contrast and a
 	# mapper's own picks reach it (#1760).
@@ -2107,45 +2195,45 @@ func _default_material() -> StandardMaterial3D:
 		base.set_meta(EDITOR_LOOK_META, true)
 		return base
 	if entity_class == "func_detail":
-		base.albedo_color = HFOverlayColors.get_color(HFOverlayColors.FUNC_DETAIL)
+		base.albedo_color = overlay_colors.get_color(overlay_colors.FUNC_DETAIL)
 		base.emission_energy_multiplier = 0.15
 	elif entity_class.begins_with("trigger_"):
-		base.albedo_color = HFOverlayColors.get_color(HFOverlayColors.TRIGGER)
+		base.albedo_color = overlay_colors.get_color(overlay_colors.TRIGGER)
 		base.emission_energy_multiplier = 0.3
 	elif entity_class == "func_wall":
-		base.albedo_color = HFOverlayColors.get_color(HFOverlayColors.FUNC_WALL)
+		base.albedo_color = overlay_colors.get_color(overlay_colors.FUNC_WALL)
 		base.emission_energy_multiplier = 0.1
-	elif entity_class == HFBrushEntity.CLIP_CLASS:
-		base.albedo_color = HFOverlayColors.get_color(HFOverlayColors.FUNC_CLIP)
+	elif entity_class == brush_entity.CLIP_CLASS:
+		base.albedo_color = overlay_colors.get_color(overlay_colors.FUNC_CLIP)
 		base.emission_energy_multiplier = 0.2
-	elif entity_class == HFBrushEntity.PLAYER_CLIP_CLASS:
+	elif entity_class == brush_entity.PLAYER_CLIP_CLASS:
 		base.albedo_color = Color(0.95, 0.35, 0.65, 0.38)
 		base.emission_energy_multiplier = 0.22
-	elif entity_class == HFBrushEntity.MONSTER_CLIP_CLASS:
+	elif entity_class == brush_entity.MONSTER_CLIP_CLASS:
 		base.albedo_color = Color(0.88, 0.24, 0.24, 0.38)
 		base.emission_energy_multiplier = 0.22
-	elif entity_class == HFBrushEntity.SKY_CLASS:
+	elif entity_class == brush_entity.SKY_CLASS:
 		base.albedo_color = Color(0.32, 0.72, 1.0, 0.32)
 		base.emission_energy_multiplier = 0.25
-	elif entity_class == HFBrushEntity.WATER_CLASS:
+	elif entity_class == brush_entity.WATER_CLASS:
 		base.albedo_color = Color(0.12, 0.56, 0.88, 0.42)
 		base.emission_energy_multiplier = 0.20
-	elif entity_class == HFBrushEntity.LADDER_CLASS:
+	elif entity_class == brush_entity.LADDER_CLASS:
 		base.albedo_color = Color(0.24, 0.86, 0.42, 0.40)
 		base.emission_energy_multiplier = 0.22
-	elif entity_class == HFBrushEntity.BREAKABLE_CLASS:
+	elif entity_class == brush_entity.BREAKABLE_CLASS:
 		base.albedo_color = Color(0.55, 0.90, 0.96, 0.44)
 		base.emission_energy_multiplier = 0.22
-	elif entity_class == HFBrushEntity.ZONE_CLASS:
+	elif entity_class == brush_entity.ZONE_CLASS:
 		base.albedo_color = Color(0.96, 0.84, 0.28, 0.30)
 		base.emission_energy_multiplier = 0.24
-	elif entity_class == HFBrushEntity.REVERB_CLASS:
+	elif entity_class == brush_entity.REVERB_CLASS:
 		base.albedo_color = Color(0.52, 0.44, 0.96, 0.30)
 		base.emission_energy_multiplier = 0.24
 	elif entity_class != "":
-		base.albedo_color = HFOverlayColors.get_color(HFOverlayColors.BRUSH_ENTITY)
+		base.albedo_color = overlay_colors.get_color(overlay_colors.BRUSH_ENTITY)
 		base.emission_energy_multiplier = 0.1
-	base.emission = HFOverlayColors.with_alpha(base.albedo_color, 1.0)
+	base.emission = overlay_colors.with_alpha(base.albedo_color, 1.0)
 	base.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	base.roughness = 0.6
 	if operation == CSGShape3D.OPERATION_SUBTRACTION:
@@ -2160,9 +2248,10 @@ func _default_material() -> StandardMaterial3D:
 ## under Test > Settings > Colours. A pending cut wears it as its default, and the
 ## Draw tool's preview of a cut as its `editor_material` (#1680).
 static func pending_cut_look() -> StandardMaterial3D:
+	var overlay_colors := _hf_overlay_colors()
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = HFOverlayColors.get_color(HFOverlayColors.PENDING_CUT)
-	mat.emission = HFOverlayColors.with_alpha(mat.albedo_color, 1.0)
+	mat.albedo_color = overlay_colors.get_color(overlay_colors.PENDING_CUT)
+	mat.emission = overlay_colors.with_alpha(mat.albedo_color, 1.0)
 	mat.emission_energy_multiplier = 1.0
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -2483,13 +2572,13 @@ func _generate_wire_mesh() -> ArrayMesh:
 		BrushShape.PRISM_PENT:
 			_build_prism_lines(st, size, 5)
 		BrushShape.TETRAHEDRON:
-			_build_platonic_lines(st, PrefabFactory._tetrahedron_data(), size)
+			_build_platonic_lines(st, _prefab_factory()._tetrahedron_data(), size)
 		BrushShape.OCTAHEDRON:
-			_build_platonic_lines(st, PrefabFactory._octahedron_data(), size)
+			_build_platonic_lines(st, _prefab_factory()._octahedron_data(), size)
 		BrushShape.ICOSAHEDRON:
-			_build_platonic_lines(st, PrefabFactory._icosahedron_data(), size)
+			_build_platonic_lines(st, _prefab_factory()._icosahedron_data(), size)
 		BrushShape.DODECAHEDRON:
-			_build_platonic_lines(st, PrefabFactory._dodecahedron_data(), size)
+			_build_platonic_lines(st, _prefab_factory()._dodecahedron_data(), size)
 		_:
 			return null
 	return st.commit()
@@ -2520,7 +2609,7 @@ func _build_pyramid_lines(st: SurfaceTool, target_size: Vector3, edge_count: int
 	var apex = Vector3(0.0, half_y, 0.0)
 	var base_y = -half_y
 	var base: Array = []
-	var profile := PrefabFactory._regular_polygon_points(
+	var profile: PackedVector2Array = _prefab_factory()._regular_polygon_points(
 		count, Vector2(target_size.x, target_size.z) * 0.5
 	)
 	for point in profile:
@@ -2537,7 +2626,7 @@ func _build_prism_lines(st: SurfaceTool, target_size: Vector3, edge_count: int) 
 	var half_z = target_size.z * 0.5
 	var base: Array = []
 	var top: Array = []
-	var profile := PrefabFactory._regular_polygon_points(
+	var profile: PackedVector2Array = _prefab_factory()._regular_polygon_points(
 		count, Vector2(target_size.x, target_size.y) * 0.5
 	)
 	for point in profile:
@@ -2634,7 +2723,7 @@ func _apply_subtract_draft_tint() -> void:
 			mesh_instance.transparency = 0.0
 		if mesh_instance.material_overlay != null and bool(mesh_instance.material_overlay.get_meta(EDITOR_LOOK_META, false)):
 			mesh_instance.material_overlay = null
-		if not HFBrushEntity.is_volume(self):
+		if not bool(_hf_brush_entity().call("is_volume", self)):
 			mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 
@@ -2648,7 +2737,7 @@ func _apply_material(force: bool = false) -> void:
 		return
 	var mat: Material = null
 	# A clip's tint wins over a material, as on its faces (`_material_for_face()`).
-	if HFBrushEntity.is_volume(self):
+	if bool(_hf_brush_entity().call("is_volume", self)):
 		mat = _default_material()
 	elif material_override:
 		mat = material_override
@@ -2668,7 +2757,7 @@ func _apply_material(force: bool = false) -> void:
 func _face_direction_look() -> Material:
 	if not _face_direction_shown():
 		return null
-	var look := HFFaceDirection.material()
+	var look: Material = _hf_face_direction().material()
 	look.set_meta(EDITOR_LOOK_META, true)
 	return look
 
@@ -2685,9 +2774,19 @@ func _sync_visual_overlays() -> void:
 	# Reuse one live node per semantic overlay and detach stale nodes immediately.
 	var has_mesh := mesh_instance != null and mesh_instance.mesh != null
 	var brush_entity_class := str(get_meta("brush_entity_class", ""))
+	var is_baked_hidden := bool(get_meta(&"hf_live_bake_hidden", false))
+	var show_draft_wire := (
+		Engine.is_editor_hint()
+		and has_mesh
+		and operation != CSGShape3D.OPERATION_SUBTRACTION
+		and not is_baked_hidden
+		and mesh_instance.visible
+		and not faces.is_empty()
+	)
 	var desired := {
 		OVERLAY_KIND_ENTITY: has_mesh and brush_entity_class != "",
 		OVERLAY_KIND_SUBTRACT: has_mesh and operation == CSGShape3D.OPERATION_SUBTRACTION,
+		OVERLAY_KIND_ADDITIVE: show_draft_wire,
 	}
 	var retained: Dictionary = {}
 
@@ -2706,8 +2805,11 @@ func _sync_visual_overlays() -> void:
 		else:
 			_discard_visual_overlay(child)
 
-	# Ordinary additive brushes deliberately have no topology overlay. Godot's
-	# editor gizmo already provides a concise selection outline when it is useful.
+	if bool(desired[OVERLAY_KIND_ADDITIVE]):
+		var additive_overlay := _ensure_visual_overlay(
+			retained, OVERLAY_KIND_ADDITIVE, ADDITIVE_OVERLAY_NAME
+		)
+		_configure_additive_overlay(additive_overlay)
 	if bool(desired[OVERLAY_KIND_ENTITY]):
 		var entity_overlay := _ensure_visual_overlay(
 			retained, OVERLAY_KIND_ENTITY, ENTITY_OVERLAY_NAME
@@ -2751,10 +2853,30 @@ func _configure_entity_overlay(overlay: MeshInstance3D, brush_entity_class: Stri
 		mat.albedo_color = Color(0.2, 0.35, 0.85, 0.08)
 	elif brush_entity_class.begins_with("trigger_"):
 		mat.albedo_color = Color(0.3, 0.45, 1.0, 0.15)
-	elif brush_entity_class == HFBrushEntity.CLIP_CLASS:
+	elif brush_entity_class == _hf_brush_entity().CLIP_CLASS:
 		mat.albedo_color = Color(0.7, 0.3, 1.0, 0.12)
 	else:
 		mat.albedo_color = Color(0.3, 0.4, 0.8, 0.1)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	overlay.material_override = mat
+
+
+func _configure_additive_overlay(overlay: MeshInstance3D) -> void:
+	var outline_util := _hf_outline_util()
+	var root := _level_root()
+	var wire_ov := root != null and bool(root.get_meta(&"_hf_wireframe_overlay", false))
+	overlay.mesh = outline_util.line_mesh(outline_util.biased_face_boundary_lines(faces, 0.0025))
+	overlay.transform = Transform3D.IDENTITY
+	var mat := overlay.material_override as StandardMaterial3D
+	if mat == null:
+		mat = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.no_depth_test = false
+	mat.albedo_color = (
+		Color(0.92, 0.97, 1.0, 0.72) if wire_ov else Color(0.86, 0.93, 1.0, 0.22)
+	)
+	mat.render_priority = 4 if wire_ov else 0
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	overlay.material_override = mat
@@ -2764,16 +2886,18 @@ func _configure_subtract_overlay(overlay: MeshInstance3D) -> void:
 	# Subtraction is a semantic state, not a request to expose render topology.
 	# Reuse the same restrained outline as hover/selection and keep it depth-aware
 	# so boxes have twelve edges and curved brushes do not become dense cages.
-	overlay.mesh = HFOutlineUtil.line_mesh(get_editor_outline_lines())
+	var outline_util := _hf_outline_util()
+	var overlay_colors := _hf_overlay_colors()
+	overlay.mesh = outline_util.line_mesh(get_editor_outline_lines())
 	overlay.transform = Transform3D.IDENTITY
 	var mat := overlay.material_override as StandardMaterial3D
 	if mat == null:
 		mat = StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.no_depth_test = false
-	mat.albedo_color = HFOverlayColors.with_alpha(
-		HFOverlayColors.get_color(HFOverlayColors.SUBTRACTIVE_BRUSH),
-		HFOverlayColors.SUBTRACT_OUTLINE_ALPHA
+	mat.albedo_color = overlay_colors.with_alpha(
+		overlay_colors.get_color(overlay_colors.SUBTRACTIVE_BRUSH),
+		overlay_colors.SUBTRACT_OUTLINE_ALPHA
 	)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED

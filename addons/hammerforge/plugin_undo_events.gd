@@ -40,6 +40,8 @@ static func on_version_changed(plugin: Object) -> void:
 	HFBakePreview.sync_after_undo(plugin, root)
 	HFPluginCompare.refresh(plugin)
 	HFPluginAdjustLast.on_version_changed(plugin)
+	if plugin.has_method("update_overlays"):
+		plugin.update_overlays()
 
 
 ## Walk the undo history to the version a replay timeline entry was recorded at.

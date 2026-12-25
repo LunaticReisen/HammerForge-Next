@@ -163,7 +163,7 @@ static func open(plugin: Object, root: Node) -> bool:
 		return false
 	var values: Dictionary = DEFAULTS.duplicate()
 	var preview := HFSweepPreview.new(root)
-	var handles = plugin.get("_sweep_handles")
+	var handles = plugin._ensure_sweep_handles() if plugin.has_method("_ensure_sweep_handles") else plugin.get("_sweep_handles")
 	var dialog := ConfirmationDialog.new()
 	dialog.title = "Sweep Faces"
 	dialog.min_size = Vector2i(360, 240)

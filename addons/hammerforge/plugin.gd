@@ -8,14 +8,12 @@ const DockType = preload("dock.gd")
 const HFPluginBakePreview = preload("plugin_bake_preview.gd")
 const HFPluginCommands = preload("plugin_commands.gd")
 const HFPluginConsoleType = preload("plugin_console.gd")
-const HFPluginCommandLineType = preload("plugin_command_line.gd")
 const HFBuildLeftRailType = preload("ui/hf_build_left_rail.gd")
 const HFViewportToastType = preload("ui/hf_viewport_toast.gd")
-const HFPluginMcpType = preload("plugin_mcp.gd")
-const HFPluginCompareType = preload("plugin_compare.gd")
+const HFShortcutOverlayType = preload("ui/hf_shortcut_overlay.gd")
+const HFModeBannerType = preload("ui/hf_mode_banner.gd")
 const HFAccessibilityType = preload("hf_accessibility.gd")
 const HFOverlayColorsType = preload("hf_overlay_colors.gd")
-const HFPluginAdjustLastType = preload("plugin_adjust_last.gd")
 const HFPluginDimensionsType = preload("plugin_dimensions.gd")
 const HFPluginRunType = preload("plugin_run.gd")
 const HFPluginCrashJournalType = preload("plugin_crash_journal.gd")
@@ -29,7 +27,6 @@ const HFPluginVertexOps = preload("plugin_vertex_ops.gd")
 const HFPluginHud = preload("plugin_hud.gd")
 const HFPluginViewportInput = preload("plugin_viewport_input.gd")
 const HFPluginOverlays = preload("plugin_overlays.gd")
-const HFPluginPaintInput = preload("plugin_paint_input.gd")
 const HFPluginPointerTools = preload("plugin_pointer_tools.gd")
 const HFPluginPrefabCommands = preload("plugin_prefab_commands.gd")
 const HFPluginSelectionInput = preload("plugin_selection_input.gd")
@@ -43,24 +40,39 @@ const HFPluginToolModes = preload("plugin_tool_modes.gd")
 const HFPluginTransformTools = preload("plugin_transform_tools.gd")
 const HFPluginUndoEvents = preload("plugin_undo_events.gd")
 @warning_ignore_restore("shadowed_global_identifier")
-const HFPathToolType = preload("hf_path_tool.gd")
 const HFAutosaveSchedulerType = preload("systems/hf_autosave_scheduler.gd")
 const HFPluginUpdateCheckType = preload("plugin_update_check.gd")
-const HFClipToolType = preload("hf_clip_tool.gd")
-const HFHullToolType = preload("hf_hull_tool.gd")
-const HFShearToolType = preload("hf_shear_tool.gd")
 const HFSelectionGestureType = preload("hf_selection_gesture.gd")
 const HFSweepSelectType = preload("hf_sweep_select.gd")
 const HFBrushChangeTrackerType = preload("hf_brush_change_tracker.gd")
 const HFFaceSelectionOverlayType = preload("hf_face_selection_overlay.gd")
 const HFPivotMarkerType = preload("hf_pivot_marker.gd")
 const HFSelectionReadoutType = preload("hf_selection_readout.gd")
-const HFTextureGizmoType = preload("hf_texture_gizmo.gd")
 const HFPluginBrushStampType = preload("plugin_brush_stamp.gd")
-const HFPluginSweepHandlesType = preload("plugin_sweep_handles.gd")
 const HFBlendMaterialHelperType = preload("systems/hf_blend_material_helper.gd")
-const HFBlendPaintToolType = preload("systems/hf_blend_paint_tool.gd")
-var _blend_paint_tool: RefCounted = HFBlendPaintToolType.new()
+const HFEditModeOverlayType = preload("ui/hf_edit_mode_overlay.gd")
+var _blend_paint_tool: RefCounted = null
+var _array_modal_tool: RefCounted = null
+var _face_outline_only: bool = false
+var _uv_hover_dragging: bool = false
+var _cached_plugin_mcp_script: Script = null
+var _cached_plugin_compare_script: Script = null
+var _cached_plugin_command_line_script: Script = null
+var _cached_plugin_adjust_last_script: Script = null
+var _cached_blend_paint_tool_script: Script = null
+var _cached_array_modal_tool_script: Script = null
+var _cached_texture_gizmo_script: Script = null
+var _cached_sweep_handles_script: Script = null
+var _cached_inset_tool_script: Script = null
+var _cached_loop_cut_tool_script: Script = null
+var _cached_bevel_tool_script: Script = null
+var _cached_knife_tool_script: Script = null
+var _cached_hotkey_palette_script: Script = null
+var _cached_selection_filter_script: Script = null
+var _cached_viewport_context_menu_script: Script = null
+var _cached_quick_property_script: Script = null
+var _cached_quick_place_popup_script: Script = null
+var _mcp_initialized := false
 var dock: DockType
 ## The Console bottom panel and the lamp that opens it from the 3D toolbar.
 ## Optional surface: if the editor refuses either, the rest of the plugin
@@ -81,6 +93,7 @@ var mcp_listener: Node = null
 ## What this session did, on disk until a clean close (#1654).
 var crash_journal: RefCounted = null
 var hud: Control
+var _mode_banner: Control = null
 var base_control: Control
 var active_root: LevelRoot = null
 var undo_redo_manager: Object = null
@@ -105,13 +118,13 @@ var _pivot_marker := HFPivotMarkerType.new()
 ## Measures the selection for its size labels and the dock's Selection Info.
 var _selection_readout := HFSelectionReadoutType.new()
 ## Slides, stretches and turns the texture on the faces Face Select picked (#1420).
-var _texture_gizmo := HFTextureGizmoType.new()
+var _texture_gizmo = null
 ## Repeat's stamp of the brush the last Draw made (#1407).
 var _brush_stamp := HFPluginBrushStampType.new()
 ## The Sweep dialog's pivot and end handles while it is open on an Arc (#1885).
 ## Read by name, from the viewport router and the Escape ladder.
 @warning_ignore("unused_private_class_variable")
-var _sweep_handles := HFPluginSweepHandlesType.new()
+var _sweep_handles = null
 ## The Control Godot draws the 3D viewport overlay through, captured the first
 ## time _forward_3d_force_draw_over_viewport runs. Viewport overlays are
 ## parented here rather than into the toolbar row, which is a layout container
@@ -154,10 +167,15 @@ var _user_prefs: HFUserPrefs = null
 ## The overlay palette each level was last drawn under, by the level's instance
 ## id, so one in another scene tab is redrawn when it comes back to the front.
 var _overlay_colors_drawn: Dictionary = {}
+var _last_overlay_selection_sig: String = ""
+var _transform_hover_preview: Dictionary = {}
 var _vertex_mode := false
 var _last_edit_submode := "vertex"
 var _vertex_drag_active := false
 var _vertex_drag_start := Vector2.ZERO
+var _vertex_modal_grab := false
+var _vertex_drag_axis_lock: int = 0
+var _vertex_numeric_buffer: String = ""
 ## A box over the corners in vertex mode, and how it selects: 0 replaces, 1 adds,
 ## 2 takes away (#1713). How many brushes the last corner picked is shared by.
 var _vertex_marquee_active := false
@@ -228,9 +246,19 @@ var _stamp_random_yaw: bool = false
 var _stamp_yaw_deg: float = 0.0
 var _viewport_corner_bar: Control = null
 const HFViewportDragPreviewType = preload("ui/hf_viewport_drag_preview.gd")
-const HFPluginInsetToolType = preload("plugin_inset_tool.gd")
+const HFViewportShadingType = preload("systems/hf_viewport_shading.gd")
 var _drag_preview: HFViewportDragPreviewType = null
-var _inset_tool: HFPluginInsetToolType = null
+var _inset_tool = null
+var _loop_cut_tool = null
+var _bevel_tool = null
+var _knife_tool = null
+var _last_cut_submode: String = "through"
+var _cut_saved_selection: Array = []
+var _cut_target_brush_ids: Array[String] = []
+var _cut_gizmos_hidden: bool = false
+var _cut_transitioning: bool = false
+var _cut_did_split: bool = false
+var _viewport_shading: HFViewportShadingType = null
 var _quick_place_popup: Control = null
 # Double-tap detection for quick property popups
 var _last_tap_keycode := 0
@@ -241,10 +269,6 @@ const LevelRootType = preload("level_root.gd")
 const HFDialogManagerType = preload("plugin_dialogs.gd")
 const HFTranslationType = preload("hf_translation.gd")
 const HFContextToolbar = preload("ui/hf_context_toolbar.gd")
-const HFHotkeyPalette = preload("ui/hf_hotkey_palette.gd")
-const HFSelectionFilter = preload("ui/hf_selection_filter.gd")
-const HFViewportContextMenu = preload("ui/hf_viewport_context_menu.gd")
-const HFQuickProperty = preload("ui/hf_quick_property.gd")
 const DraftEntityType = preload("draft_entity.gd")
 const IconRes = preload("icon.png")
 # Preloaded under its global name so the script parses before Godot has
@@ -294,6 +318,8 @@ func _enter_tree():
 	# preference too, so it is read here ahead of the rest, and set on the
 	# catalogs before the first control exists.
 	_user_prefs = HFUserPrefs.load_prefs()
+	_viewport_shading = HFViewportShadingType.new()
+	_sync_viewport_shading_prefs()
 	HFTranslationType.language = str(
 		_user_prefs.get_pref(HFTranslationType.LANGUAGE_PREF, "")
 	)
@@ -324,10 +350,10 @@ func _enter_tree():
 	_tool_registry.register_tool(HFMeasureTool.new())
 	_tool_registry.register_tool(HFDecalTool.new())
 	_tool_registry.register_tool(HFPolygonTool.new())
-	_tool_registry.register_tool(HFPathToolType.new())
-	_tool_registry.register_tool(HFClipToolType.new())
-	_tool_registry.register_tool(HFHullToolType.new())
-	_tool_registry.register_tool(HFShearToolType.new())
+	_tool_registry.register_tool(load("res://addons/hammerforge/hf_path_tool.gd").new())
+	_tool_registry.register_tool(load("res://addons/hammerforge/hf_clip_tool.gd").new())
+	_tool_registry.register_tool(load("res://addons/hammerforge/hf_hull_tool.gd").new())
+	_tool_registry.register_tool(load("res://addons/hammerforge/hf_shear_tool.gd").new())
 	# A project's own tools go outside the addon, the way HFEntityDef already looks
 	# for `res://hammerforge_entities.json`. The in-addon path is the folder the
 	# upgrade instructions tell you to replace, so every custom tool a project
@@ -364,8 +390,13 @@ func _enter_tree():
 	HFPluginCrashJournalType.stage(self, "console")
 	HFPluginConsoleType.setup(self)
 	_wire_dual_workspaces()
-	HFPluginMcpType.setup(self)
-	HFPluginCommandLineType.setup(self)
+	if (
+		_user_prefs != null
+		and float(_user_prefs.get_pref("mcp_auto_enable_until", 0.0)) > Time.get_unix_time_from_system()
+	):
+		_ensure_plugin_mcp()
+	if console_panel != null and console_panel.has_method("command_line") and console_panel.command_line() != null:
+		_load_plugin_command_line().setup(self)
 	# Whether a newer HammerForge is out, asked once a day when allowed (#1656).
 	HFPluginUpdateCheckType.setup(self)
 	# The timed autosave waits for a pause in editing, and asks here (#1736).
@@ -375,19 +406,33 @@ func _enter_tree():
 	# stamped again once the editor has finished parenting it.
 	call_deferred("_reapply_console_icons")
 
-	hud = null
+	hud = HFShortcutOverlayType.new()
+	if base_control:
+		hud.apply_theme(base_control)
+	hud.set_keymap(_keymap)
+	hud.set_user_prefs(_user_prefs)
+	hud.visible = bool(_user_prefs.get_pref("show_hud", true)) if _user_prefs else true
+	HFPluginOverlays.attach_viewport_overlay(self, hud)
+	_mode_banner = HFModeBannerType.new()
+	if base_control:
+		_mode_banner.apply_theme(base_control)
+	HFPluginOverlays.attach_viewport_overlay(self, _mode_banner)
 	_quick_actions = null
 	# Context toolbar (unified translucent bottom floating island over 3D viewport)
 	_context_toolbar = HFContextToolbar.new()
 	if base_control:
 		_context_toolbar.theme = base_control.theme
 	_context_toolbar.set_keymap(_keymap)
+	if _context_toolbar.has_method("set_user_prefs"):
+		_context_toolbar.set_user_prefs(_user_prefs)
 	_context_toolbar.set_popover_callback(Callable(self, "_open_build_popover"))
 	_context_toolbar.refresh_theme_colors(base_control)
 	_context_toolbar.action_requested.connect(_on_context_toolbar_action)
 	_context_toolbar.operation_toggle_requested.connect(_on_context_toggle_operation)
 	_context_toolbar.material_quick_apply.connect(_on_context_material_apply)
 	_context_toolbar.layout_changed.connect(_on_context_toolbar_layout_changed)
+	if _context_toolbar.has_signal("transform_preview_requested"):
+		_context_toolbar.transform_preview_requested.connect(_on_transform_preview_requested)
 	HFPluginOverlays.attach_viewport_overlay(self, _context_toolbar)
 	_viewport_toast = HFViewportToastType.new()
 	if base_control:
@@ -402,43 +447,16 @@ func _enter_tree():
 	_viewport_corner_bar.setup(self, base_control)
 	HFPluginOverlays.attach_viewport_overlay(self, _viewport_corner_bar)
 
-	const HFQuickPlaceType = preload("ui/hf_quick_place_popup.gd")
-	_quick_place_popup = HFQuickPlaceType.new()
-	if base_control:
-		_quick_place_popup.theme = base_control.theme
-	_quick_place_popup.setup(self, base_control)
-	HFPluginOverlays.attach_viewport_overlay(self, _quick_place_popup)
-	# Hotkey palette (command palette overlay)
-	_hotkey_palette = HFHotkeyPalette.new()
-	if base_control:
-		_hotkey_palette.theme = base_control.theme
-	_hotkey_palette.populate(_keymap)
-	_hotkey_palette.action_invoked.connect(_on_hotkey_palette_action)
+	# On-demand overlays/popups (created lazily via _ensure_* helpers).
+	_quick_place_popup = null
+	_hotkey_palette = null
+	_selection_filter = null
+	_viewport_context_menu = null
+	_quick_property = null
 	# A key changed in the shortcut dialog shows on every surface at once (#1733).
 	_keymap.changed.connect(_on_keymap_changed)
-	HFPluginOverlays.attach_viewport_overlay(self, _hotkey_palette)
-	# Selection filter popover (Window-based — not a Control, so managed manually)
-	_selection_filter = HFSelectionFilter.new()
-	HFTranslationType.adopt(_selection_filter)
-	_selection_filter.filter_applied.connect(_on_selection_filter_applied)
-	_selection_filter.filter_reported.connect(_on_selection_filter_reported)
-	EditorInterface.get_base_control().add_child(_selection_filter)
 	if should_install_power_user_overlays(_user_prefs):
 		_install_power_user_overlays()
-	# Space-key context menu (PopupMenu — added as child of base_control, not container)
-	_viewport_context_menu = HFViewportContextMenu.new()
-	HFTranslationType.adopt(_viewport_context_menu)
-	if base_control:
-		_viewport_context_menu.theme = base_control.theme
-	_viewport_context_menu.action_requested.connect(_on_viewport_action)
-	if base_control:
-		base_control.add_child(_viewport_context_menu)
-	# Quick property popup (double-tap G/B/R)
-	_quick_property = HFQuickProperty.new()
-	if base_control:
-		_quick_property.theme = base_control.theme
-	_quick_property.value_committed.connect(_on_quick_property_committed)
-	HFPluginOverlays.attach_viewport_overlay(self, _quick_property)
 	var selection = EditorInterface.get_selection()
 	if selection:
 		if not selection.is_connected(
@@ -554,6 +572,20 @@ func _wire_dock() -> void:
 				mb.blend_inspect_requested.connect(Callable(self, "_on_blend_inspect_requested"))
 			if mb.has_signal("blend_slot_changed") and not mb.blend_slot_changed.is_connected(Callable(self, "_on_blend_slot_changed")):
 				mb.blend_slot_changed.connect(Callable(self, "_on_blend_slot_changed"))
+			if mb.has_signal("blend_rename_requested") and not mb.blend_rename_requested.is_connected(Callable(self, "_on_blend_rename_requested")):
+				mb.blend_rename_requested.connect(Callable(self, "_on_blend_rename_requested"))
+			if mb.has_signal("blend_delete_requested") and not mb.blend_delete_requested.is_connected(Callable(self, "_on_blend_delete_requested")):
+				mb.blend_delete_requested.connect(Callable(self, "_on_blend_delete_requested"))
+			if mb.has_method("set_blend_recipe_undo_callback"):
+				mb.set_blend_recipe_undo_callback(Callable(self, "_commit_blend_recipe_undo"))
+			if mb.has_signal("blend_drawer_closed") and not mb.blend_drawer_closed.is_connected(Callable(self, "_on_blend_drawer_closed")):
+				mb.blend_drawer_closed.connect(Callable(self, "_on_blend_drawer_closed"))
+			if mb.has_signal("material_rename_requested") and not mb.material_rename_requested.is_connected(Callable(self, "_on_material_rename_requested")):
+				mb.material_rename_requested.connect(Callable(self, "_on_material_rename_requested"))
+			if mb.has_signal("material_delete_requested") and not mb.material_delete_requested.is_connected(Callable(self, "_on_material_delete_requested")):
+				mb.material_delete_requested.connect(Callable(self, "_on_material_delete_requested"))
+			if mb.has_signal("material_rename_refused") and not mb.material_rename_refused.is_connected(Callable(self, "_on_material_rename_refused")):
+				mb.material_rename_refused.connect(Callable(self, "_on_material_rename_refused"))
 	_ensure_selection_readout().set_source(_selection_readout_source)
 	_selection_readout.set_show_size(bool(_user_prefs.get_pref("show_selection_size", false)))
 
@@ -572,6 +604,12 @@ var _popped_windows: Dictionary = {}  # module_id -> {"window": Window, "bg_pane
 const HFSplitWorkspaceType = preload("ui/hf_split_workspace.gd")
 const HFEditorThemeType = preload("ui/hf_editor_theme.gd")
 
+const EXTERNAL_WORKSPACE_CLIENTS_GROUP := &"hf_external_workspace_clients"
+const PLUGIN_ENGINE_META := &"hammerforge_plugin"
+const BUILTIN_WORKSPACE_MODULES := ["uv", "materials", "objects", "level", "console"]
+
+var _external_modules: Dictionary = {}  # mod_id -> {"id", "title", "floating_title", "icon_names", "default_workspace", "default_pane", "ctrl"}
+
 const MODULE_TITLES := {
 	"uv": "UV",
 	"materials": "Materials",
@@ -587,6 +625,195 @@ const FLOATING_TITLES := {
 	"level": "HF Level",
 	"console": "HF Console",
 }
+
+
+func _module_title_key(mod_id: String) -> String:
+	if _external_modules.has(mod_id):
+		var t := str((_external_modules[mod_id] as Dictionary).get("title", "")).strip_edges()
+		if t != "":
+			return t
+	return str(MODULE_TITLES.get(mod_id, mod_id))
+
+
+func _floating_title_key(mod_id: String, fallback: String) -> String:
+	if _external_modules.has(mod_id):
+		var ft := str((_external_modules[mod_id] as Dictionary).get("floating_title", "")).strip_edges()
+		if ft != "":
+			return ft
+	return str(FLOATING_TITLES.get(mod_id, fallback))
+
+
+func _module_icon_names(mod_id: String) -> Array:
+	return HFSplitWorkspaceType.get_module_icon_names(mod_id)
+
+
+func _external_default_workspace(mod_id: String) -> String:
+	if _external_modules.has(mod_id):
+		return "bottom" if str((_external_modules[mod_id] as Dictionary).get("default_workspace", "main")) == "bottom" else "main"
+	return "bottom" if mod_id == "console" else "main"
+
+
+func _pane_from_saved_layout(layout: Dictionary, mod_id: String) -> int:
+	var pane_b: Variant = layout.get("pane_b", [])
+	if pane_b is Array and (pane_b as Array).has(mod_id):
+		return 1
+	var pane_a: Variant = layout.get("pane_a", [])
+	if pane_a is Array and (pane_a as Array).has(mod_id):
+		return 0
+	return -1
+
+
+## Register an external plugin Control into HammerForge's dual split workspaces.
+## Returns true if mounted successfully, false on invalid arguments or unavailable workspaces.
+func register_external_module(
+	mod_id: String, title: String, ctrl: Control, options: Dictionary = {}
+) -> bool:
+	var clean_id := mod_id.strip_edges()
+	if clean_id == "" or BUILTIN_WORKSPACE_MODULES.has(clean_id):
+		return false
+	if ctrl == null or not is_instance_valid(ctrl):
+		return false
+	var has_main: bool = _workspace != null and is_instance_valid(_workspace)
+	var has_bottom: bool = _bottom_workspace != null and is_instance_valid(_bottom_workspace)
+	if not has_main and not has_bottom:
+		return false
+
+	if _external_modules.has(clean_id) or _find_module_workspace(clean_id) != "":
+		unregister_external_module(clean_id)
+
+	var clean_title := title.strip_edges()
+	if clean_title == "":
+		clean_title = clean_id
+	var floating_title := str(options.get("floating_title", "")).strip_edges()
+	if floating_title == "":
+		floating_title = clean_title
+	var icon_names: Array[String] = []
+	var raw_icons: Variant = options.get("icon_names", [])
+	if raw_icons is Array or raw_icons is PackedStringArray:
+		for item in raw_icons:
+			var s := str(item).strip_edges()
+			if s != "":
+				icon_names.append(s)
+	var default_ws := "bottom" if str(options.get("default_workspace", "main")) == "bottom" else "main"
+	var default_pane := 1 if int(options.get("default_pane", 0)) == 1 else 0
+	var want_focus := bool(options.get("focus", false))
+
+	_external_modules[clean_id] = {
+		"id": clean_id,
+		"title": clean_title,
+		"floating_title": floating_title,
+		"icon_names": icon_names,
+		"default_workspace": default_ws,
+		"default_pane": default_pane,
+		"ctrl": ctrl,
+	}
+	HFSplitWorkspaceType.set_module_icon_names(clean_id, icon_names)
+	if ctrl.get_parent():
+		ctrl.get_parent().remove_child(ctrl)
+
+	var popped: Array = (
+		_user_prefs.get_popped_modules()
+		if (_user_prefs and _user_prefs.has_method("get_popped_modules"))
+		else []
+	)
+	var bottom_mods: Array = (
+		_user_prefs.get_bottom_modules()
+		if (_user_prefs and _user_prefs.has_method("get_bottom_modules"))
+		else []
+	)
+	var saved_main_layout: Dictionary = (
+		_user_prefs.get_workspace_layout()
+		if (_user_prefs and _user_prefs.has_method("get_workspace_layout"))
+		else {}
+	)
+	var saved_bottom_layout: Dictionary = (
+		_user_prefs.get_bottom_workspace_layout()
+		if (_user_prefs and _user_prefs.has_method("get_bottom_workspace_layout"))
+		else {}
+	)
+
+	var prev_main_restoring: bool = bool(_workspace._restoring) if has_main else false
+	var prev_bot_restoring: bool = bool(_bottom_workspace._restoring) if has_bottom else false
+	if has_main:
+		_workspace._restoring = true
+	if has_bottom:
+		_bottom_workspace._restoring = true
+
+	if popped.has(clean_id) and DisplayServer.get_name() != "headless":
+		_spawn_floating_window(clean_id, clean_title, ctrl)
+	elif bottom_mods.has(clean_id) and has_bottom:
+		var hist_bot_pane := _pane_from_saved_layout(saved_bottom_layout, clean_id)
+		var target_bot_pane := hist_bot_pane if hist_bot_pane >= 0 else (default_pane if default_ws == "bottom" else 0)
+		_bottom_workspace.register_module(clean_id, clean_title, ctrl, target_bot_pane)
+	elif _pane_from_saved_layout(saved_main_layout, clean_id) >= 0 and has_main:
+		var hist_main_pane := _pane_from_saved_layout(saved_main_layout, clean_id)
+		_workspace.register_module(clean_id, clean_title, ctrl, hist_main_pane)
+	elif default_ws == "bottom" and has_bottom:
+		_bottom_workspace.register_module(clean_id, clean_title, ctrl, default_pane)
+	elif has_main:
+		_workspace.register_module(clean_id, clean_title, ctrl, default_pane)
+	else:
+		_bottom_workspace.register_module(clean_id, clean_title, ctrl, default_pane)
+
+	if has_main:
+		_workspace._restoring = prev_main_restoring
+	if has_bottom:
+		_bottom_workspace._restoring = prev_bot_restoring
+
+	if want_focus:
+		focus_workspace_module(clean_id)
+	_sync_external_lighting_collapse()
+	return true
+
+
+## Detach an external module from HammerForge workspaces without freeing its Control.
+## If popped out, only the wrapper floating Window is destroyed.
+func unregister_external_module(mod_id: String) -> Control:
+	var clean_id := mod_id.strip_edges()
+	if clean_id == "" or BUILTIN_WORKSPACE_MODULES.has(clean_id):
+		return null
+	var has_main: bool = _workspace != null and is_instance_valid(_workspace)
+	var has_bottom: bool = _bottom_workspace != null and is_instance_valid(_bottom_workspace)
+	var prev_main_restoring: bool = bool(_workspace._restoring) if has_main else false
+	var prev_bot_restoring: bool = bool(_bottom_workspace._restoring) if has_bottom else false
+	if has_main:
+		_workspace._restoring = true
+	if has_bottom:
+		_bottom_workspace._restoring = true
+
+	var ctrl: Control = null
+	var ws_id := _find_module_workspace(clean_id)
+	if ws_id != "":
+		ctrl = _take_module_control(clean_id, ws_id)
+	elif _external_modules.has(clean_id):
+		var candidate: Variant = (_external_modules[clean_id] as Dictionary).get("ctrl")
+		if candidate is Control and is_instance_valid(candidate):
+			ctrl = candidate as Control
+			if ctrl.get_parent():
+				ctrl.get_parent().remove_child(ctrl)
+
+	if has_main:
+		_workspace._restoring = prev_main_restoring
+	if has_bottom:
+		_bottom_workspace._restoring = prev_bot_restoring
+
+	_external_modules.erase(clean_id)
+	HFSplitWorkspaceType.clear_module_icon_names(clean_id)
+	_sync_external_lighting_collapse()
+	return ctrl
+
+
+func _sync_external_lighting_collapse() -> void:
+	if dock == null or not is_instance_valid(dock) or not dock.has_method("sync_external_lighting_collapse"):
+		return
+	var has_ext_lighting := false
+	for ext_id in _external_modules.keys():
+		var info: Dictionary = _external_modules[ext_id] as Dictionary
+		var key := (str(ext_id) + " " + str(info.get("title", ""))).to_lower()
+		if key.contains("lux") or key.contains("light"):
+			has_ext_lighting = true
+			break
+	dock.sync_external_lighting_collapse(has_ext_lighting)
 
 
 func _install_workspace(target_dock) -> void:
@@ -646,7 +873,7 @@ func _wire_dual_workspaces() -> void:
 					var ws_node = _workspace if src_ws == "main" else _bottom_workspace
 					var ctrl: Control = ws_node.unregister_module(mod_id)
 					if ctrl:
-						_spawn_floating_window(mod_id, str(MODULE_TITLES.get(mod_id, mod_id)), ctrl)
+						_spawn_floating_window(mod_id, _module_title_key(mod_id), ctrl)
 		if _workspace and not saved_main_layout.is_empty():
 			_workspace.apply_state(saved_main_layout)
 		if _bottom_workspace and not saved_bottom_layout.is_empty():
@@ -662,6 +889,8 @@ func _wire_dual_workspaces() -> void:
 			_workspace.cross_drop_requested.connect(_on_workspace_cross_drop)
 		if not _workspace.dock_move_requested.is_connected(_on_main_workspace_move_req):
 			_workspace.dock_move_requested.connect(_on_main_workspace_move_req)
+		if not _workspace.reclaim_drop_requested.is_connected(_on_main_workspace_reclaim_drop):
+			_workspace.reclaim_drop_requested.connect(_on_main_workspace_reclaim_drop)
 		if not _workspace.reset_layout_requested.is_connected(_reset_all_workspaces_layout):
 			_workspace.reset_layout_requested.connect(_reset_all_workspaces_layout)
 
@@ -675,11 +904,17 @@ func _wire_dual_workspaces() -> void:
 			_bottom_workspace.cross_drop_requested.connect(_on_workspace_cross_drop)
 		if not _bottom_workspace.dock_move_requested.is_connected(_on_bottom_workspace_move_req):
 			_bottom_workspace.dock_move_requested.connect(_on_bottom_workspace_move_req)
+		if not _bottom_workspace.reclaim_drop_requested.is_connected(_on_bottom_workspace_reclaim_drop):
+			_bottom_workspace.reclaim_drop_requested.connect(_on_bottom_workspace_reclaim_drop)
 		if not _bottom_workspace.reset_layout_requested.is_connected(_reset_all_workspaces_layout):
 			_bottom_workspace.reset_layout_requested.connect(_reset_all_workspaces_layout)
 
 	if dock and is_instance_valid(dock) and dock.has_method("_refresh_lightmap_targets"):
 		dock.call_deferred("_refresh_lightmap_targets")
+
+	Engine.set_meta(PLUGIN_ENGINE_META, self)
+	if is_inside_tree() and get_tree() != null:
+		get_tree().call_group(EXTERNAL_WORKSPACE_CLIENTS_GROUP, &"_on_hf_workspace_ready", self)
 
 
 func _on_main_workspace_layout_changed(st: Dictionary) -> void:
@@ -712,6 +947,14 @@ func _on_workspace_cross_drop(
 	mod_id: String, from_ws: String, to_ws: String, target_pane: int, zone: String
 ) -> void:
 	_move_module_between_workspaces(mod_id, from_ws, to_ws, target_pane, zone, true)
+
+
+func _on_main_workspace_reclaim_drop(mod_id: String, target_pane: int, zone: String) -> void:
+	_move_module_between_workspaces(mod_id, "floating", "main", target_pane, zone, true)
+
+
+func _on_bottom_workspace_reclaim_drop(mod_id: String, target_pane: int, zone: String) -> void:
+	_move_module_between_workspaces(mod_id, "floating", "bottom", target_pane, zone, true)
 
 
 func _find_module_workspace(mod_id: String) -> String:
@@ -756,7 +999,7 @@ func _move_module_between_workspaces(
 	var ctrl := _take_module_control(mod_id, from_ws_id)
 	if ctrl == null or not is_instance_valid(ctrl):
 		return
-	var title_key: String = str(MODULE_TITLES.get(mod_id, mod_id))
+	var title_key: String = _module_title_key(mod_id)
 	var dest_ws = _bottom_workspace if to_ws_id == "bottom" else _workspace
 	if dest_ws and is_instance_valid(dest_ws):
 		dest_ws.reclaim_module(mod_id, title_key, ctrl, target_pane)
@@ -796,7 +1039,7 @@ func _on_workspace_popout_requested(
 	var ctrl := _take_module_control(mod_id, from_ws_id)
 	if ctrl == null or not is_instance_valid(ctrl):
 		return
-	var title_key: String = str(MODULE_TITLES.get(mod_id, mod_id))
+	var title_key: String = _module_title_key(mod_id)
 	_spawn_floating_window(mod_id, title_key, ctrl, screen_pos)
 	_save_workspace_module_prefs()
 
@@ -811,7 +1054,7 @@ func _spawn_floating_window(
 
 	var win := Window.new()
 	win.name = "HFFloat_" + mod_id
-	win.title = HFTranslationType.t(str(FLOATING_TITLES.get(mod_id, title_key)))
+	win.title = HFTranslationType.t(_floating_title_key(mod_id, title_key))
 	win.visible = false
 	win.transient = true
 	win.size = Vector2i(440, 500)
@@ -853,7 +1096,7 @@ func _spawn_floating_window(
 	drag_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	drag_tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	drag_tab.custom_minimum_size.y = 28
-	var icon_list: Array = HFSplitWorkspaceType.MODULE_ICONS.get(mod_id, [])
+	var icon_list: Array = _module_icon_names(mod_id)
 	if not icon_list.is_empty():
 		var tab_ic := HFEditorThemeType.find_editor_icon(base_control, null, icon_list)
 		if tab_ic:
@@ -905,7 +1148,7 @@ func _spawn_floating_window(
 	ctrl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(ctrl)
 
-	var default_target := "bottom" if mod_id == "console" else "main"
+	var default_target := _external_default_workspace(mod_id)
 	win.close_requested.connect(
 		_move_module_between_workspaces.bind(mod_id, "floating", default_target, 0, "merge", true)
 	)
@@ -975,7 +1218,11 @@ func _on_floating_drag_ended(mod_id: String, screen_pos: Vector2) -> void:
 func _reset_all_workspaces_layout() -> void:
 	for mod_id in _popped_windows.keys().duplicate():
 		var mid := str(mod_id)
-		var dst := "bottom" if (mid == "console" or mid in HFUserPrefs.DEFAULT_BOTTOM_MODULES) else "main"
+		var dst := (
+			_external_default_workspace(mid)
+			if _external_modules.has(mid)
+			else ("bottom" if (mid == "console" or mid in HFUserPrefs.DEFAULT_BOTTOM_MODULES) else "main")
+		)
 		_move_module_between_workspaces(mid, "floating", dst, 0, "merge", false)
 	if _bottom_workspace and is_instance_valid(_bottom_workspace):
 		for mod_id in ["uv", "materials", "objects", "level"]:
@@ -985,6 +1232,12 @@ func _reset_all_workspaces_layout() -> void:
 		for mod_id in HFUserPrefs.DEFAULT_BOTTOM_MODULES:
 			if _workspace.has_module(mod_id):
 				_move_module_between_workspaces(mod_id, "main", "bottom", 0, "merge", false)
+	for ext_id in _external_modules.keys().duplicate():
+		var eid := str(ext_id)
+		var cur_ws := _find_module_workspace(eid)
+		var def_ws := _external_default_workspace(eid)
+		if cur_ws != "" and cur_ws != def_ws:
+			_move_module_between_workspaces(eid, cur_ws, def_ws, 0, "merge", false)
 	if _bottom_workspace and is_instance_valid(_bottom_workspace):
 		_bottom_workspace.apply_state(HFUserPrefs.DEFAULT_BOTTOM_WORKSPACE_LAYOUT.duplicate(true))
 	if _workspace and is_instance_valid(_workspace):
@@ -1047,12 +1300,44 @@ func _save_workspace_module_prefs() -> void:
 	if not _user_prefs:
 		return
 	if _user_prefs.has_method("set_popped_modules"):
-		_user_prefs.set_popped_modules(_popped_windows.keys())
+		var popped_list: Array = []
+		for raw_id in _popped_windows.keys():
+			var pid := str(raw_id)
+			if not popped_list.has(pid):
+				popped_list.append(pid)
+		# Preserve popped state for currently unregistered external modules.
+		if _user_prefs.has_method("get_popped_modules"):
+			for raw_old in _user_prefs.get_popped_modules():
+				var oid := str(raw_old)
+				if (
+					oid != ""
+					and not BUILTIN_WORKSPACE_MODULES.has(oid)
+					and not _external_modules.has(oid)
+					and not popped_list.has(oid)
+				):
+					popped_list.append(oid)
+		_user_prefs.set_popped_modules(popped_list)
 	if _user_prefs.has_method("set_bottom_modules"):
 		var bot_list: Array = []
 		for mod_id in ["uv", "materials", "objects", "level"]:
 			if _bottom_workspace and is_instance_valid(_bottom_workspace) and _bottom_workspace.has_module(mod_id):
 				bot_list.append(mod_id)
+		for ext_id in _external_modules.keys():
+			var eid := str(ext_id)
+			if _bottom_workspace and is_instance_valid(_bottom_workspace) and _bottom_workspace.has_module(eid):
+				if not bot_list.has(eid):
+					bot_list.append(eid)
+		# Preserve bottom assignment for currently unregistered external modules.
+		if _user_prefs.has_method("get_bottom_modules"):
+			for raw_old in _user_prefs.get_bottom_modules():
+				var oid := str(raw_old)
+				if (
+					oid != ""
+					and not BUILTIN_WORKSPACE_MODULES.has(oid)
+					and not _external_modules.has(oid)
+					and not bot_list.has(oid)
+				):
+					bot_list.append(oid)
 		_user_prefs.set_bottom_modules(bot_list)
 
 
@@ -1122,6 +1407,8 @@ func _rebuild_viewport_overlays_for_language() -> void:
 				_context_toolbar.material_quick_apply.disconnect(_on_context_material_apply)
 			if _context_toolbar.layout_changed.is_connected(_on_context_toolbar_layout_changed):
 				_context_toolbar.layout_changed.disconnect(_on_context_toolbar_layout_changed)
+			if _context_toolbar.has_signal("transform_preview_requested") and _context_toolbar.transform_preview_requested.is_connected(_on_transform_preview_requested):
+				_context_toolbar.transform_preview_requested.disconnect(_on_transform_preview_requested)
 		HFPluginOverlays.detach_viewport_overlay(self, _context_toolbar)
 		if is_instance_valid(_context_toolbar):
 			_context_toolbar.queue_free()
@@ -1130,12 +1417,16 @@ func _rebuild_viewport_overlays_for_language() -> void:
 	if base_control:
 		_context_toolbar.theme = base_control.theme
 	_context_toolbar.set_keymap(_keymap)
+	if _context_toolbar.has_method("set_user_prefs"):
+		_context_toolbar.set_user_prefs(_user_prefs)
 	_context_toolbar.set_popover_callback(Callable(self, "_open_build_popover"))
 	_context_toolbar.refresh_theme_colors(base_control)
 	_context_toolbar.action_requested.connect(_on_context_toolbar_action)
 	_context_toolbar.operation_toggle_requested.connect(_on_context_toggle_operation)
 	_context_toolbar.material_quick_apply.connect(_on_context_material_apply)
 	_context_toolbar.layout_changed.connect(_on_context_toolbar_layout_changed)
+	if _context_toolbar.has_signal("transform_preview_requested"):
+		_context_toolbar.transform_preview_requested.connect(_on_transform_preview_requested)
 	HFPluginOverlays.attach_viewport_overlay(self, _context_toolbar)
 
 	if _viewport_corner_bar:
@@ -1155,12 +1446,6 @@ func _rebuild_viewport_overlays_for_language() -> void:
 		if is_instance_valid(_quick_place_popup):
 			_quick_place_popup.queue_free()
 		_quick_place_popup = null
-	const HFQuickPlaceType = preload("ui/hf_quick_place_popup.gd")
-	_quick_place_popup = HFQuickPlaceType.new()
-	if base_control:
-		_quick_place_popup.theme = base_control.theme
-	_quick_place_popup.setup(self, base_control)
-	HFPluginOverlays.attach_viewport_overlay(self, _quick_place_popup)
 
 	if _hotkey_palette:
 		if is_instance_valid(_hotkey_palette) and _hotkey_palette.action_invoked.is_connected(_on_hotkey_palette_action):
@@ -1169,12 +1454,6 @@ func _rebuild_viewport_overlays_for_language() -> void:
 		if is_instance_valid(_hotkey_palette):
 			_hotkey_palette.queue_free()
 		_hotkey_palette = null
-	_hotkey_palette = HFHotkeyPalette.new()
-	if base_control:
-		_hotkey_palette.theme = base_control.theme
-	_hotkey_palette.populate(_keymap)
-	_hotkey_palette.action_invoked.connect(_on_hotkey_palette_action)
-	HFPluginOverlays.attach_viewport_overlay(self, _hotkey_palette)
 
 	if _selection_filter:
 		if is_instance_valid(_selection_filter):
@@ -1186,11 +1465,6 @@ func _rebuild_viewport_overlays_for_language() -> void:
 				_selection_filter.get_parent().remove_child(_selection_filter)
 			_selection_filter.queue_free()
 		_selection_filter = null
-	_selection_filter = HFSelectionFilter.new()
-	HFTranslationType.adopt(_selection_filter)
-	_selection_filter.filter_applied.connect(_on_selection_filter_applied)
-	_selection_filter.filter_reported.connect(_on_selection_filter_reported)
-	EditorInterface.get_base_control().add_child(_selection_filter)
 
 	if _viewport_context_menu:
 		if is_instance_valid(_viewport_context_menu):
@@ -1200,13 +1474,6 @@ func _rebuild_viewport_overlays_for_language() -> void:
 				_viewport_context_menu.get_parent().remove_child(_viewport_context_menu)
 			_viewport_context_menu.queue_free()
 		_viewport_context_menu = null
-	_viewport_context_menu = HFViewportContextMenu.new()
-	HFTranslationType.adopt(_viewport_context_menu)
-	if base_control:
-		_viewport_context_menu.theme = base_control.theme
-	_viewport_context_menu.action_requested.connect(_on_viewport_action)
-	if base_control:
-		base_control.add_child(_viewport_context_menu)
 
 	if _quick_property:
 		if is_instance_valid(_quick_property) and _quick_property.value_committed.is_connected(_on_quick_property_committed):
@@ -1215,15 +1482,13 @@ func _rebuild_viewport_overlays_for_language() -> void:
 		if is_instance_valid(_quick_property):
 			_quick_property.queue_free()
 		_quick_property = null
-	_quick_property = HFQuickProperty.new()
-	if base_control:
-		_quick_property.theme = base_control.theme
-	_quick_property.value_committed.connect(_on_quick_property_committed)
-	HFPluginOverlays.attach_viewport_overlay(self, _quick_property)
 
 	if should_install_power_user_overlays(_user_prefs):
 		_teardown_power_user_overlays()
 		_install_power_user_overlays()
+
+	if hud and is_instance_valid(hud) and hud.has_method("refresh_translations"):
+		hud.refresh_translations()
 
 
 ## Build every surface the plugin put words into again, after the language
@@ -1243,6 +1508,26 @@ func rebuild_for_language() -> void:
 		console_was_open = console_panel.is_visible_in_tree()
 	elif _bottom_workspace != null and is_instance_valid(_bottom_workspace):
 		console_was_open = _bottom_workspace.is_visible_in_tree()
+	# Detach external modules safely before tearing down workspaces/dock for language rebuild.
+	var saved_external: Array = []
+	for ext_id in _external_modules.keys().duplicate():
+		var eid := str(ext_id)
+		var entry: Dictionary = _external_modules[eid]
+		var ext_opts := {
+			"floating_title": entry.get("floating_title", ""),
+			"icon_names": entry.get("icon_names", []),
+			"default_workspace": entry.get("default_workspace", "main"),
+			"default_pane": entry.get("default_pane", 0),
+			"focus": false,
+		}
+		var ext_ctrl := unregister_external_module(eid)
+		if ext_ctrl != null and is_instance_valid(ext_ctrl):
+			saved_external.append({
+				"id": eid,
+				"title": str(entry.get("title", eid)),
+				"ctrl": ext_ctrl,
+				"options": ext_opts,
+			})
 	HFPluginConsoleType.teardown(self, true)
 	_teardown_build_sidebar()
 	var held_by = dock.get_parent()
@@ -1276,6 +1561,12 @@ func rebuild_for_language() -> void:
 	_setup_build_sidebar()
 	HFPluginConsoleType.setup(self)
 	_wire_dual_workspaces()
+	# Re-attach any external module controls that were not re-registered by clients.
+	for saved in saved_external:
+		var sid := str(saved["id"])
+		var sctrl: Control = saved["ctrl"]
+		if sctrl != null and is_instance_valid(sctrl) and not _external_modules.has(sid):
+			register_external_module(sid, str(saved["title"]), sctrl, saved["options"])
 	_rebuild_viewport_overlays_for_language()
 	_update_hud_context()
 	HFPluginOverlays.refresh_viewport_overlay_placement(self)
@@ -1310,20 +1601,40 @@ func apply_status_translation() -> void:
 
 func _exit_tree():
 	HFPluginCrashJournalType.stage(self, "exit_tree")
+	if is_inside_tree() and get_tree() != null:
+		get_tree().call_group(EXTERNAL_WORKSPACE_CLIENTS_GROUP, &"_on_hf_workspace_closing", self)
+	for ext_id in _external_modules.keys().duplicate():
+		unregister_external_module(str(ext_id))
+	if Engine.has_meta(PLUGIN_ENGINE_META) and Engine.get_meta(PLUGIN_ENGINE_META) == self:
+		Engine.remove_meta(PLUGIN_ENGINE_META)
 	HFAutosaveSchedulerType.editor_state = Callable()
 	if _keymap and _keymap.changed.is_connected(_on_keymap_changed):
 		_keymap.changed.disconnect(_on_keymap_changed)
-	HFPluginCompareType.end(self)
-	HFPluginCommandLineType.teardown(self)
-	HFPluginAdjustLastType.teardown(self)
+	if _compare_overlay != null:
+		_load_plugin_compare().end(self)
+	if _command_line_overlay != null or _command_script_dialog != null:
+		_load_plugin_command_line().teardown(self)
+	if _adjust_last_panel != null:
+		_load_plugin_adjust_last().teardown(self)
 	HFPluginConsoleType.teardown(self)
 	# Before the dock goes: the Console panel is the warning sink, and the
 	# listener has a file to delete and a socket to close.
-	HFPluginMcpType.teardown(self)
+	if _mcp_initialized or mcp_dispatcher != null or mcp_listener != null:
+		_load_plugin_mcp().teardown(self)
+		_mcp_initialized = false
 	_clear_drag_preview()
 	cancel_inset_tool()
+	cancel_loop_cut_tool()
+	cancel_bevel_tool()
+	cancel_knife_tool()
+	_cleanup_brush_focus_proxies()
+	if _viewport_shading != null:
+		_viewport_shading.shutdown()
+		_viewport_shading = null
 	if _blend_paint_tool != null:
 		_blend_paint_tool.cleanup(active_root)
+	if _array_modal_tool != null:
+		_array_modal_tool.cleanup(active_root)
 	_clear_paint_overlay()
 	_cancel_selection_gesture()
 	_brush_reconcile_queued = false
@@ -1332,7 +1643,8 @@ func _exit_tree():
 	if scene_changed.is_connected(_on_scene_changed):
 		scene_changed.disconnect(_on_scene_changed)
 	_ensure_face_selection_overlay().reset()
-	_ensure_texture_gizmo().reset()
+	if _texture_gizmo != null:
+		_texture_gizmo.reset()
 	_ensure_pivot_marker().reset()
 	_pivot_pick_armed = false
 	if dock and _ensure_selection_readout().refreshed.is_connected(dock.set_selection_info):
@@ -1464,11 +1776,6 @@ func _exit_tree():
 		if is_instance_valid(dock):
 			dock.queue_free()
 		dock = null
-	if hud:
-		remove_control_from_container(CONTAINER_SPATIAL_EDITOR_MENU, hud)
-		if is_instance_valid(hud):
-			hud.queue_free()
-		hud = null
 	if _quick_actions:
 		remove_control_from_container(CONTAINER_SPATIAL_EDITOR_MENU, _quick_actions)
 		if is_instance_valid(_quick_actions):
@@ -1480,6 +1787,8 @@ func _exit_tree():
 			_context_toolbar.operation_toggle_requested.disconnect(_on_context_toggle_operation)
 			_context_toolbar.material_quick_apply.disconnect(_on_context_material_apply)
 			_context_toolbar.layout_changed.disconnect(_on_context_toolbar_layout_changed)
+			if _context_toolbar.has_signal("transform_preview_requested") and _context_toolbar.transform_preview_requested.is_connected(_on_transform_preview_requested):
+				_context_toolbar.transform_preview_requested.disconnect(_on_transform_preview_requested)
 		HFPluginOverlays.detach_viewport_overlay(self, _context_toolbar)
 		if is_instance_valid(_context_toolbar):
 			_context_toolbar.queue_free()
@@ -1489,6 +1798,16 @@ func _exit_tree():
 		if is_instance_valid(_viewport_toast):
 			_viewport_toast.queue_free()
 		_viewport_toast = null
+	if _mode_banner:
+		HFPluginOverlays.detach_viewport_overlay(self, _mode_banner)
+		if is_instance_valid(_mode_banner):
+			_mode_banner.queue_free()
+		_mode_banner = null
+	if hud:
+		HFPluginOverlays.detach_viewport_overlay(self, hud)
+		if is_instance_valid(hud):
+			hud.queue_free()
+		hud = null
 	if _viewport_corner_bar:
 		HFPluginOverlays.detach_viewport_overlay(self, _viewport_corner_bar)
 		if is_instance_valid(_viewport_corner_bar):
@@ -1574,20 +1893,55 @@ func _exit_tree():
 	HFPluginCrashJournalType.teardown(self)
 
 
+func _load_plugin_mcp() -> Script:
+	if _cached_plugin_mcp_script == null:
+		_cached_plugin_mcp_script = load("res://addons/hammerforge/plugin_mcp.gd")
+	return _cached_plugin_mcp_script
+
+
+func _ensure_plugin_mcp():
+	var mcp := _load_plugin_mcp()
+	if mcp != null and (not _mcp_initialized or mcp_dispatcher == null):
+		_mcp_initialized = true
+		mcp.setup(self)
+	return mcp
+
+
+func _load_plugin_compare() -> Script:
+	if _cached_plugin_compare_script == null:
+		_cached_plugin_compare_script = load("res://addons/hammerforge/plugin_compare.gd")
+	return _cached_plugin_compare_script
+
+
+func _load_plugin_command_line() -> Script:
+	if _cached_plugin_command_line_script == null:
+		_cached_plugin_command_line_script = load("res://addons/hammerforge/plugin_command_line.gd")
+	return _cached_plugin_command_line_script
+
+
+func _load_plugin_adjust_last() -> Script:
+	if _cached_plugin_adjust_last_script == null:
+		_cached_plugin_adjust_last_script = load("res://addons/hammerforge/plugin_adjust_last.gd")
+	return _cached_plugin_adjust_last_script
+
+
 ## The Test tab's Agent Bridge box. HFPluginMcp starts or stops the listener.
 func _on_mcp_enable_toggled(enabled: bool) -> void:
-	HFPluginMcpType.set_enabled(self, enabled)
+	if enabled:
+		_ensure_plugin_mcp().set_enabled(self, true)
+	elif _mcp_initialized or mcp_dispatcher != null or mcp_listener != null:
+		_load_plugin_mcp().set_enabled(self, false)
 
 
 ## The listener's state, shown on the panel.
 func _on_mcp_state_changed(state: int, detail: String) -> void:
-	HFPluginMcpType.show_state(self, state, detail)
+	_load_plugin_mcp().show_state(self, state, detail)
 
 
 ## What the agent's last command did, shown on the panel.
 func _on_mcp_command_finished(method: String, ok: bool, code: String, ms: int) -> void:
 	HFPluginCrashJournalType.note_bridge(self, method, ok, code)
-	HFPluginMcpType.show_last(self, method, ok, code, ms)
+	_load_plugin_mcp().show_last(self, method, ok, code, ms)
 
 
 ## What the agent changed, outlined for a moment, and what the panel's Last line
@@ -1597,7 +1951,9 @@ var _mcp_last_changed: Dictionary = {}
 
 
 func _on_mcp_last_pressed() -> void:
-	HFPluginMcpType.select_last_changed(self, _mcp_last_changed)
+	if _mcp_last_changed.is_empty():
+		return
+	_load_plugin_mcp().select_last_changed(self, _mcp_last_changed)
 
 
 ## Routed from the Console's status rows and header buttons. Every action is
@@ -1607,9 +1963,175 @@ func _on_console_action(action_id: String) -> void:
 	HFPluginConsoleType.handle_action(self, action_id)
 
 
+func _on_console_pref_changed(label: String, _value: Variant) -> void:
+	if label == "X-Ray rendering mode" or label == "X-Ray opacity":
+		_sync_viewport_shading_prefs()
+
+
+func _save_external_data() -> void:
+	_cleanup_unused_blend_materials()
+	var save_root = active_root if active_root and is_instance_valid(active_root) else _get_level_root()
+	if save_root != null and save_root.get("material_manager") != null and save_root.material_manager.has_method("sync_material_paths"):
+		save_root.material_manager.sync_material_paths()
+	if _viewport_shading != null and _viewport_shading.xray_enabled:
+		_viewport_shading.restore_all()
+		call_deferred("sync_viewport_shading")
+
+
+func _apply_changes() -> void:
+	if _viewport_shading != null and _viewport_shading.xray_enabled:
+		_viewport_shading.restore_all()
+		call_deferred("sync_viewport_shading")
+
+
+func _sync_viewport_shading_prefs() -> void:
+	if _viewport_shading == null or _user_prefs == null:
+		return
+	var style := int(_user_prefs.get_pref("xray_style", 0))
+	var opacity := float(_user_prefs.get_pref("xray_opacity", 0.40))
+	var root = active_root if active_root and is_instance_valid(active_root) else _get_level_root()
+	_viewport_shading.configure(style, opacity, root)
+
+
+func sync_viewport_shading(root: Node = null) -> void:
+	if _viewport_shading == null:
+		return
+	var target: Node = root if root != null and is_instance_valid(root) else (
+		active_root if active_root and is_instance_valid(active_root) else _get_level_root()
+	)
+	if target != null and is_instance_valid(target):
+		target.set_meta(&"_hf_viewport_shading", _viewport_shading)
+	_viewport_shading.sync_root(target)
+
+
+func set_viewport_xray(enabled: bool, root: Node = null) -> void:
+	if _viewport_shading == null:
+		_viewport_shading = HFViewportShadingType.new()
+	_sync_viewport_shading_prefs()
+	var target: Node = root if root != null and is_instance_valid(root) else (
+		active_root if active_root and is_instance_valid(active_root) else _get_level_root()
+	)
+	if target != null and is_instance_valid(target):
+		target.set_meta(&"_hf_viewport_shading", _viewport_shading)
+	var on := _viewport_shading.set_xray(enabled, target)
+	if _face_selection_overlay != null and _face_selection_overlay.has_method("set_xray"):
+		var face_xray := dock != null and dock.has_method("is_face_xray_enabled") and dock.is_face_xray_enabled()
+		_face_selection_overlay.set_xray(on or face_xray)
+	if _viewport_corner_bar and is_instance_valid(_viewport_corner_bar) and _viewport_corner_bar.has_method("sync_badge"):
+		_viewport_corner_bar.sync_badge()
+	_update_hud_context()
+	if is_inside_tree():
+		update_overlays()
+	if dock and dock.has_method("show_toast"):
+		var style_txt := "Alpha Hash" if _viewport_shading.xray_style == 1 else "Dual-Pass"
+		dock.show_toast(
+			("Viewport X-Ray ON (%s)" % style_txt) if on else "Viewport X-Ray OFF", 0
+		)
+
+
+func toggle_viewport_xray(root: Node = null) -> void:
+	var cur := _viewport_shading != null and _viewport_shading.xray_enabled
+	set_viewport_xray(not cur, root)
+
+
+func set_viewport_wireframe(enabled: bool) -> void:
+	if _viewport_shading == null:
+		_viewport_shading = HFViewportShadingType.new()
+	var on := _viewport_shading.set_wireframe(enabled)
+	if _viewport_corner_bar and is_instance_valid(_viewport_corner_bar) and _viewport_corner_bar.has_method("sync_badge"):
+		_viewport_corner_bar.sync_badge()
+	_update_hud_context()
+	if dock and dock.has_method("show_toast"):
+		dock.show_toast("Viewport Wireframe ON" if on else "Viewport Wireframe OFF", 0)
+
+
+func toggle_viewport_wireframe() -> void:
+	var cur := _viewport_shading != null and _viewport_shading.wireframe_enabled
+	set_viewport_wireframe(not cur)
+
+
+func set_viewport_wireframe_overlay(enabled: bool, root: Node = null) -> void:
+	var target: Node = root if root != null else (active_root if active_root else _get_level_root())
+	if _viewport_shading == null:
+		_viewport_shading = HFViewportShadingType.new()
+	if target != null and is_instance_valid(target):
+		target.set_meta(&"_hf_viewport_shading", _viewport_shading)
+	var on := _viewport_shading.set_wireframe_overlay(enabled, target)
+	if _viewport_corner_bar and is_instance_valid(_viewport_corner_bar) and _viewport_corner_bar.has_method("sync_badge"):
+		_viewport_corner_bar.sync_badge()
+	_update_hud_context()
+	if is_inside_tree():
+		update_overlays()
+	if dock and dock.has_method("show_toast"):
+		dock.show_toast("Wireframe Overlay ON (Shift+W)" if on else "Wireframe Overlay OFF", 0)
+
+
+func toggle_viewport_wireframe_overlay(root: Node = null) -> void:
+	var cur := _viewport_shading != null and bool(_viewport_shading.get("wireframe_overlay_enabled"))
+	set_viewport_wireframe_overlay(not cur, root)
+
+
+var _focus_proxies: Array[MeshInstance3D] = []
+var _focus_proxy_mat: StandardMaterial3D = null
+
+
+## Temporarily mount invisible BoxMesh proxies matching each selected brush's
+## real geometry bounds as regular children for a single frame so Godot's
+## native F (Focus Selection) frames internal-mesh brushes accurately.
+func prepare_brush_focus_proxies() -> int:
+	_cleanup_brush_focus_proxies()
+	var target: Node = active_root if active_root else _get_level_root()
+	if target == null:
+		return 0
+	var nodes := _hammerforge_selection_nodes(target, true)
+	if nodes.is_empty():
+		return 0
+	if _focus_proxy_mat == null:
+		_focus_proxy_mat = StandardMaterial3D.new()
+		_focus_proxy_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_focus_proxy_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_focus_proxy_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		_focus_proxy_mat.albedo_color = Color(0.0, 0.0, 0.0, 0.0)
+	for node in nodes:
+		if node == null or not is_instance_valid(node) or not (node is DraftBrush):
+			continue
+		var brush := node as DraftBrush
+		if not brush.is_inside_tree():
+			continue
+		var aabb: AABB = brush.get_local_geometry_aabb()
+		var proxy := MeshInstance3D.new()
+		proxy.name = "_HFFocusProxy"
+		var bm := BoxMesh.new()
+		bm.size = Vector3(
+			maxf(0.2, aabb.size.x),
+			maxf(0.2, aabb.size.y),
+			maxf(0.2, aabb.size.z),
+		)
+		proxy.mesh = bm
+		proxy.position = aabb.get_center()
+		proxy.material_override = _focus_proxy_mat
+		proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		proxy.owner = null
+		brush.add_child(proxy)
+		_focus_proxies.append(proxy)
+	if not _focus_proxies.is_empty():
+		call_deferred("_cleanup_brush_focus_proxies")
+	return _focus_proxies.size()
+
+
+func _cleanup_brush_focus_proxies() -> void:
+	for proxy in _focus_proxies:
+		if proxy != null and is_instance_valid(proxy):
+			var parent := proxy.get_parent()
+			if parent != null:
+				parent.remove_child(proxy)
+			proxy.free()
+	_focus_proxies.clear()
+
+
 ## The dock's Compare With... picked a file.
 func _on_compare_requested(path: String) -> void:
-	HFPluginCompareType.start(self, path)
+	_load_plugin_compare().start(self, path)
 
 
 ## The viewport lamp was clicked.
@@ -1681,6 +2203,10 @@ func _on_editor_theme_changed() -> void:
 		_viewport_toast.theme = base_control.theme
 		if _viewport_toast.has_method("refresh_theme_colors"):
 			_viewport_toast.refresh_theme_colors(base_control)
+	if hud and is_instance_valid(hud) and hud.has_method("apply_theme"):
+		hud.apply_theme(base_control)
+	if _mode_banner and is_instance_valid(_mode_banner) and _mode_banner.has_method("apply_theme"):
+		_mode_banner.apply_theme(base_control)
 	if _hotkey_palette:
 		_hotkey_palette.theme = base_control.theme
 		if _hotkey_palette.has_method("refresh_theme_colors"):
@@ -1751,6 +2277,31 @@ func _on_hud_visibility_changed(visible: bool) -> void:
 		hud.visible = visible
 
 
+func toggle_shortcut_hud() -> void:
+	var next_vis := true
+	if hud and is_instance_valid(hud):
+		next_vis = not hud.visible
+		hud.visible = next_vis
+	if _user_prefs != null and _user_prefs.has_method("set_pref"):
+		_user_prefs.set_pref("show_hud", next_vis)
+		_user_prefs.save()
+	if dock and is_instance_valid(dock) and dock.show_hud:
+		dock.show_hud.set_pressed_no_signal(next_vis)
+	if not next_vis and dock and is_instance_valid(dock):
+		var key_txt := _keymap.get_display_string("toggle_shortcut_hud") if (_keymap != null and _keymap.has_method("get_display_string")) else "F2"
+		if key_txt == "":
+			key_txt = "F2"
+		dock.show_toast(
+			HFTranslationType.t("Shortcut HUD hidden — press {key} to show").format({"key": key_txt}),
+			0
+		)
+
+
+func _request_viewport_overlay_redraw() -> void:
+	if is_inside_tree():
+		update_overlays()
+
+
 func _update_hud_context() -> void:
 	HFPluginHud.update_hud_context(self)
 
@@ -1814,6 +2365,8 @@ func _on_editor_selection_changed() -> void:
 			if not nodes.is_empty():
 				primary = nodes[0]
 		dock.refresh_selected_object_inspector(primary)
+	if is_inside_tree():
+		update_overlays()
 
 
 static func should_handle_editor_object(object: Object) -> bool:
@@ -1955,68 +2508,54 @@ func _forward_3d_gui_input(camera: Camera3D, event: InputEvent) -> int:
 	return answer
 
 
-func _should_start_disp_paint(event: InputEvent, root: Node, cam: Camera3D) -> bool:
-	return HFPluginPaintInput.should_start_displacement(self, event, root, cam)
+func _should_start_disp_paint(_event: InputEvent, _root: Node, _cam: Camera3D) -> bool:
+	return false
 
 
-func _handle_disp_paint_input(event: InputEvent, root: Node, cam: Camera3D, pos: Vector2) -> int:
-	return HFPluginPaintInput.handle_displacement(self, event, root, cam, pos)
+func _handle_disp_paint_input(_event: InputEvent, _root: Node, _cam: Camera3D, _pos: Vector2) -> int:
+	return EditorPlugin.AFTER_GUI_INPUT_PASS
 
 
-func _commit_disp_paint_undo(root: Node) -> void:
-	HFPluginPaintInput.commit_displacement_undo(self, root)
+func _commit_disp_paint_undo(_root: Node) -> void:
+	pass
 
 
-func _commit_floor_paint_undo(root: Node) -> void:
-	HFPluginPaintInput.commit_floor_paint_undo(self, root)
+func _commit_floor_paint_undo(_root: Node) -> void:
+	pass
 
 
-func _begin_floor_paint_raise(root: Node) -> bool:
-	return HFPluginPaintInput.begin_floor_paint_raise(self, root, last_3d_mouse_pos.y)
+func _begin_floor_paint_raise(_root: Node) -> bool:
+	return false
 
 
-func _stamp_floor_paint_room(root: Node) -> bool:
-	return HFPluginPaintInput.stamp_floor_paint_room(self, root)
+func _stamp_floor_paint_room(_root: Node) -> bool:
+	return false
 
 
-func _confirm_floor_paint_connector(root: Node) -> bool:
-	return HFPluginPaintInput.confirm_floor_paint_connector(self, root)
+func _confirm_floor_paint_connector(_root: Node) -> bool:
+	return false
 
 
 func _on_paint_options_changed() -> void:
 	var root = active_root if active_root else _get_level_root()
-	if root and root.get("paint_tool") and dock:
-		root.paint_tool.inference = (
-			preload("paint/hf_inference_engine.gd").new()
-			if dock.get_paint_inference_enabled()
-			else null
-		)
-		root.paint_tool.mirror_x_enabled = dock.get_paint_mirror_x_enabled()
-		root.paint_tool.mirror_z_enabled = dock.get_paint_mirror_z_enabled()
 	_update_hud_context()
 	_update_paint_overlay(root)
 
 
 func _on_paint_raise_requested() -> void:
-	var root = active_root if active_root else _get_level_root()
-	if root:
-		_begin_floor_paint_raise(root)
+	pass
 
 
 func _on_paint_room_requested() -> void:
-	var root = active_root if active_root else _get_level_root()
-	if root:
-		_stamp_floor_paint_room(root)
+	pass
 
 
 func _on_paint_connector_confirm_requested() -> void:
-	var root = active_root if active_root else _get_level_root()
-	if root:
-		_confirm_floor_paint_connector(root)
+	pass
 
 
-func _handle_paint_input(event: InputEvent, root: Node, cam: Camera3D, pos: Vector2) -> int:
-	return HFPluginPaintInput.handle_paint(self, event, root, cam, pos)
+func _handle_paint_input(_event: InputEvent, _root: Node, _cam: Camera3D, _pos: Vector2) -> int:
+	return EditorPlugin.AFTER_GUI_INPUT_PASS
 
 
 ## The way an arrow or Page key moves the selection: along the world axis
@@ -2083,6 +2622,7 @@ func _prime_managed_brush_tracker(root: Node = null) -> void:
 func _ensure_face_selection_overlay():
 	if _face_selection_overlay == null:
 		_face_selection_overlay = HFFaceSelectionOverlayType.new()
+	_face_selection_overlay.on_refreshed = Callable(self, "_request_viewport_overlay_redraw")
 	return _face_selection_overlay
 
 
@@ -2099,7 +2639,8 @@ func _watch_face_selection_root() -> void:
 	_ensure_face_selection_overlay().watch(root)
 	_ensure_pivot_marker().watch(root)
 	_ensure_selection_readout().watch(root)
-	_ensure_texture_gizmo().watch(root)
+	if _texture_gizmo != null:
+		_texture_gizmo.watch(root)
 	HFPluginOverlays.refresh_overlay_colors(self, root)
 
 
@@ -2111,31 +2652,203 @@ func _on_scene_changed(_scene_root: Node) -> void:
 	_ensure_face_selection_overlay().watch(_get_level_root())
 	_ensure_pivot_marker().watch(_get_level_root())
 	_ensure_selection_readout().watch(_get_level_root())
-	_ensure_texture_gizmo().watch(_get_level_root())
+	if _texture_gizmo != null:
+		_texture_gizmo.watch(_get_level_root())
 	# A stamp belongs to the level it was armed in.
 	_ensure_brush_stamp().disarm()
 	HFPluginOverlays.refresh_overlay_colors(self, _get_level_root())
 	cancel_inset_tool()
+	cancel_loop_cut_tool()
+	cancel_bevel_tool()
+	cancel_knife_tool()
+	if _viewport_shading != null and _viewport_shading.xray_enabled:
+		_viewport_shading.set_xray(false, null)
+		if _viewport_corner_bar and is_instance_valid(_viewport_corner_bar) and _viewport_corner_bar.has_method("sync_badge"):
+			_viewport_corner_bar.sync_badge()
 	var cur_root := _get_level_root()
+	if cur_root and is_instance_valid(cur_root) and _viewport_shading != null:
+		cur_root.set_meta(&"_hf_viewport_shading", _viewport_shading)
 	if cur_root and is_instance_valid(cur_root) and cur_root.has_method("refresh_all_draft_brush_previews"):
 		cur_root.call_deferred("refresh_all_draft_brush_previews")
 	if dock and is_instance_valid(dock) and dock.has_method("_refresh_lightmap_targets"):
 		dock.call_deferred("_refresh_lightmap_targets")
 
+	Engine.set_meta(PLUGIN_ENGINE_META, self)
+	if is_inside_tree() and get_tree() != null:
+		get_tree().call_group(EXTERNAL_WORKSPACE_CLIENTS_GROUP, &"_on_hf_workspace_ready", self)
+	_cleanup_unused_blend_materials(cur_root)
+
 
 func _ensure_texture_gizmo():
 	if _texture_gizmo == null:
-		_texture_gizmo = HFTextureGizmoType.new()
+		if _cached_texture_gizmo_script == null:
+			_cached_texture_gizmo_script = load("res://addons/hammerforge/hf_texture_gizmo.gd")
+		_texture_gizmo = _cached_texture_gizmo_script.new()
 	return _texture_gizmo
+
+
+func _ensure_sweep_handles():
+	if _sweep_handles == null:
+		if _cached_sweep_handles_script == null:
+			_cached_sweep_handles_script = load("res://addons/hammerforge/plugin_sweep_handles.gd")
+		_sweep_handles = _cached_sweep_handles_script.new()
+	return _sweep_handles
+
+
+func _ensure_blend_paint_tool() -> RefCounted:
+	if _blend_paint_tool == null:
+		if _cached_blend_paint_tool_script == null:
+			_cached_blend_paint_tool_script = load("res://addons/hammerforge/systems/hf_blend_paint_tool.gd")
+		_blend_paint_tool = _cached_blend_paint_tool_script.new()
+	return _blend_paint_tool
+
+
+func _ensure_array_modal_tool() -> RefCounted:
+	if _array_modal_tool == null:
+		if _cached_array_modal_tool_script == null:
+			_cached_array_modal_tool_script = load("res://addons/hammerforge/systems/hf_array_modal_tool.gd")
+		_array_modal_tool = _cached_array_modal_tool_script.new()
+	return _array_modal_tool
+
+
+func is_array_modal_active() -> bool:
+	return _array_modal_tool != null and bool(_array_modal_tool.get("active"))
+
+
+func start_array_modal(root: Node3D = null) -> bool:
+	var target_root := root if root != null else (active_root if active_root else _get_level_root())
+	if target_root == null:
+		return false
+	var ids := PackedStringArray()
+	for node in hf_selection:
+		if is_instance_valid(node) and node.get("brush_id") != null:
+			var bid := str(node.get("brush_id"))
+			if bid != "":
+				ids.append(bid)
+	if ids.is_empty():
+		return false
+	return _ensure_array_modal_tool().start(self, target_root, ids)
+
+
+func cancel_array_modal() -> void:
+	if _array_modal_tool != null:
+		_array_modal_tool.cancel()
+
+
+func _ensure_inset_tool():
+	if _inset_tool == null:
+		if _cached_inset_tool_script == null:
+			_cached_inset_tool_script = load("res://addons/hammerforge/plugin_inset_tool.gd")
+		_inset_tool = _cached_inset_tool_script.new()
+	return _inset_tool
+
+
+func _ensure_loop_cut_tool():
+	if _loop_cut_tool == null:
+		if _cached_loop_cut_tool_script == null:
+			_cached_loop_cut_tool_script = load("res://addons/hammerforge/plugin_loop_cut_tool.gd")
+		_loop_cut_tool = _cached_loop_cut_tool_script.new()
+	return _loop_cut_tool
+
+
+func _ensure_bevel_tool():
+	if _bevel_tool == null:
+		if _cached_bevel_tool_script == null:
+			_cached_bevel_tool_script = load("res://addons/hammerforge/plugin_bevel_tool.gd")
+		_bevel_tool = _cached_bevel_tool_script.new()
+	return _bevel_tool
+
+
+func _ensure_knife_tool():
+	if _knife_tool == null:
+		if _cached_knife_tool_script == null:
+			_cached_knife_tool_script = load("res://addons/hammerforge/plugin_knife_tool.gd")
+		_knife_tool = _cached_knife_tool_script.new()
+	return _knife_tool
+
+
+func _ensure_hotkey_palette() -> Control:
+	if _hotkey_palette != null and is_instance_valid(_hotkey_palette):
+		return _hotkey_palette
+	if _cached_hotkey_palette_script == null:
+		_cached_hotkey_palette_script = load("res://addons/hammerforge/ui/hf_hotkey_palette.gd")
+	_hotkey_palette = _cached_hotkey_palette_script.new()
+	if base_control:
+		_hotkey_palette.theme = base_control.theme
+	_hotkey_palette.populate(_keymap)
+	_hotkey_palette.action_invoked.connect(_on_hotkey_palette_action)
+	HFPluginOverlays.attach_viewport_overlay(self, _hotkey_palette)
+	return _hotkey_palette
+
+
+func _ensure_selection_filter() -> Window:
+	if _selection_filter != null and is_instance_valid(_selection_filter):
+		return _selection_filter
+	if _cached_selection_filter_script == null:
+		_cached_selection_filter_script = load("res://addons/hammerforge/ui/hf_selection_filter.gd")
+	_selection_filter = _cached_selection_filter_script.new()
+	HFTranslationType.adopt(_selection_filter)
+	_selection_filter.filter_applied.connect(_on_selection_filter_applied)
+	_selection_filter.filter_reported.connect(_on_selection_filter_reported)
+	EditorInterface.get_base_control().add_child(_selection_filter)
+	return _selection_filter
+
+
+func _ensure_viewport_context_menu() -> PopupMenu:
+	if _viewport_context_menu != null and is_instance_valid(_viewport_context_menu):
+		return _viewport_context_menu
+	if _cached_viewport_context_menu_script == null:
+		_cached_viewport_context_menu_script = load("res://addons/hammerforge/ui/hf_viewport_context_menu.gd")
+	_viewport_context_menu = _cached_viewport_context_menu_script.new()
+	HFTranslationType.adopt(_viewport_context_menu)
+	if base_control:
+		_viewport_context_menu.theme = base_control.theme
+	_viewport_context_menu.action_requested.connect(_on_viewport_action)
+	if base_control:
+		base_control.add_child(_viewport_context_menu)
+	return _viewport_context_menu
+
+
+func _ensure_quick_property() -> Control:
+	if _quick_property != null and is_instance_valid(_quick_property):
+		return _quick_property
+	if _cached_quick_property_script == null:
+		_cached_quick_property_script = load("res://addons/hammerforge/ui/hf_quick_property.gd")
+	_quick_property = _cached_quick_property_script.new()
+	if base_control:
+		_quick_property.theme = base_control.theme
+	_quick_property.value_committed.connect(_on_quick_property_committed)
+	HFPluginOverlays.attach_viewport_overlay(self, _quick_property)
+	return _quick_property
+
+
+func _ensure_quick_place_popup() -> Control:
+	if _quick_place_popup != null and is_instance_valid(_quick_place_popup):
+		return _quick_place_popup
+	if _cached_quick_place_popup_script == null:
+		_cached_quick_place_popup_script = load("res://addons/hammerforge/ui/hf_quick_place_popup.gd")
+	_quick_place_popup = _cached_quick_place_popup_script.new()
+	if base_control:
+		_quick_place_popup.theme = base_control.theme
+	_quick_place_popup.setup(self, base_control)
+	HFPluginOverlays.attach_viewport_overlay(self, _quick_place_popup)
+	return _quick_place_popup
 
 
 ## Show the Texture Gizmo while its toggle is on and Face Select is open (#1420).
 func _sync_texture_gizmo(_enabled := false) -> void:
-	var gizmo = _ensure_texture_gizmo()
-	gizmo.set_camera(last_3d_camera)
-	gizmo.set_shown(
+	var want_shown: bool = (
 		dock != null and dock.is_face_select_mode_enabled() and dock.is_texture_gizmo_enabled()
 	)
+	if not want_shown and _texture_gizmo == null:
+		return
+	var gizmo = _ensure_texture_gizmo()
+	var root: Node = active_root if active_root else _get_level_root()
+	if root != null:
+		gizmo.watch(root)
+	gizmo.set_camera(last_3d_camera)
+	gizmo.set_shown(want_shown)
+	_sync_face_highlight_suppression()
 
 
 ## A colour picked under Test > Settings > Colours, or a preset or Reset there.
@@ -2274,6 +2987,9 @@ func _prepare_tool_transition(
 ) -> void:
 	cancel_object_stamp()
 	cancel_inset_tool()
+	cancel_loop_cut_tool()
+	cancel_bevel_tool()
+	cancel_knife_tool()
 	HFPluginToolModes.prepare_transition(self, root, notify_user, settle_custom_gizmo)
 
 
@@ -2302,9 +3018,7 @@ func start_inset_tool(root: Node3D) -> void:
 		if dock:
 			dock.show_toast(HFTranslationType.t("Select a face first to Inset"), 1)
 		return
-	if _inset_tool == null:
-		_inset_tool = HFPluginInsetToolType.new()
-	_inset_tool.start(self, root, brush, target_fi, last_3d_camera, last_3d_mouse_pos)
+	_ensure_inset_tool().start(self, root, brush, target_fi, last_3d_camera, last_3d_mouse_pos)
 
 
 func cancel_inset_tool() -> void:
@@ -2312,12 +3026,252 @@ func cancel_inset_tool() -> void:
 		_inset_tool.cancel(self)
 
 
+func is_loop_cut_tool_active() -> bool:
+	return _loop_cut_tool != null and _loop_cut_tool.active
+
+
+func start_loop_cut_tool(root: Node3D) -> void:
+	if root == null:
+		return
+	cancel_inset_tool()
+	cancel_bevel_tool()
+	cancel_knife_tool()
+	_ensure_loop_cut_tool().start(self, root, last_3d_camera, last_3d_mouse_pos)
+
+
+func cancel_loop_cut_tool() -> void:
+	if _loop_cut_tool != null:
+		_loop_cut_tool.cancel(self)
+
+
+func is_bevel_tool_active() -> bool:
+	return _bevel_tool != null and _bevel_tool.active
+
+
+func start_bevel_tool(root: Node3D) -> void:
+	if root == null:
+		return
+	cancel_inset_tool()
+	cancel_loop_cut_tool()
+	cancel_knife_tool()
+	_ensure_bevel_tool().start(self, root, last_3d_camera, last_3d_mouse_pos)
+
+
+func cancel_bevel_tool() -> void:
+	if _bevel_tool != null:
+		_bevel_tool.cancel(self)
+
+
+func is_knife_tool_active() -> bool:
+	return _knife_tool != null and _knife_tool.active
+
+
+func is_cut_mode_active() -> bool:
+	if is_knife_tool_active():
+		return true
+	if _tool_registry != null and _tool_registry.has_active_external_tool():
+		var act = _tool_registry.get_active_tool()
+		if act != null and act.tool_id() == 104:
+			return true
+	return false
+
+
+func get_cut_submode() -> String:
+	if is_knife_tool_active():
+		return "through"
+	if _tool_registry != null and _tool_registry.has_active_external_tool():
+		var act = _tool_registry.get_active_tool()
+		if act != null and act.tool_id() == 104:
+			return "clip"
+	return ""
+
+
+func mark_cut_split_performed() -> void:
+	_cut_did_split = true
+	_cut_saved_selection.clear()
+	_cut_target_brush_ids.clear()
+	hf_selection.clear()
+	var ei := get_editor_interface()
+	var sel = ei.get_selection() if ei != null else null
+	if sel != null:
+		_apply_hf_selection(sel)
+
+
+func get_cut_target_brushes(root: Node3D = null) -> Array:
+	var target := root if root != null else (active_root if active_root else _get_level_root())
+	var out: Array = []
+	if target != null and not _cut_target_brush_ids.is_empty():
+		var seen := {}
+		for bid in _cut_target_brush_ids:
+			var s_bid := str(bid)
+			if s_bid == "" or seen.has(s_bid):
+				continue
+			if target.has_method("find_brush_by_id"):
+				var b = target.find_brush_by_id(s_bid)
+				if b != null and is_instance_valid(b) and b is DraftBrush:
+					seen[s_bid] = true
+					out.append(b)
+		if not out.is_empty():
+			return out
+	if _cut_gizmos_hidden:
+		return out
+	return _current_selection_nodes()
+
+
+func get_cut_target_brush_ids() -> Array[String]:
+	return _cut_target_brush_ids.duplicate()
+
+
+func set_cut_target_brush_ids(ids: Array) -> void:
+	_cut_target_brush_ids.clear()
+	var seen := {}
+	for raw in ids:
+		var s_id := str(raw)
+		if s_id != "" and not seen.has(s_id):
+			seen[s_id] = true
+			_cut_target_brush_ids.append(s_id)
+
+
+func _capture_cut_selection_if_needed() -> void:
+	if _cut_gizmos_hidden:
+		return
+	_cut_saved_selection.clear()
+	_cut_target_brush_ids.clear()
+	var seen := {}
+	for node in _current_selection_nodes():
+		if not is_instance_valid(node) or not (node is Node):
+			continue
+		_cut_saved_selection.append(node)
+		if node is DraftBrush:
+			var bid := str((node as DraftBrush).brush_id)
+			if bid != "" and not seen.has(bid):
+				seen[bid] = true
+				_cut_target_brush_ids.append(bid)
+
+
+func _hide_gizmos_for_cut_mode() -> void:
+	_cut_gizmos_hidden = true
+	_sync_vertex_gizmo_visibility(false)
+	_set_godot_3d_mode_temporary(0)
+	hf_selection.clear()
+	var ei := get_editor_interface()
+	var sel = ei.get_selection() if ei != null else null
+	if sel != null:
+		_apply_hf_selection(sel)
+
+
+func enter_cut_submode(_submode: String = "through", root: Node3D = null) -> void:
+	var target := root if root != null else (active_root if active_root else _get_level_root())
+	if target == null:
+		return
+	var was_face_mode := dock != null and dock.is_face_select_mode_enabled()
+	var want_through := true
+	_last_cut_submode = "through"
+	_cut_transitioning = true
+	if not _cut_gizmos_hidden:
+		_cut_did_split = false
+		_capture_cut_selection_if_needed()
+	if _blend_paint_tool != null and bool(_blend_paint_tool.active):
+		_blend_paint_tool.set_active(false, target, self)
+	if was_face_mode:
+		# Save face-mode's object selection before closing face mode clears/restores it.
+		var face_saved: Array = _face_mode_saved_object_selection.duplicate()
+		HFPluginToolModes.close_face_select(self)
+		if _cut_target_brush_ids.is_empty():
+			for n in face_saved:
+				if is_instance_valid(n) and n is Node:
+					_cut_saved_selection.append(n)
+					if n is DraftBrush:
+						var bid := str((n as DraftBrush).brush_id)
+						if bid != "" and not _cut_target_brush_ids.has(bid):
+							_cut_target_brush_ids.append(bid)
+	if _vertex_mode:
+		_toggle_vertex_mode(target)
+	cancel_inset_tool()
+	cancel_loop_cut_tool()
+	cancel_bevel_tool()
+	if _tool_registry != null and _tool_registry.has_active_external_tool():
+		var act = _tool_registry.get_active_tool()
+		if act != null and act.tool_id() == 104:
+			HFPluginToolModes.deactivate_external(self)
+	_hide_gizmos_for_cut_mode()
+	if is_knife_tool_active() and _knife_tool.has_method("set_through_mode"):
+		_knife_tool.set_through_mode(want_through, self, target, last_3d_camera)
+	else:
+		start_knife_tool(target, want_through)
+	_cut_transitioning = false
+	_update_hud_context()
+
+
+func toggle_cut_mode(root: Node3D = null) -> void:
+	var target := root if root != null else (active_root if active_root else _get_level_root())
+	if is_cut_mode_active():
+		exit_cut_mode(target, true)
+		set_edit_submode("object", target)
+	else:
+		enter_cut_submode(_last_cut_submode, target)
+
+
+func exit_cut_mode(root: Node3D = null, restore_selection: bool = true) -> void:
+	var target := root if root != null else (active_root if active_root else _get_level_root())
+	cancel_knife_tool()
+	if _tool_registry != null and _tool_registry.has_active_external_tool():
+		var act = _tool_registry.get_active_tool()
+		if act != null and act.tool_id() == 104:
+			HFPluginToolModes.deactivate_external(self)
+	var eff_restore := restore_selection and not _cut_did_split
+	if _cut_gizmos_hidden:
+		_cut_gizmos_hidden = false
+		if eff_restore:
+			var restored: Array = []
+			var seen := {}
+			if target != null and target.has_method("find_brush_by_id"):
+				for bid in _cut_target_brush_ids:
+					var b = target.find_brush_by_id(str(bid))
+					if b != null and is_instance_valid(b) and not seen.has(b.get_instance_id()):
+						seen[b.get_instance_id()] = true
+						restored.append(b)
+			if restored.is_empty():
+				for n in _cut_saved_selection:
+					if is_instance_valid(n) and n is Node and not seen.has(n.get_instance_id()):
+						seen[n.get_instance_id()] = true
+						restored.append(n)
+			hf_selection = restored
+			var ei := get_editor_interface()
+			var sel = ei.get_selection() if ei != null else null
+			if sel != null:
+				_apply_hf_selection(sel)
+		elif _cut_did_split:
+			hf_selection.clear()
+			var ei := get_editor_interface()
+			var sel = ei.get_selection() if ei != null else null
+			if sel != null:
+				_apply_hf_selection(sel)
+	_cut_did_split = false
+	_cut_saved_selection.clear()
+	_cut_target_brush_ids.clear()
+	_update_hud_context()
+
+
+func start_knife_tool(root: Node3D, default_through: bool = true) -> void:
+	if root == null:
+		return
+	cancel_inset_tool()
+	cancel_loop_cut_tool()
+	cancel_bevel_tool()
+	_ensure_knife_tool().start(self, root, last_3d_camera, last_3d_mouse_pos, default_through)
+
+
+func cancel_knife_tool() -> void:
+	if _knife_tool != null:
+		_knife_tool.cancel(self)
+
+
 func set_inset_split_convex(val: bool) -> void:
-	if _inset_tool == null:
-		_inset_tool = HFPluginInsetToolType.new()
-	_inset_tool.split_convex_recess = val
-	if _inset_tool.active:
-		_inset_tool._redraw_preview()
+	var tool = _ensure_inset_tool()
+	tool.split_convex_recess = val
+	if tool.active:
+		tool._redraw_preview()
 		_update_hud_context()
 
 
@@ -2413,6 +3367,9 @@ func _deactivate_external_tool() -> void:
 
 
 func _activate_external_tool(tool_id: int, root: Node) -> void:
+	if tool_id == 104:
+		enter_cut_submode("through", root as Node3D)
+		return
 	HFPluginToolModes.activate_external(self, tool_id, root)
 
 
@@ -2430,7 +3387,13 @@ func _on_face_select_mode_toggled(enabled: bool) -> void:
 
 
 ## The HUD line and the marquee's colour say whether X-ray is on.
-func _on_face_xray_toggled(_enabled: bool) -> void:
+func _on_face_xray_toggled(enabled: bool) -> void:
+	var root = active_root if active_root else _get_level_root()
+	if root != null and is_instance_valid(root):
+		root.set_meta(&"_hf_face_xray", enabled)
+	if _face_selection_overlay != null and _face_selection_overlay.has_method("set_xray"):
+		var vp_xray := _viewport_shading != null and _viewport_shading.xray_enabled
+		_face_selection_overlay.set_xray(enabled or vp_xray)
 	_update_hud_context()
 	if is_inside_tree():
 		update_overlays()
@@ -2766,6 +3729,8 @@ func set_edit_submode(
 		_sync_preferred_godot_object_mode()
 	if mode_name != "blend_paint" and _blend_paint_tool != null and bool(_blend_paint_tool.active):
 		_blend_paint_tool.set_active(false, root, self)
+	if is_cut_mode_active():
+		exit_cut_mode(root)
 	match mode_name:
 		"object":
 			if already_object and toggle_native_if_already_object:
@@ -2817,9 +3782,7 @@ func set_edit_submode(
 			if dock and dock.has_method("set_tool_button"):
 				dock.set_tool_button(1, false)
 			_set_godot_3d_mode_temporary(0)
-			if _blend_paint_tool == null:
-				_blend_paint_tool = HFBlendPaintToolType.new()
-			_blend_paint_tool.set_active(true, root, self)
+			_ensure_blend_paint_tool().set_active(true, root, self)
 			if not already_blend and dock:
 				dock.show_toast(
 					"Blend Paint: LMB paint · Shift erase · 1-4 channel · B/V/Esc exit", 0
@@ -2990,6 +3953,9 @@ func _commit_brush_placement(root: Node, info: Dictionary) -> void:
 		root.set(
 			"new_brush_default_nodraw", bool(_user_prefs.get_pref("new_brush_default_nodraw", false))
 		)
+		root.set(
+			"new_brush_fallback_grid", bool(_user_prefs.get_pref("new_brush_fallback_grid", true))
+		)
 	# New work joins the current visgroup, as part of the step so a redo does too
 	# (#1732).
 	var copied := false
@@ -3037,6 +4003,7 @@ func _face_key_for(brush: DraftBrush) -> String:
 
 func _apply_face_selection(root: Node, face_sel: Dictionary) -> void:
 	HFPluginSelectionCommands.apply_face_selection(self, root, face_sel)
+	update_overlays()
 
 
 # ---------------------------------------------------------------------------
@@ -3076,6 +4043,7 @@ func _select_similar(root: Node) -> void:
 
 
 func _show_selection_filter() -> void:
+	_ensure_selection_filter()
 	HFPluginSelectionCommands.show_selection_filter(self)
 
 
@@ -3104,6 +4072,7 @@ func _forward_3d_force_draw_over_viewport(viewport_control: Control) -> void:
 	HFPluginOverlays.adopt_viewport_overlay_host(self, viewport_control)
 	HFPluginOverlays.ensure_viewport_drop_target(self, viewport_control)
 	HFPluginOverlays.refresh_viewport_overlay_placement(self)
+	HFEditModeOverlayType.draw(self, viewport_control)
 	HFPluginOverlays.draw_marquee_overlay(self, viewport_control)
 	HFPluginHud.draw_cursor_size(self, viewport_control)
 	HFPluginSnapFeedback.draw(self, viewport_control)
@@ -3139,7 +4108,10 @@ func _paste_clipboard(root: Node) -> bool:
 
 
 func _nudge_selected(root: Node, dir: Vector3) -> bool:
-	return HFPluginEditActions.nudge_selected(self, root, dir)
+	var ok := HFPluginEditActions.nudge_selected(self, root, dir)
+	if ok:
+		update_overlays()
+	return ok
 
 
 func _adjust_grid_snap(root: Node, factor: float) -> void:
@@ -3165,7 +4137,7 @@ func _ungroup_selected(root: Node) -> bool:
 ## Keep what a command with settings ran with, for Adjust Last (#1867). See
 ## `HFPluginAdjustLast.note()`.
 func _note_last_run(id: String, settings: Dictionary, recipe: Dictionary) -> void:
-	HFPluginAdjustLastType.note(self, id, settings, recipe)
+	_load_plugin_adjust_last().note(self, id, settings, recipe)
 	HFPluginRunType.note(self, id, settings)
 
 
@@ -3199,23 +4171,38 @@ func _merge_selected(root: Node) -> bool:
 
 
 func _rotate_selected(root: Node, direction: int) -> bool:
-	return HFPluginEditActions.rotate_selected(self, root, direction)
+	var ok := HFPluginEditActions.rotate_selected(self, root, direction)
+	if ok:
+		update_overlays()
+	return ok
 
 
 func _flip_selected(root: Node) -> bool:
-	return HFPluginEditActions.flip_selected(self, root)
+	var ok := HFPluginEditActions.flip_selected(self, root)
+	if ok:
+		update_overlays()
+	return ok
 
 
 func _reset_rotation_selected(root: Node) -> bool:
-	return HFPluginEditActions.reset_rotation_selected(self, root)
+	var ok := HFPluginEditActions.reset_rotation_selected(self, root)
+	if ok:
+		update_overlays()
+	return ok
 
 
 func _move_selected_to_floor(root: Node) -> bool:
-	return HFPluginEditActions.move_selected_to_floor(self, root)
+	var ok := HFPluginEditActions.move_selected_to_floor(self, root)
+	if ok:
+		update_overlays()
+	return ok
 
 
 func _move_selected_to_ceiling(root: Node) -> bool:
-	return HFPluginEditActions.move_selected_to_ceiling(self, root)
+	var ok := HFPluginEditActions.move_selected_to_ceiling(self, root)
+	if ok:
+		update_overlays()
+	return ok
 
 
 func _clip_selected(root: Node) -> bool:
@@ -3329,6 +4316,16 @@ func _on_context_toolbar_action(action: String, args: Array) -> void:
 				)
 				_update_hud_context()
 			return
+		"blend_paint_lock_toggle":
+			if _blend_paint_tool != null:
+				var pref_b: Node3D = null
+				if not hf_selection.is_empty() and hf_selection[0] is Node3D:
+					pref_b = hf_selection[0] as Node3D
+				_blend_paint_tool.set_lock_single_brush(
+					bool(args[0]) if not args.is_empty() else false, pref_b
+				)
+				_update_hud_context()
+			return
 		"blend_paint_reset":
 			if _blend_paint_tool != null:
 				var r_rst = active_root if active_root else _get_level_root()
@@ -3339,6 +4336,135 @@ func _on_context_toolbar_action(action: String, args: Array) -> void:
 			var r_ex = active_root if active_root else _get_level_root()
 			set_edit_submode("object", r_ex)
 			return
+		"array_modal_set_mode":
+			if _array_modal_tool != null:
+				_array_modal_tool.set_mode(int(args[0]) if not args.is_empty() else 0)
+			return
+		"array_modal_set_axis":
+			if _array_modal_tool != null:
+				_array_modal_tool.set_axis(int(args[0]) if not args.is_empty() else 0)
+			return
+		"array_modal_toggle_relative":
+			if _array_modal_tool != null:
+				_array_modal_tool.set_relative(bool(args[0]) if not args.is_empty() else (not bool(_array_modal_tool.get("relative_offset"))))
+			return
+		"array_modal_step_count":
+			if _array_modal_tool != null:
+				var delta := int(args[0]) if not args.is_empty() else 1
+				_array_modal_tool.set_count(int(_array_modal_tool.get("count")) + delta)
+			return
+		"array_modal_toggle_numeric":
+			if _array_modal_tool != null and _array_modal_tool.has_method("toggle_numeric_popup"):
+				_array_modal_tool.toggle_numeric_popup()
+			return
+		"array_modal_confirm":
+			if _array_modal_tool != null:
+				_array_modal_tool.confirm()
+			return
+		"array_modal_cancel":
+			cancel_array_modal()
+			return
+		"face_toggle_outline_only":
+			_face_outline_only = bool(args[0]) if not args.is_empty() else (not _face_outline_only)
+			_sync_face_highlight_suppression()
+			_update_hud_context()
+			return
+		"cut_mode_clip", "cut_mode_through", "cut_mode_knife", "cut_mode_surface":
+			var r_cc = active_root if active_root else _get_level_root()
+			enter_cut_submode("through", r_cc)
+			return
+		"knife_cycle_angle_snap":
+			if _knife_tool != null and _knife_tool.has_method("cycle_angle_snap"):
+				_knife_tool.cycle_angle_snap(self)
+			_update_hud_context()
+			return
+		"vertex_merge_mode":
+			var r_vm = active_root if active_root else _get_level_root()
+			var m_str := str(args[0]) if not args.is_empty() else "center"
+			HFPluginVertexOps.merge_selected_with_mode(self, r_vm, m_str)
+			return
+		"toggle_vertex_auto_merge":
+			var r_am = active_root if active_root else _get_level_root()
+			var am_on := bool(args[0]) if not args.is_empty() else false
+			if _user_prefs != null and _user_prefs.has_method("set_pref"):
+				_user_prefs.set_pref("vertex_auto_merge", am_on)
+				if _user_prefs.has_method("save"):
+					_user_prefs.save()
+			if r_am != null and r_am.get("vertex_system") != null:
+				r_am.vertex_system.auto_merge_enabled = am_on
+			_update_hud_context()
+			return
+		"align_objects":
+			var r_al = active_root if active_root else _get_level_root()
+			if r_al != null and args.size() >= 3:
+				const HFAlignOpsCmd = preload("hf_align_ops.gd")
+				var an := _hammerforge_selection_nodes(r_al, false)
+				HFAlignOpsCmd.apply_object_align(self, r_al, an, int(args[0]), str(args[1]), str(args[2]))
+			return
+		"flatten_vertices":
+			var r_fl = active_root if active_root else _get_level_root()
+			if r_fl != null and args.size() >= 2:
+				HFPluginVertexOps.flatten_selected(self, r_fl, int(args[0]), str(args[1]))
+			return
+		"knife_set_angle_snap":
+			if _knife_tool != null and "angle_snap_deg" in _knife_tool:
+				_knife_tool.angle_snap_deg = int(args[0]) if not args.is_empty() else 15
+				if _knife_tool.has_method("_redraw_preview"):
+					_knife_tool._redraw_preview(last_3d_camera)
+				_update_hud_context()
+			return
+		"knife_toggle_cross_brush":
+			if _knife_tool != null:
+				_knife_tool.allow_cross_brush = not bool(_knife_tool.allow_cross_brush)
+				if _knife_tool.has_method("_redraw_preview"):
+					_knife_tool._redraw_preview(last_3d_camera)
+				_update_hud_context()
+			return
+		"knife_toggle_through":
+			if _knife_tool != null:
+				_knife_tool.cut_through = true
+				if _knife_tool.has_method("_redraw_preview"):
+					_knife_tool._redraw_preview(last_3d_camera)
+				_update_hud_context()
+			return
+		"knife_set_keep":
+			if _knife_tool != null and "keep_mode" in _knife_tool:
+				_knife_tool.keep_mode = clampi(int(args[0]) if not args.is_empty() else 0, 0, 2)
+				if _knife_tool.has_method("_redraw_preview"):
+					_knife_tool._redraw_preview(last_3d_camera)
+				_update_hud_context()
+			return
+		"knife_undo_point":
+			if _knife_tool != null and _knife_tool.has_method("undo_last_point"):
+				_knife_tool.undo_last_point(self)
+			return
+		"knife_commit":
+			var r_kc = active_root if active_root else _get_level_root()
+			if _knife_tool != null and r_kc != null:
+				_knife_tool.commit(self, r_kc, last_3d_camera)
+			return
+		"clip_set_keep":
+			if _tool_registry != null and _tool_registry.has_active_external_tool():
+				var act = _tool_registry.get_active_tool()
+				if act != null and act.tool_id() == 104:
+					var kv := clampi(int(args[0]) if not args.is_empty() else 0, 0, 2)
+					act.set_setting("keep", kv)
+					if act.has_method("_update_preview"):
+						act._update_preview()
+					_update_hud_context()
+			return
+		"clip_commit":
+			if _tool_registry != null and _tool_registry.has_active_external_tool():
+				var act = _tool_registry.get_active_tool()
+				if act != null and act.tool_id() == 104 and act.has_method("apply"):
+					act.apply()
+					_update_hud_context()
+			return
+		"cut_exit":
+			var r_cx = active_root if active_root else _get_level_root()
+			exit_cut_mode(r_cx)
+			set_edit_submode("object", r_cx)
+			return
 	var root = active_root if active_root else _get_level_root()
 	if not root:
 		return
@@ -3348,15 +4474,29 @@ func _on_context_toolbar_action(action: String, args: Array) -> void:
 
 
 func _on_blend_material_create_requested() -> void:
-	var slots: Array = []
 	var root = active_root if active_root else _get_level_root()
+	# Reuse any existing unused ephemeral draft instead of spawning duplicates on rapid clicks.
+	if root and root.get("material_manager") != null:
+		var mm = root.material_manager
+		for i in range(mm.materials.size()):
+			var existing_m: Material = mm.materials[i]
+			if existing_m is ShaderMaterial and HFBlendMaterialHelperType.is_ephemeral(existing_m):
+				if _count_material_uses(root, i) == 0 and HFBlendMaterialHelperType.filled_slot_count(existing_m as ShaderMaterial) < 2:
+					if dock and dock.material_browser:
+						dock.material_browser.set_selected_index(i, true)
+						dock.material_browser.show_blend_drawer_for(existing_m)
+					_ensure_blend_paint_tool().set_active_blend_material(existing_m as ShaderMaterial)
+					if dock:
+						dock.show_toast("Draft blend material already open — add a 2nd slot or rename to save.", 0)
+					return
+	var slots: Array = []
 	if dock and root and root.get("material_manager") != null:
 		var sel_idx: int = int(dock.get("_selected_material_index"))
 		if sel_idx >= 0 and sel_idx < root.material_manager.materials.size():
 			var sel_mat: Material = root.material_manager.get_material(sel_idx)
 			if sel_mat != null and not HFBlendMaterialHelperType.is_blend_material(sel_mat):
 				slots.append(sel_mat)
-	var blend_mat := HFBlendMaterialHelperType.create_blend_material("", slots)
+	var blend_mat := HFBlendMaterialHelperType.create_blend_material("", slots, true)
 	if blend_mat == null:
 		if dock:
 			dock.show_toast("Failed to create Blend Material", 2)
@@ -3364,25 +4504,36 @@ func _on_blend_material_create_requested() -> void:
 	if root and root.get("material_manager") != null:
 		var new_idx: int = root.material_manager.materials.size()
 		root.material_manager.materials.append(blend_mat)
+		if root.material_manager.has_method("sync_material_paths"):
+			root.material_manager.sync_material_paths()
 		if dock and dock.has_method("_refresh_material_browser"):
 			dock._refresh_material_browser()
 		if dock and dock.material_browser:
-			dock.material_browser.show_palette()
-			dock.material_browser.set_selected_index(new_idx)
+			dock.material_browser.set_selected_index(new_idx, true)
+			dock.material_browser.show_blend_drawer_for(blend_mat)
 	elif dock and dock.material_browser:
 		dock.material_browser.show_blend_drawer_for(blend_mat)
-	if _blend_paint_tool != null:
-		_blend_paint_tool.set_active_blend_material(blend_mat)
+	_ensure_blend_paint_tool().set_active_blend_material(blend_mat)
 	if dock:
-		dock.show_toast("Created Blend Material: %s" % blend_mat.resource_path.get_file(), 0)
+		dock.show_toast("Draft Blend Material ready (auto-saves once used, renamed, or given a 2nd layer).", 0)
 
 
 func _on_blend_paint_requested(mat: Material) -> void:
 	var root = active_root if active_root else _get_level_root()
-	if mat is ShaderMaterial and _blend_paint_tool != null:
+	if mat is ShaderMaterial:
 		var sm := mat as ShaderMaterial
-		_blend_paint_tool.set_active_blend_material(sm)
-		_blend_paint_tool.set_channel(_blend_paint_tool.pick_default_paint_channel(sm))
+		if HFBlendMaterialHelperType.is_ephemeral(sm):
+			HFBlendMaterialHelperType.ensure_persisted(sm)
+			if dock and dock.material_browser:
+				dock.material_browser.refresh_blend_drawer()
+				dock.material_browser.rebuild()
+		var btool = _ensure_blend_paint_tool()
+		btool.set_active_blend_material(sm)
+		btool.set_channel(btool.pick_default_paint_channel(sm))
+		if sm.resource_path != "" and not HFBlendMaterialHelperType.is_ephemeral(sm):
+			if _user_prefs != null and _user_prefs.has_method("add_recent_material"):
+				if _user_prefs.add_recent_material(sm.resource_path) and dock and dock.material_browser:
+					dock.material_browser.refresh_recent()
 	# Auto-apply the blend material to selected faces/brushes that don't wear a blend material yet.
 	if root != null and mat is ShaderMaterial and root.get("material_manager") != null:
 		var mat_idx := -1
@@ -3393,6 +4544,8 @@ func _on_blend_paint_requested(mat: Material) -> void:
 		if mat_idx < 0:
 			mat_idx = root.material_manager.materials.size()
 			root.material_manager.materials.append(mat)
+			if root.material_manager.has_method("sync_material_paths"):
+				root.material_manager.sync_material_paths()
 			if dock and dock.has_method("_refresh_material_browser"):
 				dock._refresh_material_browser()
 		var has_sel_faces: bool = root.get("face_selection") is Dictionary and not root.face_selection.is_empty()
@@ -3427,17 +4580,676 @@ func _on_blend_paint_requested(mat: Material) -> void:
 
 
 func _on_blend_inspect_requested(mat: Material) -> void:
-	if mat != null and Engine.is_editor_hint():
-		EditorInterface.inspect_object(mat)
-
-
-func _on_blend_slot_changed(_mat: Material, _slot_idx: int) -> void:
-	var root = active_root if active_root else _get_level_root()
-	if root == null:
+	if mat == null or not Engine.is_editor_hint():
 		return
-	for node in root._iter_managed_brush_nodes():
-		if is_instance_valid(node) and node.has_method("rebuild_preview"):
+	if mat is ShaderMaterial and HFBlendMaterialHelperType.is_ephemeral(mat as ShaderMaterial):
+		HFBlendMaterialHelperType.ensure_persisted(mat as ShaderMaterial)
+		if dock and dock.material_browser:
+			dock.material_browser.refresh_blend_drawer()
+			dock.material_browser.rebuild()
+	EditorInterface.inspect_object(mat)
+	_focus_editor_inspector()
+
+
+func _focus_editor_inspector() -> void:
+	if not Engine.is_editor_hint():
+		return
+	var inspector := EditorInterface.get_inspector()
+	if inspector == null or not is_instance_valid(inspector):
+		return
+	var cur: Node = inspector
+	while cur != null:
+		var parent := cur.get_parent()
+		if parent is TabContainer:
+			var tc := parent as TabContainer
+			for i in range(tc.get_child_count()):
+				if tc.get_child(i) == cur:
+					tc.current_tab = i
+					break
+		elif parent is Window and parent != get_tree().root:
+			(parent as Window).grab_focus()
+		cur = parent
+	inspector.grab_focus()
+
+
+func _on_material_rename_refused(reason: String) -> void:
+	if dock:
+		dock.show_toast(reason, 1)
+
+
+func _apply_material_rename_step(
+	root: Node,
+	mat: Material,
+	from_path: String,
+	to_path: String,
+	to_name: String,
+	is_blend: bool
+) -> bool:
+	if mat == null or from_path == "" or to_path == "":
+		return false
+	if from_path != to_path:
+		var abs_from := ProjectSettings.globalize_path(from_path)
+		var abs_to := ProjectSettings.globalize_path(to_path)
+		if not FileAccess.file_exists(abs_from):
+			if dock:
+				dock.show_toast(HFTranslationType.t("Rename failed: source file missing"), 2)
+			return false
+		if FileAccess.file_exists(abs_to):
+			if dock:
+				dock.show_toast(HFTranslationType.t("A material with that name already exists"), 1)
+			return false
+		var err := DirAccess.rename_absolute(abs_from, abs_to)
+		if err != OK:
+			if dock:
+				dock.show_toast(HFTranslationType.t("Rename failed (error %d)") % err, 2)
+			return false
+		var abs_from_uid := abs_from + ".uid"
+		var abs_to_uid := abs_to + ".uid"
+		if FileAccess.file_exists(abs_from_uid):
+			DirAccess.rename_absolute(abs_from_uid, abs_to_uid)
+		mat.take_over_path(to_path)
+	mat.resource_name = to_name
+	if is_blend and mat is ShaderMaterial:
+		mat.set_meta(HFBlendMaterialHelperType.META_USER_RENAMED, true)
+		mat.set_meta(HFBlendMaterialHelperType.META_PROPOSED_NAME, to_name)
+		if to_path.begins_with("res://") and not to_path.begins_with("res://addons/"):
+			ResourceSaver.save(mat, to_path)
+	if root != null and is_instance_valid(root) and root.get("material_manager") != null:
+		if root.material_manager.has_method("sync_material_paths"):
+			root.material_manager.sync_material_paths()
+	if _user_prefs != null and _user_prefs.has_method("rename_material_path"):
+		_user_prefs.rename_material_path(from_path, to_path)
+	if dock and dock.material_browser:
+		if dock.material_browser.has_method("get_material_tags"):
+			var mt = dock.material_browser.get_material_tags()
+			if mt != null:
+				mt.rename_path(from_path, to_path)
+		dock.material_browser._thumb_cache.erase(from_path)
+		if is_blend:
+			dock.material_browser.refresh_blend_drawer()
+		dock.material_browser.rebuild()
+		if dock.material_browser.has_method("refresh_recent"):
+			dock.material_browser.refresh_recent()
+	if Engine.is_editor_hint():
+		var fs := EditorInterface.get_resource_filesystem()
+		if fs:
+			fs.scan()
+		EditorInterface.mark_scene_as_unsaved()
+	return true
+
+
+func _commit_material_rename_undo(
+	root: Node,
+	mat: Material,
+	old_path: String,
+	new_path: String,
+	old_name: String,
+	new_name: String,
+	is_blend: bool
+) -> void:
+	var ur = _get_undo_redo()
+	if ur == null:
+		return
+	if ur is EditorUndoRedoManager:
+		ur.create_action("Rename Material", UndoRedo.MERGE_DISABLE, root)
+	else:
+		ur.create_action("Rename Material")
+	ur.add_do_method(self, "_apply_material_rename_step", root, mat, old_path, new_path, new_name, is_blend)
+	ur.add_undo_method(self, "_apply_material_rename_step", root, mat, new_path, old_path, old_name, is_blend)
+	ur.commit_action(false)
+
+
+func _clear_baked_material_refs(root: Node, removed_mat: Material, removed_path: String) -> int:
+	if root == null or not is_instance_valid(root):
+		return 0
+	var cleared := 0
+	var roots: Array = []
+	var bc: Node = root.get("baked_container") as Node
+	if bc != null and is_instance_valid(bc):
+		roots.append(bc)
+	var bg := root.get_node_or_null("BakedGeometry")
+	if bg != null and is_instance_valid(bg) and not roots.has(bg):
+		roots.append(bg)
+	for container in roots:
+		cleared += _clear_baked_refs_recursive(container, removed_mat, removed_path)
+	return cleared
+
+
+func _clear_baked_refs_recursive(node: Node, removed_mat: Material, removed_path: String) -> int:
+	var cleared := 0
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if _material_matches(mi.material_override, removed_mat, removed_path):
+			mi.material_override = null
+			cleared += 1
+		for s in range(mi.get_surface_override_material_count()):
+			if _material_matches(mi.get_surface_override_material(s), removed_mat, removed_path):
+				mi.set_surface_override_material(s, null)
+				cleared += 1
+		if mi.mesh != null:
+			for s in range(mi.mesh.get_surface_count()):
+				if _material_matches(mi.mesh.surface_get_material(s), removed_mat, removed_path):
+					mi.mesh.surface_set_material(s, null)
+					cleared += 1
+	for child in node.get_children():
+		cleared += _clear_baked_refs_recursive(child, removed_mat, removed_path)
+	return cleared
+
+
+static func _material_matches(candidate: Material, removed_mat: Material, removed_path: String) -> bool:
+	if candidate == null:
+		return false
+	if removed_mat != null and candidate == removed_mat:
+		return true
+	if removed_path != "" and candidate.resource_path == removed_path:
+		return true
+	return false
+
+
+static func _find_other_scenes_referencing_material(
+	mat_path: String, exclude_scene_path: String = "", search_root: String = "res://"
+) -> PackedStringArray:
+	var out := PackedStringArray()
+	if mat_path == "":
+		return out
+	var uid_str := ""
+	var abs_uid := ProjectSettings.globalize_path(mat_path + ".uid")
+	if FileAccess.file_exists(abs_uid):
+		var raw_uid := FileAccess.get_file_as_string(abs_uid).strip_edges()
+		if raw_uid.begins_with("uid://"):
+			uid_str = raw_uid
+	var norm_excl := exclude_scene_path.replace("\\", "/")
+	_scan_scenes_for_ref(search_root, mat_path, uid_str, norm_excl, out)
+	return out
+
+
+static func _scan_scenes_for_ref(
+	dir_path: String, mat_path: String, uid_str: String, norm_excl: String, out: PackedStringArray
+) -> void:
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while entry != "":
+		if entry == "." or entry == ".." or entry == ".godot" or entry == ".git" or entry == "addons":
+			entry = dir.get_next()
+			continue
+		var full := dir_path.path_join(entry)
+		if dir.current_is_dir():
+			_scan_scenes_for_ref(full, mat_path, uid_str, norm_excl, out)
+		elif entry.ends_with(".tscn"):
+			if full.replace("\\", "/") != norm_excl:
+				var f := FileAccess.open(full, FileAccess.READ)
+				if f != null and f.get_length() <= 8 * 1024 * 1024:
+					var txt := f.get_as_text()
+					f.close()
+					if txt.contains(mat_path) or (uid_str != "" and txt.contains(uid_str)):
+						out.append(full)
+				elif f != null:
+					f.close()
+		entry = dir.get_next()
+	dir.list_dir_end()
+
+
+func _format_delete_dialog_text(label: String, uses: int, other_scenes: PackedStringArray) -> String:
+	var parts: PackedStringArray = []
+	if uses > 0:
+		parts.append(
+			HFTranslationType.t("'{name}' is used on {count} face(s). Clear those faces to default material and move the .tres file to Trash?").format(
+				{"name": label, "count": uses}
+			)
+		)
+	elif other_scenes.is_empty():
+		parts.append(
+			HFTranslationType.t("Delete material file '{name}'? This moves the .tres file to trash.").format({"name": label})
+		)
+	else:
+		parts.append(
+			HFTranslationType.t("Move '{name}' to Trash?").format({"name": label})
+		)
+	if not other_scenes.is_empty():
+		var shown: PackedStringArray = []
+		for i in range(mini(5, other_scenes.size())):
+			shown.append(other_scenes[i].trim_prefix("res://"))
+		var more := (" (+%d)" % (other_scenes.size() - 5)) if other_scenes.size() > 5 else ""
+		parts.append(
+			HFTranslationType.t("Also referenced by {count} other scene(s): {list}").format(
+				{"count": other_scenes.size(), "list": ", ".join(shown) + more}
+			)
+		)
+	return "\n\n".join(parts)
+
+
+func _trash_file_and_uid(res_path: String) -> void:
+	if res_path == "" or res_path.begins_with("res://addons/"):
+		return
+	var abs_path := ProjectSettings.globalize_path(res_path)
+	if FileAccess.file_exists(abs_path):
+		OS.move_to_trash(abs_path)
+	var abs_uid := abs_path + ".uid"
+	if FileAccess.file_exists(abs_uid):
+		OS.move_to_trash(abs_uid)
+
+
+func _save_current_scene_before_file_delete() -> void:
+	if not Engine.is_editor_hint():
+		return
+	var edited_scene := EditorInterface.get_edited_scene_root()
+	if edited_scene != null and edited_scene.scene_file_path != "":
+		EditorInterface.save_scene()
+	else:
+		EditorInterface.mark_scene_as_unsaved()
+
+
+func _on_material_rename_requested(palette_idx: int, new_name: String) -> void:
+	var root = active_root if active_root else _get_level_root()
+	if root == null or root.get("material_manager") == null:
+		return
+	var mat: Material = root.material_manager.get_material(palette_idx)
+	if mat == null:
+		return
+	if mat is ShaderMaterial and HFBlendMaterialHelperType.is_blend_material(mat):
+		_on_blend_rename_requested(mat, new_name)
+		return
+	var old_path := mat.resource_path
+	if old_path == "" or old_path.begins_with("res://addons/hammerforge/") or not old_path.ends_with(".tres"):
+		if dock:
+			dock.show_toast(HFTranslationType.t("Built-in prototype material cannot be renamed"), 1)
+		return
+	var cleaned := new_name.strip_edges().get_file().get_basename()
+	for bad in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|"]:
+		cleaned = cleaned.replace(bad, "_")
+	if cleaned == "":
+		if dock:
+			dock.show_toast(HFTranslationType.t("Invalid material name"), 1)
+		return
+	var new_path := old_path.get_base_dir().path_join(cleaned + ".tres")
+	if new_path == old_path:
+		return
+	var old_name := mat.resource_name if mat.resource_name != "" else old_path.get_file().get_basename()
+	if not _apply_material_rename_step(root, mat, old_path, new_path, cleaned, false):
+		return
+	_commit_material_rename_undo(root, mat, old_path, new_path, old_name, cleaned, false)
+	if dock:
+		dock.show_toast(HFTranslationType.t("Renamed material to {name}.tres").format({"name": cleaned}), 0)
+
+
+func _on_material_delete_requested(palette_idx: int) -> void:
+	var root = active_root if active_root else _get_level_root()
+	if root == null or root.get("material_manager") == null:
+		return
+	var mat: Material = root.material_manager.get_material(palette_idx)
+	if mat == null:
+		return
+	if mat is ShaderMaterial and HFBlendMaterialHelperType.is_blend_material(mat):
+		_on_blend_delete_requested(mat)
+		return
+	var old_path := mat.resource_path
+	if old_path == "" or old_path.begins_with("res://addons/hammerforge/"):
+		if dock:
+			dock.show_toast(HFTranslationType.t("Built-in prototype material cannot be deleted"), 1)
+		return
+	var uses := _count_material_uses(root, palette_idx)
+	var cur_scene := EditorInterface.get_edited_scene_root().scene_file_path if (Engine.is_editor_hint() and EditorInterface.get_edited_scene_root() != null) else ""
+	var other_scenes := _find_other_scenes_referencing_material(old_path, cur_scene)
+	if not Engine.is_editor_hint() or not is_inside_tree():
+		if dock:
+			dock.show_toast("Cannot delete: used on %d face(s)." % uses, 1)
+		return
+	var label := old_path.get_file()
+	var dlg := ConfirmationDialog.new()
+	dlg.title = HFTranslationType.t("Delete Material File")
+	dlg.dialog_text = _format_delete_dialog_text(label, uses, other_scenes)
+	dlg.ok_button_text = HFTranslationType.t("Delete")
+	dlg.confirmed.connect(func():
+		if is_instance_valid(root) and is_instance_valid(mat):
+			_delete_ordinary_material_now(root, palette_idx, mat, true)
+		dlg.queue_free()
+	)
+	dlg.canceled.connect(func(): dlg.queue_free())
+	_add_confirmable_dialog(dlg)
+	dlg.popup_centered()
+
+
+func _delete_ordinary_material_now(root: Node, idx: int, mat: Material, force_clear_faces: bool) -> bool:
+	var uses := _count_material_uses(root, idx)
+	if uses > 0:
+		if not force_clear_faces:
+			return false
+		var nodes: Array = root._iter_managed_brush_nodes() if root.has_method("_iter_managed_brush_nodes") else []
+		for node in nodes:
+			if not is_instance_valid(node) or not (node.get("faces") is Array):
+				continue
+			var touched := false
+			for f in node.faces:
+				if f != null and int(f.material_idx) == idx:
+					f.material_idx = -1
+					touched = true
+			if touched:
+				if node.has_method("rebuild_preview"):
+					node.rebuild_preview()
+				if root.has_method("tag_brush_dirty") and node.get("brush_id"):
+					root.tag_brush_dirty(str(node.brush_id))
+	var old_path := mat.resource_path
+	var label := old_path.get_file()
+	_clear_baked_material_refs(root, mat, old_path)
+	_remove_palette_material_safely(root, idx)
+	if root.get("subtract_preview") != null and root.subtract_preview.has_method("invalidate_and_refresh_now"):
+		root.subtract_preview.invalidate_and_refresh_now()
+	if _user_prefs != null and _user_prefs.has_method("remove_material_path"):
+		_user_prefs.remove_material_path(old_path)
+	if dock and dock.material_browser:
+		if dock.material_browser.has_method("get_material_tags") and old_path != "":
+			var mt = dock.material_browser.get_material_tags()
+			if mt != null and mt.has_method("remove_path"):
+				mt.remove_path(old_path)
+		dock.material_browser._thumb_cache.erase(old_path)
+		dock.material_browser.set_selected_index(-1)
+		dock.material_browser.rebuild()
+	mat.resource_path = ""
+	_save_current_scene_before_file_delete()
+	_trash_file_and_uid(old_path)
+	if dock and dock.material_browser and dock.material_browser.has_method("evict_deleted_project_path"):
+		dock.material_browser.evict_deleted_project_path(old_path)
+	if Engine.is_editor_hint():
+		var fs := EditorInterface.get_resource_filesystem()
+		if fs:
+			fs.scan()
+	if dock:
+		var msg := (
+			HFTranslationType.t("Cleared {count} face(s) and deleted {name}").format({"count": uses, "name": label})
+			if uses > 0
+			else HFTranslationType.t("Deleted material: {name}").format({"name": label})
+		)
+		dock.show_toast(msg, 0)
+	return true
+
+
+func _on_blend_rename_requested(mat: Material, new_name: String) -> void:
+	if not (mat is ShaderMaterial):
+		return
+	var sm := mat as ShaderMaterial
+	var old_key := sm.resource_path if sm.resource_path != "" else "id:%d" % sm.get_instance_id()
+	if not HFBlendMaterialHelperType.is_ephemeral(sm) and sm.resource_path != "":
+		var root = active_root if active_root else _get_level_root()
+		var clean := HFBlendMaterialHelperType._sanitize_basename(new_name)
+		if clean == "":
+			if dock:
+				dock.show_toast(HFTranslationType.t("Invalid material name"), 1)
+			return
+		var old_path := sm.resource_path
+		var new_path := old_path.get_base_dir().path_join(clean + ".tres")
+		var old_name := sm.resource_name if sm.resource_name != "" else old_path.get_file().get_basename()
+		if new_path == old_path:
+			_apply_material_rename_step(root, sm, old_path, new_path, clean, true)
+			return
+		if not _apply_material_rename_step(root, sm, old_path, new_path, clean, true):
+			return
+		_commit_material_rename_undo(root, sm, old_path, new_path, old_name, clean, true)
+		if dock:
+			dock.show_toast("Renamed blend material to %s.tres" % clean, 0)
+		return
+	var res := HFBlendMaterialHelperType.rename_blend_material(sm, new_name)
+	if bool(res.get("ok", false)):
+		if dock and dock.material_browser:
+			if dock.material_browser.has_method("get_material_tags") and sm.resource_path != "":
+				var mt = dock.material_browser.get_material_tags()
+				if mt != null:
+					mt.rename_path(old_key, sm.resource_path)
+			if dock.material_browser._thumb_cache.has(old_key):
+				dock.material_browser._thumb_cache.erase(old_key)
+			dock.material_browser.refresh_blend_drawer()
+			dock.material_browser.rebuild()
+		if dock:
+			dock.show_toast("Renamed blend material to %s.tres" % str(res.get("name", "")), 0)
+	else:
+		if dock:
+			dock.show_toast(str(res.get("error", "Rename failed")), 2)
+
+
+func _on_blend_delete_requested(mat: Material) -> void:
+	if not (mat is ShaderMaterial):
+		return
+	var root = active_root if active_root else _get_level_root()
+	if root == null or root.get("material_manager") == null:
+		return
+	var mm = root.material_manager
+	var idx: int = int(mm.materials.find(mat))
+	var old_path := mat.resource_path
+	var has_disk_tres: bool = (
+		old_path != ""
+		and old_path.ends_with(".tres")
+		and not old_path.begins_with("res://addons/")
+		and FileAccess.file_exists(ProjectSettings.globalize_path(old_path))
+	)
+	if idx < 0 and old_path == "":
+		return
+	var uses := _count_material_uses(root, idx) if idx >= 0 else 0
+	var cur_scene := EditorInterface.get_edited_scene_root().scene_file_path if (Engine.is_editor_hint() and EditorInterface.get_edited_scene_root() != null) else ""
+	var other_scenes := _find_other_scenes_referencing_material(old_path, cur_scene) if old_path != "" else PackedStringArray()
+	if not has_disk_tres and uses <= 0 and other_scenes.is_empty():
+		delete_blend_material_now(root, mat as ShaderMaterial, false)
+		return
+	if not Engine.is_editor_hint() or not is_inside_tree():
+		if uses > 0:
+			if dock:
+				dock.show_toast("Cannot delete: used on %d face(s)." % uses, 1)
+			return
+		delete_blend_material_now(root, mat as ShaderMaterial, false)
+		return
+	var label := str(mat.resource_path.get_file()) if mat.resource_path != "" else str(mat.resource_name)
+	var dlg := ConfirmationDialog.new()
+	dlg.title = HFTranslationType.t("Delete Blend Material")
+	dlg.dialog_text = _format_delete_dialog_text(label, uses, other_scenes)
+	dlg.ok_button_text = HFTranslationType.t("Delete")
+	dlg.confirmed.connect(func():
+		if is_instance_valid(root) and is_instance_valid(mat):
+			delete_blend_material_now(root, mat as ShaderMaterial, true)
+		dlg.queue_free()
+	)
+	dlg.canceled.connect(func(): dlg.queue_free())
+	_add_confirmable_dialog(dlg)
+	dlg.popup_centered()
+
+
+func delete_blend_material_now(
+	root: Node, mat: ShaderMaterial, force_clear_faces: bool = false
+) -> bool:
+	if root == null or mat == null or root.get("material_manager") == null:
+		return false
+	var mm = root.material_manager
+	var idx: int = int(mm.materials.find(mat))
+	var old_path := mat.resource_path
+	if idx < 0 and old_path == "":
+		return false
+	var uses := _count_material_uses(root, idx) if idx >= 0 else 0
+	if idx >= 0 and uses > 0:
+		if not force_clear_faces:
+			if dock:
+				dock.show_toast("Cannot delete: used on %d face(s)." % uses, 1)
+			return false
+		var nodes: Array = root._iter_managed_brush_nodes() if root.has_method("_iter_managed_brush_nodes") else []
+		for node in nodes:
+			if not is_instance_valid(node) or not (node.get("faces") is Array):
+				continue
+			var touched := false
+			for f in node.faces:
+				if f != null and int(f.material_idx) == idx:
+					f.material_idx = -1
+					if f.displacement != null and f.displacement.has_meta("hf_blend_surface"):
+						f.displacement = null
+					touched = true
+			if touched:
+				if node.has_method("rebuild_preview"):
+					node.rebuild_preview()
+				if root.has_method("tag_brush_dirty") and node.get("brush_id"):
+					root.tag_brush_dirty(str(node.brush_id))
+	var has_disk_tres: bool = (
+		old_path != ""
+		and old_path.ends_with(".tres")
+		and not old_path.begins_with("res://addons/")
+		and FileAccess.file_exists(ProjectSettings.globalize_path(old_path))
+	)
+	var label := str(old_path.get_file()) if old_path != "" else str(mat.resource_name)
+	_clear_baked_material_refs(root, mat, old_path)
+	if idx >= 0:
+		_remove_palette_material_safely(root, idx)
+	if root.get("subtract_preview") != null and root.subtract_preview.has_method("invalidate_and_refresh_now"):
+		root.subtract_preview.invalidate_and_refresh_now()
+	if _user_prefs != null and _user_prefs.has_method("remove_material_path") and old_path != "":
+		_user_prefs.remove_material_path(old_path)
+	mat.resource_path = ""
+	if has_disk_tres:
+		_cleanup_unused_blend_materials(root)
+		_save_current_scene_before_file_delete()
+		HFBlendMaterialHelperType.delete_blend_material_path(old_path)
+	if dock and dock.material_browser:
+		if dock.material_browser.has_method("get_material_tags") and old_path != "":
+			var mt = dock.material_browser.get_material_tags()
+			if mt != null and mt.has_method("remove_path"):
+				mt.remove_path(old_path)
+		dock.material_browser._thumb_cache.erase(old_path)
+		dock.material_browser.hide_blend_drawer()
+		dock.material_browser.set_selected_index(-1)
+		if old_path != "" and dock.material_browser.has_method("evict_deleted_project_path"):
+			dock.material_browser.evict_deleted_project_path(old_path)
+		else:
+			dock.material_browser.rebuild()
+	if has_disk_tres and Engine.is_editor_hint():
+		var fs := EditorInterface.get_resource_filesystem()
+		if fs:
+			fs.scan()
+	if dock:
+		var msg := (
+			"Cleared %d face(s) and removed blend material: %s" % [uses, label]
+			if uses > 0
+			else "Removed blend material: %s" % label
+		)
+		dock.show_toast(msg, 0)
+	return true
+
+
+func _on_blend_drawer_closed(_prev_mat: Material) -> void:
+	_cleanup_unused_blend_materials()
+
+
+func _count_material_uses(root: Node, mat_idx: int) -> int:
+	if root == null or mat_idx < 0:
+		return 0
+	var count := 0
+	var nodes: Array = root._iter_managed_brush_nodes() if root.has_method("_iter_managed_brush_nodes") else []
+	for node in nodes:
+		if not is_instance_valid(node) or not (node.get("faces") is Array):
+			continue
+		for f in node.faces:
+			if f != null and int(f.material_idx) == mat_idx:
+				count += 1
+	return count
+
+
+func _remove_palette_material_safely(root: Node, mat_idx: int) -> void:
+	if root == null or root.get("material_manager") == null:
+		return
+	var mm = root.material_manager
+	if mat_idx < 0 or mat_idx >= mm.materials.size():
+		return
+	var removed_mat: Material = mm.materials[mat_idx]
+	mm.materials.remove_at(mat_idx)
+	if mm.has_method("sync_material_paths"):
+		mm.sync_material_paths()
+	var nodes: Array = root._iter_managed_brush_nodes() if root.has_method("_iter_managed_brush_nodes") else []
+	for node in nodes:
+		if not is_instance_valid(node) or not (node.get("faces") is Array):
+			continue
+		var touched := false
+		for f in node.faces:
+			if f == null:
+				continue
+			if int(f.material_idx) > mat_idx:
+				f.material_idx = int(f.material_idx) - 1
+				touched = true
+			elif int(f.material_idx) == mat_idx:
+				f.material_idx = -1
+				touched = true
+		if touched and node.has_method("rebuild_preview"):
 			node.rebuild_preview()
+	if root.get("active_material") == removed_mat:
+		root.active_material = null
+	if dock != null and is_instance_valid(dock):
+		var cur_sel := int(dock.get("_selected_material_index"))
+		if cur_sel == mat_idx:
+			dock.set("_selected_material_index", -1)
+		elif cur_sel > mat_idx:
+			dock.set("_selected_material_index", cur_sel - 1)
+		if dock.has_method("_sync_active_material_from_root"):
+			dock._sync_active_material_from_root()
+
+
+func _cleanup_unused_blend_materials(root: Node = null) -> int:
+	var target: Node = root if root != null and is_instance_valid(root) else (
+		active_root if active_root and is_instance_valid(active_root) else _get_level_root()
+	)
+	if target == null or target.get("material_manager") == null:
+		return 0
+	var mm = target.material_manager
+	var editing_mat: Material = null
+	if dock != null and is_instance_valid(dock) and dock.material_browser != null and is_instance_valid(dock.material_browser):
+		if dock.material_browser.is_blend_drawer_visible() and dock.material_browser._blend_drawer != null:
+			editing_mat = dock.material_browser._blend_drawer.get_blend_material()
+	var removed := 0
+	for i in range(mm.materials.size() - 1, -1, -1):
+		var mat: Material = mm.materials[i]
+		if mat == null:
+			continue
+		var is_editing := (editing_mat != null and mat == editing_mat)
+		var uses := _count_material_uses(target, i)
+		if HFBlendMaterialHelperType.should_auto_cleanup(mat, uses, is_editing):
+			_remove_palette_material_safely(target, i)
+			removed += 1
+	if removed > 0:
+		if mm.has_method("sync_material_paths"):
+			mm.sync_material_paths()
+		if dock != null and is_instance_valid(dock) and dock.material_browser != null:
+			dock.material_browser.rebuild()
+	return removed
+
+
+func _on_blend_slot_changed(mat: Material, _slot_idx: int) -> void:
+	if mat is ShaderMaterial and mat.resource_path != "" and not HFBlendMaterialHelperType.is_ephemeral(mat):
+		if _user_prefs != null and _user_prefs.has_method("add_recent_material"):
+			if _user_prefs.add_recent_material(mat.resource_path) and dock and dock.material_browser:
+				dock.material_browser.refresh_recent()
+	# ShaderMaterial parameter edits update GPU rendering live; do not rebuild
+	# brush ArrayMeshes here or Cut Boxes / live subtract previews flicker.
+
+
+func _commit_blend_recipe_undo(
+	action_name: String, mat: ShaderMaterial, before_snap: Dictionary, after_snap: Dictionary
+) -> void:
+	if undo_redo_manager == null or mat == null or before_snap.is_empty() or after_snap.is_empty():
+		return
+	undo_redo_manager.create_action(action_name)
+	undo_redo_manager.add_do_method(self, "_apply_blend_recipe_snapshot", mat, after_snap)
+	undo_redo_manager.add_undo_method(self, "_apply_blend_recipe_snapshot", mat, before_snap)
+	undo_redo_manager.commit_action(false)
+
+
+func _apply_blend_recipe_snapshot(mat: ShaderMaterial, snap: Dictionary) -> void:
+	if mat == null or snap.is_empty():
+		return
+	HFBlendMaterialHelperType.restore_recipe_snapshot(mat, snap, true)
+	if dock and is_instance_valid(dock) and dock.material_browser:
+		if dock.material_browser.has_method("invalidate_material_thumbnail"):
+			dock.material_browser.invalidate_material_thumbnail(mat)
+		if dock.material_browser.has_method("refresh_blend_drawer"):
+			dock.material_browser.refresh_blend_drawer()
+		if dock.material_browser.has_method("rebuild"):
+			dock.material_browser.rebuild()
+		if dock.material_browser.has_method("refresh_recent"):
+			dock.material_browser.refresh_recent()
+	# Shared ShaderMaterial updates GPU rendering automatically without rebuilding
+	# brush meshes or triggering Cut Box subtract-preview flicker.
 
 
 func _on_context_toggle_operation() -> void:
@@ -3446,6 +5258,10 @@ func _on_context_toggle_operation() -> void:
 			dock.mode_subtract.button_pressed = true
 		else:
 			dock.mode_add.button_pressed = true
+		var root = active_root if active_root else _get_level_root()
+		if root != null and root.get("input_state") != null and root.input_state.is_dragging():
+			if root.has_method("set_drag_operation"):
+				root.set_drag_operation(dock.get_operation())
 		_update_hud_context()
 
 
@@ -3473,9 +5289,10 @@ func _on_context_material_apply(mat_index: int) -> void:
 
 
 func _on_toggle_hotkey_palette() -> void:
-	if _hotkey_palette:
-		_hotkey_palette.toggle_visible()
-		if _hotkey_palette.visible:
+	var palette := _ensure_hotkey_palette()
+	if palette:
+		palette.toggle_visible()
+		if palette.visible:
 			var root = active_root if active_root else _get_level_root()
 			var tool_id = dock.get_tool() if dock else 0
 			_update_context_toolbar_state(root, tool_id)
@@ -3561,7 +5378,8 @@ func _on_undo_redo_version_changed() -> void:
 	# and the first reconcile of a level the tracker was not watching tags nothing.
 	_ensure_face_selection_overlay().queue_refresh()
 	_ensure_selection_readout().queue_refresh()
-	_ensure_texture_gizmo().queue_refresh()
+	if _texture_gizmo != null:
+		_texture_gizmo.queue_refresh()
 	# An undo can end a drag, and the size beside the cursor with it.
 	update_overlays()
 
@@ -3678,3 +5496,114 @@ func _deactivate_created_level_root(root: Node) -> void:
 	var selection = EditorInterface.get_selection()
 	if selection and root in selection.get_selected_nodes():
 		selection.remove_node(root)
+
+
+func _process(_delta: float) -> void:
+	_sync_selection_overlay_redraw(active_root if active_root else _get_level_root())
+	_sync_face_highlight_suppression()
+
+
+func _is_mouse_over_uv_panel() -> bool:
+	if dock == null or not is_instance_valid(dock):
+		return false
+	var uv_panel: Control = dock.get("paint_tab") as Control
+	if uv_panel == null or not is_instance_valid(uv_panel) or not uv_panel.is_visible_in_tree():
+		return false
+	return uv_panel.get_global_rect().has_point(uv_panel.get_global_mouse_position())
+
+
+func _sync_face_highlight_suppression() -> void:
+	if _face_selection_overlay == null or not _face_selection_overlay.has_method("set_fill_suppressed"):
+		return
+	var root = active_root if active_root else _get_level_root()
+	var has_faces := (
+		root != null
+		and is_instance_valid(root)
+		and root.get("face_selection") is Dictionary
+		and not (root.get("face_selection") as Dictionary).is_empty()
+	)
+	if not has_faces:
+		_uv_hover_dragging = false
+		_face_selection_overlay.set_fill_suppressed(_face_outline_only)
+		return
+	var over_uv := _is_mouse_over_uv_panel()
+	var lmb_down := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if over_uv and lmb_down:
+		_uv_hover_dragging = true
+	elif not lmb_down:
+		_uv_hover_dragging = false
+	var gizmo_on: bool = (
+		dock != null
+		and is_instance_valid(dock)
+		and dock.is_face_select_mode_enabled()
+		and dock.is_texture_gizmo_enabled()
+	)
+	_face_selection_overlay.set_fill_suppressed(
+		_face_outline_only or gizmo_on or over_uv or _uv_hover_dragging
+	)
+
+
+func _compute_overlay_selection_signature(root: Node) -> String:
+	if root == null or not is_instance_valid(root):
+		return ""
+	var parts: PackedStringArray = PackedStringArray()
+	for n in hf_selection:
+		if n is Node3D and is_instance_valid(n):
+			var n3 := n as Node3D
+			var bid := str(n3.get("brush_id")) if "brush_id" in n3 else str(n3.name)
+			var sz := str(n3.get("size")) if "size" in n3 else ""
+			var fc := (n3.get("faces") as Array).size() if ("faces" in n3 and n3.get("faces") is Array) else 0
+			parts.append("%s|%s|%s|%d" % [bid, str(n3.global_transform), sz, fc])
+	if _vertex_mode and root.get("vertex_system") != null:
+		parts.append("v:%d" % hash(root.vertex_system.get_selected_world_positions()))
+	return ";".join(parts)
+
+
+func _sync_selection_overlay_redraw(root: Node) -> void:
+	var sig := _compute_overlay_selection_signature(root)
+	if sig != _last_overlay_selection_sig:
+		_last_overlay_selection_sig = sig
+		update_overlays()
+
+
+func set_transform_hover_preview(data: Dictionary) -> void:
+	_transform_hover_preview = data
+	update_overlays()
+
+
+func clear_transform_hover_preview() -> void:
+	if _transform_hover_preview.is_empty():
+		return
+	_transform_hover_preview = {}
+	update_overlays()
+
+
+func _on_transform_preview_requested(kind: String, args: Array) -> void:
+	if kind == "clear":
+		clear_transform_hover_preview()
+		return
+	var root: Node = active_root if active_root else _get_level_root()
+	if root == null or not is_instance_valid(root):
+		clear_transform_hover_preview()
+		return
+	const HFAlignOpsType = preload("hf_align_ops.gd")
+	match kind:
+		"align":
+			if args.size() >= 3:
+				var nodes := _hammerforge_selection_nodes(root, false)
+				set_transform_hover_preview(
+					HFAlignOpsType.compute_object_align_preview(nodes, int(args[0]), str(args[1]), str(args[2]))
+				)
+		"flatten":
+			if args.size() >= 2 and root.get("vertex_system") != null:
+				set_transform_hover_preview(
+					HFAlignOpsType.compute_vertex_flatten_preview(root.vertex_system, int(args[0]), str(args[1]))
+				)
+		"rotate":
+			if args.size() >= 1:
+				var rnodes := _hammerforge_selection_nodes(root, false)
+				set_transform_hover_preview(
+					HFAlignOpsType.compute_rotate_preview(root, rnodes, int(args[0]))
+				)
+		_:
+			clear_transform_hover_preview()

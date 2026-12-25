@@ -1,7 +1,7 @@
-# HammerForge Next v0.3.2 与上游 HammerForge 0.4.1-dev 差异总览
+# HammerForge Next v0.3.5 与上游 HammerForge 0.4.1-dev 差异总览
 
 > 基准上游：**HammerForge `0.4.1-dev`**（原作者 Shane Wall，MIT License）
-> 本分支：**HammerForge Next `v0.3.2`**（独立语义化版本号，继续采用 MIT License）
+> 本分支：**HammerForge Next `v0.3.5`**（独立语义化版本号，继续采用 MIT License）
 > 若需要逐文件重放级变更清单，请参阅 [`../dev/FORK_CHANGES.md`](../dev/FORK_CHANGES.md)；操作教程见 [`./USER_GUIDE.md`](./USER_GUIDE.md)。
 
 ---
@@ -9,13 +9,13 @@
 ## 1. 定位差异
 
 - **上游 `0.4.1-dev`**：功能齐全但交互与 UI 偏传统 Godot 插件风格，侧栏折叠区较多，包含 2D 涂格子白盒（Floor Paint）、全屏线框网格与老派 CAD 悬停追踪线，实时布尔预览限制在少数减法块。
-- **HammerForge Next `v0.3.2`**：定位为**轻量化 Source 2 Hammer**——保留纯 GDScript 与底层兼容性，同时将界面、工作区、绘制手感、对齐参考线、实时布尔与烘焙管线全面重构为 **Godot 4.8 原生 `EditorTheme` + 原生简洁的交互肌肉记忆**，不强行在 GDScript 里造重型 Blender 建模器，专注提升日常灰盒搭关与出图效率。
+- **HammerForge Next `v0.3.5`**：定位为**轻量化 Source 2 Hammer**——保留纯 GDScript 与底层兼容性，同时将界面、工作区、绘制手感、对齐参考线、实时布尔与烘焙管线全面重构为 **Godot 4.8 原生 `EditorTheme` + 原生简洁的交互肌肉记忆**，不强行在 GDScript 里造重型 Blender 建模器，专注提升日常灰盒搭关与出图效率。
 
 ---
 
 ## 2. 核心模块横向对比（改进与重构）
 
-| 模块 | 上游 HammerForge `0.4.1-dev` | HammerForge Next `v0.3.2` |
+| 模块 | 上游 HammerForge `0.4.1-dev` | HammerForge Next `v0.3.5` |
 |---|---|---|
 | **UI 与工作区** | 顶栏按钮拥挤、自绘折叠框、多页签堆叠、无原生分屏 | 视口左侧半透明竖条 + 动态底部上下文条；右侧统一对齐 Godot 4.8 原生 `EditorTheme`（`L0/L1/L2` 卡片层次）；支持**上下/左右分屏与拖出真原生 `EditorDock` 浮窗**，单页签自动隐藏顶栏。 |
 | **3D 视口网格** | `500m × 500m` 全屏线框平面；主线无子像素淡出，易产生摩尔纹、灰片与 Z-fighting，贴侧面切穿建筑 | **局部圆形径向淡出点阵网格**（`64m` 跟随重居中）；主/次格点双重子像素淡出 + 光标焦点自适应微小偏移 + **1px 深色暗边高饱和亮芯**（白面/深灰地面均清晰）；**全表面实时贴合深度、空地不漂移、无光标自动隐藏**；**Step 2 自动隐藏、编辑模式仅拖拽显示、中键/浮层自动收起**；**物体模式自动隐藏**（交给 Godot 原生 3D 网格）。 |

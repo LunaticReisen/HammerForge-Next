@@ -10,6 +10,10 @@ const HFSettingsFile = preload("hf_settings_file.gd")
 const HFHiddenFaces = preload("hf_hidden_faces.gd")
 
 @export var materials: Array[Material] = []
+## Plain-string mirror of `materials` resource paths so missing/deleted `.tres`
+## files cannot cause Godot's typed `Array[Material]` deserialization to wipe
+## the entire palette on scene reopen.
+@export var material_paths: PackedStringArray = PackedStringArray()
 
 ## The look this level's Hidden faces wear (#1719), made when one first asks. Not
 ## a palette slot: a Hidden face keeps its slot under it.
@@ -41,6 +45,7 @@ func add_material(material: Material) -> int:
 	if material == null:
 		return -1
 	materials.append(material)
+	sync_material_paths()
 	return materials.size() - 1
 
 
@@ -61,10 +66,136 @@ func remove_material(index: int) -> void:
 	if index < 0 or index >= materials.size():
 		return
 	materials.remove_at(index)
+	sync_material_paths()
 
 
 func clear() -> void:
 	materials.clear()
+	sync_material_paths()
+
+
+## Mirror current `materials` slots into `material_paths` (pure strings).
+func sync_material_paths() -> void:
+	var out := PackedStringArray()
+	out.resize(materials.size())
+	for i in range(materials.size()):
+		var mat: Material = materials[i]
+		out[i] = mat.resource_path if (mat != null and mat.resource_path != "") else ""
+	material_paths = out
+
+
+## Attempt to restore surviving palette slots in place without shifting indices.
+## Path A uses `material_paths`; Path B parses legacy `.tscn` text when
+## `material_paths` has not been saved yet. Missing files stay `null`.
+func recover_missing_materials(scene_file_path: String = "") -> Dictionary:
+	var recovered := 0
+	var missing := PackedStringArray()
+	var source := ""
+
+	if not material_paths.is_empty():
+		var needs_recover := materials.size() < material_paths.size()
+		if not needs_recover:
+			for i in range(mini(materials.size(), material_paths.size())):
+				if materials[i] == null and material_paths[i] != "":
+					needs_recover = true
+					break
+		if needs_recover:
+			source = "material_paths"
+			if materials.size() < material_paths.size():
+				materials.resize(material_paths.size())
+			for i in range(material_paths.size()):
+				if materials[i] != null:
+					continue
+				var p := str(material_paths[i]).strip_edges()
+				if p == "":
+					continue
+				var abs_p := ProjectSettings.globalize_path(p)
+				if FileAccess.file_exists(abs_p) and ResourceLoader.exists(p):
+					var res := ResourceLoader.load(p)
+					if res is Material:
+						materials[i] = res as Material
+						recovered += 1
+						continue
+				missing.append(p)
+			return {"recovered": recovered, "missing": missing, "source": source}
+
+	# Path B: legacy .tscn emergency recovery when both arrays are empty.
+	if materials.is_empty() and material_paths.is_empty() and scene_file_path != "":
+		var abs_scene := ProjectSettings.globalize_path(scene_file_path)
+		if FileAccess.file_exists(abs_scene):
+			var txt := FileAccess.get_file_as_string(abs_scene)
+			var parsed := parse_tscn_material_slots(txt)
+			if not parsed.is_empty():
+				source = "tscn_fallback"
+				var rebuilt: Array[Material] = []
+				var rebuilt_paths := PackedStringArray()
+				rebuilt.resize(parsed.size())
+				rebuilt_paths.resize(parsed.size())
+				for i in range(parsed.size()):
+					var p := str(parsed[i]).strip_edges()
+					rebuilt_paths[i] = p
+					if p == "":
+						continue
+					var abs_p := ProjectSettings.globalize_path(p)
+					if FileAccess.file_exists(abs_p) and ResourceLoader.exists(p):
+						var res := ResourceLoader.load(p)
+						if res is Material:
+							rebuilt[i] = res as Material
+							recovered += 1
+							continue
+					missing.append(p)
+				materials = rebuilt
+				material_paths = rebuilt_paths
+				return {"recovered": recovered, "missing": missing, "source": source}
+
+	return {"recovered": recovered, "missing": missing, "source": source}
+
+
+## Parse `[node name="MaterialManager"` material slot paths directly from `.tscn` text.
+static func parse_tscn_material_slots(tscn_text: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	var node_idx := tscn_text.find('[node name="MaterialManager"')
+	if node_idx < 0:
+		return out
+	var next_sec := tscn_text.find("\n[", node_idx + 10)
+	var block := tscn_text.substr(node_idx, (next_sec - node_idx) if next_sec > node_idx else -1)
+	var mat_line_rx := RegEx.new()
+	mat_line_rx.compile("materials\\s*=\\s*(?:Array\\[[^\\]]*\\]\\()\\[([^\\]]*)\\]")
+	var mat_m := mat_line_rx.search(block)
+	if mat_m == null:
+		var plain_rx := RegEx.new()
+		plain_rx.compile("materials\\s*=\\s*\\[([^\\]]*)\\]")
+		mat_m = plain_rx.search(block)
+	if mat_m == null:
+		return out
+	var ext_map: Dictionary = {}
+	var ext_rx := RegEx.new()
+	ext_rx.compile("\\[ext_resource\\s+([^\\]]+)\\]")
+	var type_rx := RegEx.new()
+	type_rx.compile('type="([^"]+)"')
+	var path_rx := RegEx.new()
+	path_rx.compile('path="([^"]+)"')
+	var id_rx := RegEx.new()
+	id_rx.compile('id="([^"]+)"')
+	for em in ext_rx.search_all(tscn_text):
+		var attrs := em.get_string(1)
+		var tm := type_rx.search(attrs)
+		var pm := path_rx.search(attrs)
+		var im := id_rx.search(attrs)
+		if tm != null and pm != null and im != null:
+			var tname := tm.get_string(1)
+			if tname == "Material" or tname.ends_with("Material3D") or tname == "ShaderMaterial":
+				ext_map[im.get_string(1)] = pm.get_string(1)
+	var ref_rx := RegEx.new()
+	ref_rx.compile('ExtResource\\("([^"]+)"\\)|null')
+	for rm in ref_rx.search_all(mat_m.get_string(1)):
+		var tok := rm.get_string(0)
+		if tok == "null":
+			out.append("")
+		else:
+			var eid := rm.get_string(1)
+			out.append(str(ext_map.get(eid, "")))
+	return out
 
 
 ## Whether the palette already holds exactly these materials, in this order.
@@ -258,6 +389,7 @@ func load_library(path: String) -> bool:
 			materials.append(null)
 			_missing_paths.append(p)
 	_library_path = path
+	sync_material_paths()
 	if not _missing_paths.is_empty():
 		# Preserving the slots is right; saying nothing about them is not. The
 		# level's own validator reports one issue per null entry, but only if

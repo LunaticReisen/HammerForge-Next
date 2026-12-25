@@ -44,6 +44,8 @@ func setup_editor_grid() -> void:
 		root.grid_mesh.name = "EditorGrid"
 		root.add_child(root.grid_mesh)
 	root.grid_mesh.owner = null
+	root.grid_mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	root.grid_mesh.set_meta(&"_hf_editor_only", true)
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(LOCAL_PLANE_SIZE, LOCAL_PLANE_SIZE)
 	root.grid_mesh.mesh = plane

@@ -14,6 +14,7 @@ const FaceData = preload("face_data.gd")
 const HFOverlayColors = preload("hf_overlay_colors.gd")
 const HFFacePush = preload("hf_face_push.gd")
 const HFUndoHelperType = preload("undo_helper.gd")
+const HFVertexSystemType = preload("systems/hf_vertex_system.gd")
 
 enum Direction { UP = 1, DOWN = -1 }
 
@@ -35,10 +36,12 @@ var _current_height: float = 0.0
 var _preview_brush: DraftBrush = null
 var _preview_container: Node3D = null
 var _snap: float = 1.0
+var _source_wall_thickness: float = 1.0
 
 const HEIGHT_SENSITIVITY := 0.02  # world units per screen pixel
 const MAX_EXTRUDE_HEIGHT := 256.0
-const MIN_EXTRUDE_HEIGHT := 0.0
+const MIN_EXTRUDE_HEIGHT := -64.0
+const ZERO_DEADZONE := 0.05
 ## A face whose normal is this close to one of its brush's axes is square to it.
 const SQUARE_FACE := 0.9999
 ## Two edges that turn by less than this, the sine of the angle between them, are
@@ -57,6 +60,9 @@ var push_note := ""
 var _push_targets: Array = []
 var _push_corners := PackedVector3Array()
 var _push_distance := 0.0
+var push_axis_lock: int = 0  # 0 = face normal (default), 1..6 = HFVertexSystem.DragAxisLock
+var _push_multi_corners: Dictionary = {}  # {brush_id: PackedVector3Array}
+var _push_world_delta: Vector3 = Vector3.ZERO
 ## The level as it stood at the press, for the undo step the release makes.
 var _push_before: Dictionary = {}
 ## What the last push that ended did, `{ids, moved, before}`, for the release to
@@ -119,11 +125,56 @@ func begin_push_on_face(
 	source_face_center = face_center(brush, face)
 	_push_corners = HFFacePush.world_corners(brush, face_idx)
 	_push_targets = [{"brush": brush, "face_idx": face_idx, "state": HFFacePush.state_of(brush)}]
+	var seen_brushes: Dictionary = {str(brush.brush_id): true}
 	if selected.has(brush):
 		for pair in HFFacePush.coplanar_faces(brush, face_idx, selected):
+			var pb: DraftBrush = pair[0]
 			_push_targets.append(
-				{"brush": pair[0], "face_idx": pair[1], "state": HFFacePush.state_of(pair[0])}
+				{"brush": pb, "face_idx": pair[1], "state": HFFacePush.state_of(pb)}
 			)
+			seen_brushes[str(pb.brush_id)] = true
+	push_axis_lock = 0
+	_push_world_delta = Vector3.ZERO
+	_push_multi_corners = {}
+	var face_sel = root.get("face_selection")
+	var center_sum := Vector3.ZERO
+	var center_count := 0
+	if face_sel is Dictionary and not (face_sel as Dictionary).is_empty():
+		for key in face_sel:
+			var fb = root.find_brush_by_id(str(key)) if root.has_method("find_brush_by_id") else null
+			if fb == null and root.has_method("_find_brush_by_key"):
+				fb = root.call("_find_brush_by_key", str(key))
+			if not (fb is DraftBrush) or fb.brush_id == "":
+				continue
+			var picked_arr: PackedVector3Array = _push_multi_corners.get(fb.brush_id, PackedVector3Array())
+			var indices = face_sel[key]
+			if not (indices is Array):
+				continue
+			for raw_fi in indices:
+				var fidx := int(raw_fi)
+				if fidx < 0 or fidx >= fb.faces.size() or fb.faces[fidx] == null:
+					continue
+				fb.faces[fidx].ensure_geometry()
+				picked_arr.append_array(fb.faces[fidx].local_verts)
+				center_sum += face_center(fb, fb.faces[fidx])
+				center_count += 1
+				if not seen_brushes.has(str(fb.brush_id)):
+					_push_targets.append(
+						{"brush": fb, "face_idx": fidx, "state": HFFacePush.state_of(fb)}
+					)
+					seen_brushes[str(fb.brush_id)] = true
+			if not picked_arr.is_empty():
+				_push_multi_corners[fb.brush_id] = picked_arr
+	if _push_multi_corners.is_empty():
+		for target in _push_targets:
+			var tb: DraftBrush = target["brush"]
+			var tfi := int(target["face_idx"])
+			if tb != null and tfi >= 0 and tfi < tb.faces.size() and tb.faces[tfi] != null:
+				var arr: PackedVector3Array = _push_multi_corners.get(tb.brush_id, PackedVector3Array())
+				arr.append_array(tb.faces[tfi].local_verts)
+				_push_multi_corners[tb.brush_id] = arr
+	if center_count > 1:
+		source_face_center = center_sum / float(center_count)
 	_push_before = HFUndoHelperType.capture_scope_or_state(root, push_brush_ids())
 	_start_mouse_y = mouse_pos.y
 	_start_mouse_pos = mouse_pos
@@ -156,11 +207,30 @@ func begin_on_face(brush: DraftBrush, face_idx: int, extrude_direction: int) -> 
 	source_face_normal = face.normal_through(brush.global_transform.basis)
 	source_face_center = face_center(brush, face)
 	source_face_size = face_extents(face)
+	_source_wall_thickness = measure_wall_thickness(brush, source_face_center, source_face_normal)
 
 	_current_height = 0.0
 	active = true
 	_update_preview(0.0)
 	return true
+
+
+static func measure_wall_thickness(
+	brush: DraftBrush, origin_world: Vector3, outward_normal_world: Vector3
+) -> float:
+	if brush == null or outward_normal_world.length_squared() < 1e-6:
+		return 1.0
+	var inward := -outward_normal_world.normalized()
+	var xf := brush.global_transform
+	var max_d := 0.0
+	for f in brush.faces:
+		if f == null:
+			continue
+		for v in f.local_verts:
+			var d := (xf * v - origin_world).dot(inward)
+			if d > max_d:
+				max_d = d
+	return maxf(0.1, max_d)
 
 
 ## Start moving a face of any brush along its normal (#1712), as a Shift drag
@@ -245,11 +315,76 @@ func _push_to(distance: float) -> void:
 	push_note = "Stopped: %s" % reason if reason != "" else ""
 
 
+func toggle_push_axis_lock(lock: int, camera: Camera3D, mouse_pos: Vector2) -> int:
+	if not active or not pushing:
+		return 0
+	push_axis_lock = 0 if push_axis_lock == lock else lock
+	update_extrude(camera, mouse_pos)
+	return push_axis_lock
+
+
+func get_push_world_delta() -> Vector3:
+	return _push_world_delta
+
+
+func _push_world_to(world_delta: Vector3) -> void:
+	for target in _push_targets:
+		HFFacePush.restore(target["brush"], target["state"])
+	if world_delta.is_zero_approx():
+		_push_world_delta = Vector3.ZERO
+		_push_distance = 0.0
+		push_note = ""
+		for target in _push_targets:
+			var b0: DraftBrush = target["brush"]
+			if is_instance_valid(b0) and root.has_method("tag_brush_dirty"):
+				root.tag_brush_dirty(str(b0.brush_id))
+		return
+	var vs = root.get("vertex_system") if root else null
+	if vs == null or not vs.has_method("apply_corners_offset_preview"):
+		return
+	var res: Dictionary = vs.apply_corners_offset_preview(_push_multi_corners, world_delta)
+	if bool(res.get("ok", false)):
+		_push_world_delta = world_delta
+		_push_distance = world_delta.length()
+		push_note = ""
+		for target in _push_targets:
+			var b1: DraftBrush = target["brush"]
+			if is_instance_valid(b1) and root.has_method("tag_brush_dirty"):
+				root.tag_brush_dirty(str(b1.brush_id))
+	else:
+		for target in _push_targets:
+			HFFacePush.restore(target["brush"], target["state"])
+			var b2: DraftBrush = target["brush"]
+			if is_instance_valid(b2) and root.has_method("tag_brush_dirty"):
+				root.tag_brush_dirty(str(b2.brush_id))
+		_push_world_delta = Vector3.ZERO
+		_push_distance = 0.0
+		push_note = "Stopped: %s" % str(res.get("reason", "invalid"))
+
+
 func update_extrude(camera: Camera3D, mouse_pos: Vector2) -> void:
 	if not active:
 		return
 	if not is_instance_valid(source_brush):
 		cancel_extrude()
+		return
+	if pushing and push_axis_lock != 0:
+		var proj := HFVertexSystemType.screen_to_world_drag_delta(
+			camera, _start_mouse_pos, mouse_pos, source_face_center, push_axis_lock
+		)
+		if bool(proj.get("valid", false)):
+			var delta: Vector3 = proj.get("delta", Vector3.ZERO)
+			var step: float = root.drag_grid_step() if root.has_method("drag_grid_step") else _snap
+			if step > 0.0:
+				var grid = root.get("grid_system")
+				delta = grid.grid_offset(delta, step) if grid else delta.snapped(Vector3.ONE * step)
+			var lock_axis := HFVertexSystemType._axis_lock_vector(push_axis_lock)
+			var plane_n := HFVertexSystemType._plane_lock_normal(push_axis_lock)
+			if lock_axis != Vector3.ZERO:
+				delta = lock_axis * delta.dot(lock_axis)
+			elif plane_n != Vector3.ZERO:
+				delta -= plane_n * delta.dot(plane_n)
+			_push_world_to(delta)
 		return
 	var raw_height := (_start_mouse_y - mouse_pos.y) * HEIGHT_SENSITIVITY * _snap
 	var used_axis_ray := false
@@ -271,7 +406,8 @@ func update_extrude(camera: Camera3D, mouse_pos: Vector2) -> void:
 	if pushing:
 		_push_to(HFFacePush.snapped_distance(raw_height, _push_corners, source_face_normal, _snap))
 		return
-	_current_height = _snap_value(clampf(raw_height, MIN_EXTRUDE_HEIGHT, MAX_EXTRUDE_HEIGHT))
+	var clamped := clampf(raw_height, MIN_EXTRUDE_HEIGHT, MAX_EXTRUDE_HEIGHT)
+	_current_height = 0.0 if absf(clamped) < ZERO_DEADZONE else _snap_value(clamped)
 	_update_preview(_current_height)
 
 
@@ -301,9 +437,13 @@ func set_height(height: float) -> void:
 		cancel_extrude()
 		return
 	if pushing:
+		if push_axis_lock in [HFVertexSystemType.DragAxisLock.X, HFVertexSystemType.DragAxisLock.Y, HFVertexSystemType.DragAxisLock.Z]:
+			var axis_vec := HFVertexSystemType._axis_lock_vector(push_axis_lock)
+			_push_world_to(axis_vec * height)
+			return
 		_push_to(height if direction == Direction.UP else -height)
 		return
-	_current_height = clampf(height, MIN_EXTRUDE_HEIGHT, MAX_EXTRUDE_HEIGHT)
+	_current_height = 0.0 if absf(height) < ZERO_DEADZONE else clampf(height, MIN_EXTRUDE_HEIGHT, MAX_EXTRUDE_HEIGHT)
 	_update_preview(_current_height)
 
 
@@ -311,12 +451,12 @@ func end_extrude_info() -> Dictionary:
 	if pushing:
 		_finished_push = {
 			"ids": push_brush_ids(),
-			"moved": active and _push_distance != 0.0,
+			"moved": active and (not is_zero_approx(_push_distance) or not _push_world_delta.is_zero_approx()),
 			"before": _push_before,
 		}
 		_end_push()
 		return {}
-	if not active or _current_height <= 0.0:
+	if not active or absf(_current_height) < ZERO_DEADZONE:
 		cancel_extrude()
 		return {}
 	if not is_instance_valid(source_brush):
@@ -356,6 +496,9 @@ func _end_push() -> void:
 	pushing = false
 	modal_active = false
 	active = false
+	push_axis_lock = 0
+	_push_multi_corners = {}
+	_push_world_delta = Vector3.ZERO
 	_push_targets = []
 	_push_before = {}
 	_push_distance = 0.0
@@ -371,27 +514,38 @@ func _end_push() -> void:
 
 func _update_preview(height: float) -> void:
 	_clear_preview()
-	if height <= 0.0:
+	if absf(height) < ZERO_DEADZONE:
 		return
 	if not is_instance_valid(source_brush) or not is_instance_valid(root):
 		active = false
 		return
 
-	var made := _source_shape(height)
+	var is_recess := height < 0.0
+	var through_wall := is_recess and absf(height) >= _source_wall_thickness - 0.02
+	var made := (
+		_recess_shape(source_brush, _source_face(), direction, absf(height), _source_wall_thickness if through_wall else 0.0)
+		if is_recess
+		else _source_shape(height)
+	)
 	if made.is_empty():
 		return
 
 	_preview_brush = DraftBrush.new()
 	_preview_brush.name = "_ExtrudePreview"
 	_preview_brush.shape = made["shape"]
-	_preview_brush.operation = CSGShape3D.OPERATION_UNION
+	_preview_brush.operation = CSGShape3D.OPERATION_SUBTRACTION if is_recess else CSGShape3D.OPERATION_UNION
 	_preview_brush.size = made["size"]
 
-	# See-through, in the colour the face under the cursor was hovered in.
+	# See-through, in the colour the face under the cursor was hovered in (or red-orange for inward cut).
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = HFOverlayColors.get_color(
-		HFOverlayColors.EXTRUDE_UP if direction == Direction.UP else HFOverlayColors.EXTRUDE_DOWN
-	)
+	if through_wall:
+		mat.albedo_color = Color(0.95, 0.22, 0.22, 0.56)
+	elif is_recess:
+		mat.albedo_color = Color(0.95, 0.38, 0.16, 0.48)
+	else:
+		mat.albedo_color = HFOverlayColors.get_color(
+			HFOverlayColors.EXTRUDE_UP if direction == Direction.UP else HFOverlayColors.EXTRUDE_DOWN
+		)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.roughness = 0.6
 	# A look for the viewport only, as every brush look is.
@@ -502,15 +656,50 @@ static func build_extrude_info(
 
 
 ## The create dictionary for the brush `extrude_shape()` puts on `face`.
+static func _recess_shape(
+	brush: DraftBrush,
+	face: FaceData,
+	extrude_direction: int,
+	depth: float,
+	wall_thickness: float = 0.0
+) -> Dictionary:
+	if brush == null or face == null or depth <= 0.0:
+		return {}
+	var front_overhang := 0.02
+	var eff_depth := depth
+	if wall_thickness > 0.0 and depth >= wall_thickness - 0.02:
+		eff_depth = wall_thickness + 0.04
+	var total_depth := eff_depth + front_overhang
+	var base := extrude_shape(brush, face, -extrude_direction, total_depth)
+	if base.is_empty():
+		return {}
+	var outward := face.normal_through(brush.global_transform.basis) * float(extrude_direction)
+	var xf: Transform3D = base["transform"]
+	xf.origin += outward * front_overhang
+	base["transform"] = xf
+	return base
+
+
 static func extrude_info(
 	brush: DraftBrush, face: FaceData, extrude_direction: int, height: float, brush_id: String
 ) -> Dictionary:
-	var made := extrude_shape(brush, face, extrude_direction, height)
+	var is_recess := height < 0.0
+	var made: Dictionary
+	if is_recess:
+		var origin_w := face_center(brush, face)
+		var out_n := face.normal_through(brush.global_transform.basis) * float(extrude_direction)
+		var wall_t := measure_wall_thickness(brush, origin_w, out_n)
+		made = _recess_shape(brush, face, extrude_direction, absf(height), wall_t if absf(height) >= wall_t - 0.02 else 0.0)
+	else:
+		made = extrude_shape(brush, face, extrude_direction, height)
 	if made.is_empty():
 		return {}
 	var info := made.duplicate()
-	info["operation"] = CSGShape3D.OPERATION_UNION
+	info["operation"] = CSGShape3D.OPERATION_SUBTRACTION if is_recess else CSGShape3D.OPERATION_UNION
 	info["faces"] = _faces_with_texture_of(made, face)
+	if is_recess:
+		info["destructive_recess"] = true
+		info["recess_source_brush_id"] = str(brush.brush_id)
 	if brush_id != "":
 		info["brush_id"] = brush_id
 	if brush.material_override:

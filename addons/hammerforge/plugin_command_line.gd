@@ -9,20 +9,63 @@ extends RefCounted
 ## one undo step named for the command. Any other command runs as the palette runs
 ## it, with the palette's guards.
 
-const HFCommandLine = preload("hf_command_line.gd")
-const HFCommandLineViewType = preload("ui/hf_command_line_view.gd")
 const HFTranslationType = preload("hf_translation.gd")
 # Preloaded under their global names so the script parses before Godot has
 # registered the global classes, as on a fresh clone.
 @warning_ignore_start("shadowed_global_identifier")
 const HFCommandRegistry = preload("hf_command_registry.gd")
-const HFDevCommands = preload("hf_dev_commands.gd")
 const HFConsoleLog = preload("hf_console_log.gd")
-const HFPluginMcp = preload("plugin_mcp.gd")
-const HFPluginOverlays = preload("plugin_overlays.gd")
-const DraftBrush = preload("brush_instance.gd")
-const DraftEntity = preload("draft_entity.gd")
 @warning_ignore_restore("shadowed_global_identifier")
+
+static var _cached_command_line_script: Script = null
+static var _cached_view_script: Script = null
+static var _cached_dev_commands_script: Script = null
+static var _cached_plugin_mcp_script: Script = null
+static var _cached_plugin_overlays_script: Script = null
+static var _cached_draft_brush_script: Script = null
+static var _cached_draft_entity_script: Script = null
+
+
+static func _command_line_script() -> Script:
+	if _cached_command_line_script == null:
+		_cached_command_line_script = load("res://addons/hammerforge/hf_command_line.gd")
+	return _cached_command_line_script
+
+
+static func _view_script() -> Script:
+	if _cached_view_script == null:
+		_cached_view_script = load("res://addons/hammerforge/ui/hf_command_line_view.gd")
+	return _cached_view_script
+
+
+static func _dev_commands_script() -> Script:
+	if _cached_dev_commands_script == null:
+		_cached_dev_commands_script = load("res://addons/hammerforge/hf_dev_commands.gd")
+	return _cached_dev_commands_script
+
+
+static func _plugin_mcp_script() -> Script:
+	if _cached_plugin_mcp_script == null:
+		_cached_plugin_mcp_script = load("res://addons/hammerforge/plugin_mcp.gd")
+	return _cached_plugin_mcp_script
+
+
+static func _plugin_overlays_script() -> Script:
+	if _cached_plugin_overlays_script == null:
+		_cached_plugin_overlays_script = load("res://addons/hammerforge/plugin_overlays.gd")
+	return _cached_plugin_overlays_script
+
+
+static func _draft_brush_script() -> Script:
+	if _cached_draft_brush_script == null:
+		_cached_draft_brush_script = load("res://addons/hammerforge/brush_instance.gd")
+	return _cached_draft_brush_script
+
+
+static func _draft_entity_script() -> Script:
+	if _cached_draft_entity_script == null:
+		_cached_draft_entity_script = load("res://addons/hammerforge/draft_entity.gd")
+	return _cached_draft_entity_script
 
 ## The category the line's entries carry in the Console's Log.
 const LOG_CATEGORY := "command"
@@ -48,7 +91,7 @@ static func teardown(plugin: Object) -> void:
 	var overlay = plugin.get("_command_line_overlay")
 	if overlay is Control and is_instance_valid(overlay):
 		_unwire(_view_in(overlay))
-		HFPluginOverlays.detach_viewport_overlay(plugin, overlay)
+		_plugin_overlays_script().detach_viewport_overlay(plugin, overlay)
 		overlay.queue_free()
 	plugin.set("_command_line_overlay", null)
 	var dialog = plugin.get("_command_script_dialog")
@@ -72,14 +115,14 @@ static func open(plugin: Object) -> void:
 		var base = plugin.get("base_control")
 		if base is Control:
 			overlay.theme = base.theme
-		var view := HFCommandLineViewType.new()
+		var view = _view_script().new()
 		overlay.add_child(view)
 		_wire(plugin, view)
 		view.close_requested.connect(_close.bind(plugin))
 		plugin.set("_command_line_overlay", overlay)
-		HFPluginOverlays.attach_viewport_overlay(plugin, overlay)
+		_plugin_overlays_script().attach_viewport_overlay(plugin, overlay)
 	overlay.visible = true
-	HFPluginOverlays.place_viewport_overlay(plugin, overlay)
+	_plugin_overlays_script().place_viewport_overlay(plugin, overlay)
 	_view_in(overlay).call_deferred("focus_line")
 
 
@@ -157,10 +200,11 @@ static func run(plugin: Object, id: String, params: Dictionary, line: String) ->
 ## Log: a key with settings runs its command this way too (#1997). `{ok,
 ## message}`. A coroutine: callers `await` it.
 static func run_on_selection(plugin: Object, id: String, params: Dictionary) -> Dictionary:
-	if HFDevCommands.has(id):
+	var dev_cmds := _dev_commands_script()
+	if dev_cmds != null and dev_cmds.has(id):
 		var raw_args = params.get("args", [])
 		var args: Array = raw_args if raw_args is Array else []
-		return HFDevCommands.run(id, args)
+		return dev_cmds.run(id, args)
 	var spec := HFCommandRegistry.bridge(id)
 	if spec.is_empty():
 		plugin.call("_on_hotkey_palette_action", id)
@@ -169,6 +213,9 @@ static func run_on_selection(plugin: Object, id: String, params: Dictionary) -> 
 	if root == null:
 		return {"ok": false, "message": "Open a HammerForge level first."}
 	var dispatcher = plugin.get("mcp_dispatcher")
+	if dispatcher == null and plugin.has_method("_ensure_plugin_mcp"):
+		plugin.call("_ensure_plugin_mcp")
+		dispatcher = plugin.get("mcp_dispatcher")
 	if dispatcher == null:
 		return {"ok": false, "message": "The command line is not ready yet."}
 	var request := {"command": id, "params": params}
@@ -190,7 +237,7 @@ static func run_on_selection(plugin: Object, id: String, params: Dictionary) -> 
 		and not changed.is_empty()
 		and plugin.has_method("get_editor_interface")
 	):
-		HFPluginMcp.select_last_changed(plugin, changed)
+		_plugin_mcp_script().select_last_changed(plugin, changed)
 	return {"ok": true, "message": summary(result)}
 
 
@@ -200,12 +247,14 @@ static func _selected(plugin: Object, root: Node, entities_ok: bool) -> Dictiona
 	var ids: Array = []
 	var paths: Array = []
 	var selection: Array = plugin.get("hf_selection") if plugin.get("hf_selection") is Array else []
+	var brush_script := _draft_brush_script()
+	var entity_script := _draft_entity_script()
 	for node in selection:
 		if not is_instance_valid(node):
 			continue
-		if node is DraftBrush and str(node.brush_id) != "":
+		if brush_script != null and node.get_script() == brush_script and str(node.brush_id) != "":
 			ids.append(str(node.brush_id))
-		elif entities_ok and node is DraftEntity:
+		elif entities_ok and entity_script != null and node.get_script() == entity_script:
 			paths.append(str(root.get_path_to(node)))
 	return {"brush_ids": ids, "entities": paths}
 
@@ -252,9 +301,10 @@ static func run_script(plugin: Object, path: String) -> Dictionary:
 		var line := lines[index].strip_edges()
 		if line == "" or line.begins_with("#"):
 			continue
-		var read := HFCommandLine.read(line)
+		var cmd_line := _command_line_script()
+		var read: Dictionary = cmd_line.read(line)
 		if read["ok"]:
-			var missing := HFCommandLine.missing(read["id"], read["params"])
+			var missing: Array = cmd_line.missing(read["id"], read["params"])
 			if not missing.is_empty():
 				read = {"ok": false, "message": "%s needs a value." % missing[0]["key"]}
 		if not read["ok"]:

@@ -86,7 +86,7 @@ func build(parent: Control) -> void:
 	play_modes_row.add_theme_constant_override("separation", 4)
 	ply.add_child(play_modes_row)
 	dock.quick_play_camera_btn = dock._make_button("Play from Camera")
-	dock.quick_play_camera_btn.tooltip_text = ("Teleport spawn to current editor camera position and play")
+	dock.quick_play_camera_btn.tooltip_text = ("Teleport spawn to current editor camera position and play (Alt+P)")
 	dock.quick_play_camera_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dock.quick_play_camera_btn.clip_text = true
 	play_modes_row.add_child(dock.quick_play_camera_btn)
@@ -104,6 +104,7 @@ func build(parent: Control) -> void:
 	profile_box.add_child(dock.bake_profile_opt)
 	dock.bake_estimate_label = Label.new()
 	dock.bake_estimate_label.text = "Est: — "
+	dock.bake_estimate_label.visible = false
 	dock.bake_estimate_label.set_meta("hf_theme_role", "muted")
 	dock.bake_estimate_label.add_theme_color_override(
 		"font_color", HFThemeUtils.muted_text(dock.editor_base_control)
@@ -136,8 +137,7 @@ func build(parent: Control) -> void:
 
 	ply.add_child(HFEditorTheme.make_thin_divider(base_c, ply))
 	_add_sub_header(ply, "Bake Pipeline")
-	var pipe_checks := HBoxContainer.new()
-	pipe_checks.add_theme_constant_override("separation", 6)
+	var pipe_checks := HFUIFactoryType.make_wrap_row(8, 2)
 	ply.add_child(pipe_checks)
 	var chk_geom := CheckBox.new()
 	chk_geom.text = HFTranslationType.t("Geometry")
@@ -227,10 +227,23 @@ func build(parent: Control) -> void:
 		)
 	)
 
-	# --- 2. LightmapGI (expanded by default) ---
+	ply.add_child(HFEditorTheme.make_thin_divider(base_c, ply))
+	dock._perf_summary_label = Label.new()
+	dock._perf_summary_label.name = "PerfSummaryLabel"
+	dock._perf_summary_label.text = HFTranslationType.t("Brushes: 0 · Entities: 0 · Bake: -")
+	dock._perf_summary_label.set_meta("hf_theme_role", "muted")
+	dock._perf_summary_label.add_theme_font_size_override("font_size", 11)
+	dock._perf_summary_label.add_theme_color_override(
+		"font_color", HFThemeUtils.muted_text(dock.editor_base_control)
+	)
+	dock._perf_summary_label.clip_text = true
+	ply.add_child(dock._perf_summary_label)
+
+	# --- 2. LightmapGI (expanded by default; auto-collapsed when external lighting module mounts) ---
 	var lm_sec = hf_collapsible_section.create("LightmapGI", true)
 	root_vbox.add_child(lm_sec)
 	dock._register_section(lm_sec, "LightmapGI")
+	dock._lightmap_section = lm_sec
 	var lmc = lm_sec.get_content()
 
 	var lm_target_box := HBoxContainer.new()
@@ -277,33 +290,24 @@ func build(parent: Control) -> void:
 	dock.lm_status_label.visible = false
 	lmc.add_child(dock.lm_status_label)
 
-	# --- 3. Check (collapsed by default) ---
-	var check_sec = hf_collapsible_section.create("Check", false)
+	# --- 3. Bake & Check (collapsed by default; V8 L2 card + L2.5 recessed sub-sections) ---
+	var check_sec = hf_collapsible_section.create("Bake & Check", false)
 	root_vbox.add_child(check_sec)
-	dock._register_section(check_sec, "Check")
+	dock._register_section(check_sec, "Bake & Check")
 	var chc = check_sec.get_content()
 
-	var check_row1 := HBoxContainer.new()
-	check_row1.add_theme_constant_override("separation", 4)
-	chc.add_child(check_row1)
-	dock.validate_btn = dock._make_button("Check Only")
-	dock.validate_btn.tooltip_text = "Check the level without baking or running it"
-	dock.validate_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	check_row1.add_child(dock.validate_btn)
-	dock.validate_fix_btn = dock._make_button("Validate + Fix")
-	dock.validate_fix_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	check_row1.add_child(dock.validate_fix_btn)
-
-	var check_row2 := HBoxContainer.new()
-	check_row2.add_theme_constant_override("separation", 4)
-	chc.add_child(check_row2)
-	dock.bake_dry_run_btn = dock._make_button("Bake Dry Run")
-	dock.bake_dry_run_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	check_row2.add_child(dock.bake_dry_run_btn)
+	var check_row := HBoxContainer.new()
+	check_row.add_theme_constant_override("separation", 4)
+	chc.add_child(check_row)
 	dock.bake_check_issues_btn = dock._make_button("Check Bake Issues")
 	dock.bake_check_issues_btn.tooltip_text = ("Scan for bake problems: degenerate brushes, floating cuts, overlapping cuts")
 	dock.bake_check_issues_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	check_row2.add_child(dock.bake_check_issues_btn)
+	dock.bake_check_issues_btn.clip_text = true
+	check_row.add_child(dock.bake_check_issues_btn)
+	dock.validate_fix_btn = dock._make_button("Validate + Fix")
+	dock.validate_fix_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dock.validate_fix_btn.clip_text = true
+	check_row.add_child(dock.validate_fix_btn)
 
 	dock.bake_issue_list = VBoxContainer.new()
 	dock.bake_issue_list.name = "BakeIssueList"
@@ -316,10 +320,13 @@ func build(parent: Control) -> void:
 	dock.show_accepted_findings = CheckBox.new()
 	dock.show_accepted_findings.text = "Show accepted (0)"
 	dock.show_accepted_findings.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dock.show_accepted_findings.clip_text = true
 	dock.show_accepted_findings.tooltip_text = ("List the findings accepted for this level, with Un-accept")
 	dock.findings_tools_row.add_child(dock.show_accepted_findings)
 	dock.validate_checks_btn = MenuButton.new()
 	dock.validate_checks_btn.text = "Checks"
+	dock.validate_checks_btn.clip_text = true
+	dock.validate_checks_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	dock.validate_checks_btn.flat = false
 	dock.validate_checks_btn.tooltip_text = (
 		"Which kinds of check Validate runs. Kept for the whole project in "
@@ -329,15 +336,18 @@ func build(parent: Control) -> void:
 	dock.findings_tools_row.add_child(dock.validate_checks_btn)
 	chc.add_child(dock.findings_tools_row)
 
+	chc.add_child(HFEditorTheme.make_thin_divider(base_c, chc))
 	_add_sub_header(chc, "Spawn")
 	var spawn_row := HBoxContainer.new()
 	spawn_row.add_theme_constant_override("separation", 4)
 	chc.add_child(spawn_row)
 	dock._spawn_validate_btn = dock._make_button("Validate Spawn")
 	dock._spawn_validate_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dock._spawn_validate_btn.clip_text = true
 	spawn_row.add_child(dock._spawn_validate_btn)
 	dock._spawn_auto_create_btn = dock._make_button("Create Default Spawn")
 	dock._spawn_auto_create_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dock._spawn_auto_create_btn.clip_text = true
 	spawn_row.add_child(dock._spawn_auto_create_btn)
 
 	dock._show_spawn_debug = CheckBox.new()
@@ -348,11 +358,13 @@ func build(parent: Control) -> void:
 		)
 	)
 
-	# --- 4. Bake Options (collapsed by default) ---
-	var adv_sec = hf_collapsible_section.create("Bake Options", false)
-	root_vbox.add_child(adv_sec)
-	dock._register_section(adv_sec, "Bake Options")
-	var adv = adv_sec.get_content()
+	chc.add_child(HFEditorTheme.make_thin_divider(base_c, chc))
+
+	# L2.5 Sub-collapsible: Bake Profile & Geometry
+	var geo_sub = hf_collapsible_section.create("Bake Profile & Geometry", false)
+	geo_sub.set_sub_section(true)
+	chc.add_child(geo_sub)
+	var adv = geo_sub.get_content()
 
 	var profile_save_row := HBoxContainer.new()
 	profile_save_row.name = "BakeProfileSaveRow"
@@ -428,9 +440,15 @@ func build(parent: Control) -> void:
 	dock.bake_lightmap_texel_row = dock._make_label_row("Texel Size", dock.bake_lightmap_texel)
 	adv.add_child(dock.bake_lightmap_texel_row)
 
-	_add_sub_header(adv, "Navmesh")
+	# L2.5 Sub-collapsible: Navmesh & Occluders
+	var nav_sub = hf_collapsible_section.create("Navmesh & Occluders", false)
+	nav_sub.set_sub_section(true)
+	chc.add_child(nav_sub)
+	var navc = nav_sub.get_content()
+
+	_add_sub_header(navc, "Navmesh")
 	dock.bake_navmesh = CheckBox.new()
-	adv.add_child(HFUIFactoryType.make_check_row("Bake Navmesh", dock.bake_navmesh, dock.editor_base_control))
+	navc.add_child(HFUIFactoryType.make_check_row("Bake Navmesh", dock.bake_navmesh, dock.editor_base_control))
 
 	var nav_cell_box := HBoxContainer.new()
 	nav_cell_box.add_theme_constant_override("separation", 3)
@@ -441,7 +459,7 @@ func build(parent: Control) -> void:
 	dock.bake_navmesh_cell_height.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nav_cell_box.add_child(dock.bake_navmesh_cell_height)
 	dock.bake_navmesh_cell_row = dock._make_label_row("Navmesh Cell", nav_cell_box)
-	adv.add_child(dock.bake_navmesh_cell_row)
+	navc.add_child(dock.bake_navmesh_cell_row)
 
 	var nav_agent_box := HBoxContainer.new()
 	nav_agent_box.add_theme_constant_override("separation", 3)
@@ -452,7 +470,7 @@ func build(parent: Control) -> void:
 	dock.bake_navmesh_agent_radius.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nav_agent_box.add_child(dock.bake_navmesh_agent_radius)
 	dock.bake_navmesh_agent_row = dock._make_label_row("Agent Size", nav_agent_box)
-	adv.add_child(dock.bake_navmesh_agent_row)
+	navc.add_child(dock.bake_navmesh_agent_row)
 
 	var nav_limits_box := HBoxContainer.new()
 	nav_limits_box.add_theme_constant_override("separation", 3)
@@ -468,9 +486,9 @@ func build(parent: Control) -> void:
 	dock.bake_navmesh_agent_max_slope.tooltip_text = ("The steepest slope an agent can walk, in degrees. The same question for ramps.")
 	nav_limits_box.add_child(dock.bake_navmesh_agent_max_slope)
 	dock.bake_navmesh_limits_row = dock._make_label_row("Climb / Slope", nav_limits_box)
-	adv.add_child(dock.bake_navmesh_limits_row)
+	navc.add_child(dock.bake_navmesh_limits_row)
 
-	_add_sub_header(adv, "Occluders")
+	_add_sub_header(navc, "Occluders")
 	dock.bake_occluder_rows.clear()
 	dock.bake_generate_occluders_check = CheckBox.new()
 	dock.bake_generate_occluders_check.tooltip_text = (
@@ -479,7 +497,7 @@ func build(parent: Control) -> void:
 		+ "\nOnly geometry that stays put gets one: not a door, a physbox, a func_illusionary"
 		+ " brush or a brush that takes inputs"
 	)
-	adv.add_child(
+	navc.add_child(
 		HFUIFactoryType.make_check_row(
 			"Generate Occluders", dock.bake_generate_occluders_check, dock.editor_base_control
 		)
@@ -489,13 +507,13 @@ func build(parent: Control) -> void:
 	dock.bake_occluder_min_area_spin.tooltip_text = "Minimum coplanar face group area (world units²) to generate an occluder"
 	dock.bake_occluder_min_area_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var occl_row: HBoxContainer = dock._make_label_row("Min Area", dock.bake_occluder_min_area_spin)
-	adv.add_child(occl_row)
+	navc.add_child(occl_row)
 	dock.bake_occluder_rows.append(occl_row)
 
 	# Keep Auto Connector controls intact inside a hidden group for legacy save compatibility
 	var conn_hidden := VBoxContainer.new()
 	conn_hidden.visible = false
-	adv.add_child(conn_hidden)
+	chc.add_child(conn_hidden)
 	dock.bake_connector_rows.clear()
 	dock.bake_auto_connectors_check = dock._make_check("Auto Connectors")
 	conn_hidden.add_child(dock.bake_auto_connectors_check)
@@ -529,18 +547,43 @@ func build(parent: Control) -> void:
 	threshold_row.add_child(dock.bake_connector_stair_threshold_spin)
 	dock.bake_connector_rows.append(threshold_row)
 
-	# --- 5. Export (collapsed by default) ---
-	var exp_sec = hf_collapsible_section.create("Export", false)
+	# --- 4. Level & Export (collapsed by default) ---
+	var exp_sec = hf_collapsible_section.create("Level & Export", false)
 	root_vbox.add_child(exp_sec)
-	dock._register_section(exp_sec, "Export")
+	dock._register_section(exp_sec, "Level & Export")
 	var exc = exp_sec.get_content()
 
+	var create_row := HBoxContainer.new()
+	create_row.add_theme_constant_override("separation", 4)
+	exc.add_child(create_row)
+	dock.new_level_btn = dock._make_button("New HammerForge Level")
+	dock.new_level_btn.tooltip_text = "Create a starter level with floor, sun light, and player spawn"
+	dock.new_level_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dock.new_level_btn.clip_text = true
+	create_row.add_child(dock.new_level_btn)
+	dock.floor_btn = dock._make_button("Create Floor")
+	dock.floor_btn.tooltip_text = HFTranslationType.t("Create a 64x1x64 native HF floor brush")
+	dock.floor_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dock.floor_btn.clip_text = true
+	create_row.add_child(dock.floor_btn)
+
+	exc.add_child(HFEditorTheme.make_thin_divider(base_c, exc))
+
+	var exp_primary_row := HBoxContainer.new()
+	exp_primary_row.add_theme_constant_override("separation", 4)
+	exc.add_child(exp_primary_row)
 	dock.export_game_scene_btn = dock._make_button("Export Game Scene")
 	dock.export_game_scene_btn.tooltip_text = (
 		"Save a .tscn the game loads: the same geometry and the same real lights,\n"
 		+ "doors and triggers as a playtest, with no debug player, sun or environment"
 	)
-	exc.add_child(dock.export_game_scene_btn)
+	dock.export_game_scene_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dock.export_game_scene_btn.clip_text = true
+	exp_primary_row.add_child(dock.export_game_scene_btn)
+	dock.export_glb_btn = dock._make_button("Export .glb")
+	dock.export_glb_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dock.export_glb_btn.clip_text = true
+	exp_primary_row.add_child(dock.export_glb_btn)
 
 	dock.export_profile_opt = HFUIFactoryType.fit_option(OptionButton.new())
 	dock.export_profile_opt.name = "ExportProfile"
@@ -562,75 +605,38 @@ func build(parent: Control) -> void:
 		)
 	)
 
-	dock.export_playtest_btn = dock._make_button("Export Playtest Build")
-	dock.export_playtest_btn.tooltip_text = ("Validate, bake optimized, and launch as playable scene")
-	exc.add_child(dock.export_playtest_btn)
+	# L2.5 Sub-collapsible: .map interop (kept for public HammerForge Next release)
+	var map_sub = hf_collapsible_section.create(".map (Quake / Valve 220)", false)
+	map_sub.set_sub_section(true)
+	exc.add_child(map_sub)
+	var mapc = map_sub.get_content()
 
-	var exp_other_row := HBoxContainer.new()
-	exp_other_row.add_theme_constant_override("separation", 4)
-	exc.add_child(exp_other_row)
-	dock.export_glb_btn = dock._make_button("Export .glb")
-	dock.export_glb_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	exp_other_row.add_child(dock.export_glb_btn)
-	dock.export_plan_btn = dock._make_button("Export Plan...")
-	dock.export_plan_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	exp_other_row.add_child(dock.export_plan_btn)
-
-	_add_sub_header(exc, ".map")
 	dock.map_format_select = HFUIFactoryType.fit_option(OptionButton.new())
 	dock.map_format_select.add_item("Classic Quake", 0)
 	dock.map_format_select.add_item("Valve 220", 1)
 	dock.map_format_select.tooltip_text = "Map export format"
 	dock.map_format_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	exc.add_child(dock._make_label_row("Format", dock.map_format_select))
+	mapc.add_child(dock._make_label_row("Format", dock.map_format_select))
 
 	var scale_row := HFUIFactoryType.make_spin_row(
 		"Map units/m", 0.001, 4096.0, 0.001, MapIOType.QUAKE_UNITS_PER_METRE
 	)
 	dock.map_scale_spin = scale_row.get_child(1)
-	exc.add_child(scale_row)
+	mapc.add_child(scale_row)
 
 	var map_io_row := HBoxContainer.new()
 	map_io_row.add_theme_constant_override("separation", 4)
-	exc.add_child(map_io_row)
+	mapc.add_child(map_io_row)
 	dock.import_map_btn = dock._make_button("Import .map")
 	dock.import_map_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dock.import_map_btn.clip_text = true
 	map_io_row.add_child(dock.import_map_btn)
 	dock.export_map_btn = dock._make_button("Export .map")
 	dock.export_map_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dock.export_map_btn.clip_text = true
 	map_io_row.add_child(dock.export_map_btn)
 
-	# --- 6. Level File (collapsed by default) ---
-	var file_sec = hf_collapsible_section.create("Level File", false)
-	root_vbox.add_child(file_sec)
-	dock._register_section(file_sec, "Level File")
-	var flc = file_sec.get_content()
-
-	var create_row := HBoxContainer.new()
-	create_row.add_theme_constant_override("separation", 4)
-	flc.add_child(create_row)
-	dock.new_level_btn = dock._make_button("New HammerForge Level")
-	dock.new_level_btn.tooltip_text = "Create a starter level with floor, sun light, and player spawn"
-	dock.new_level_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	create_row.add_child(dock.new_level_btn)
-	dock.floor_btn = dock._make_button("Create Floor")
-	dock.floor_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	create_row.add_child(dock.floor_btn)
-
-	var hflevel_row := HBoxContainer.new()
-	hflevel_row.add_theme_constant_override("separation", 4)
-	flc.add_child(hflevel_row)
-	dock.save_hflevel_btn = dock._make_button("Save .hflevel")
-	dock.save_hflevel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hflevel_row.add_child(dock.save_hflevel_btn)
-	dock.load_hflevel_btn = dock._make_button("Load .hflevel")
-	dock.load_hflevel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hflevel_row.add_child(dock.load_hflevel_btn)
-
-	dock.compare_hflevel_btn = dock._make_button("Compare With...")
-	flc.add_child(dock.compare_hflevel_btn)
-
-	# --- 7. Cuts (collapsed by default) ---
+	# --- 5. Cuts (collapsed by default; V8.3 calm resting danger buttons) ---
 	var cuts_sec = hf_collapsible_section.create("Cuts", false)
 	root_vbox.add_child(cuts_sec)
 	dock._register_section(cuts_sec, "Cuts")
@@ -641,29 +647,31 @@ func build(parent: Control) -> void:
 	cc.add_child(cuts_row1)
 	dock.apply_cuts_btn = dock._make_button("Apply Cuts")
 	dock.apply_cuts_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dock.apply_cuts_btn.clip_text = true
 	cuts_row1.add_child(dock.apply_cuts_btn)
 	dock.commit_cuts_btn = dock._make_button("Commit Cuts (Bake)")
 	dock.commit_cuts_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dock.commit_cuts_btn.clip_text = true
 	cuts_row1.add_child(dock.commit_cuts_btn)
 
 	dock.restore_cuts_btn = dock._make_button("Restore Committed Cuts")
+	dock.restore_cuts_btn.clip_text = true
 	cc.add_child(dock.restore_cuts_btn)
 
-	_add_sub_header(cc, "Danger zone")
+	cc.add_child(HFEditorTheme.make_thin_divider(base_c, cc))
 	var danger_row := HBoxContainer.new()
 	danger_row.add_theme_constant_override("separation", 4)
 	cc.add_child(danger_row)
 	dock.clear_cuts_btn = dock._make_button("Clear Pending Cuts")
 	dock.clear_cuts_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dock.clear_cuts_btn.clip_text = true
+	HFEditorTheme.style_hud_button(dock.clear_cuts_btn, base_c, dock, "danger")
 	danger_row.add_child(dock.clear_cuts_btn)
 	dock.clear_btn = dock._make_button("Clear All Brushes")
 	dock.clear_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dock.clear_btn.clip_text = true
+	HFEditorTheme.style_hud_button(dock.clear_btn, base_c, dock, "danger")
 	danger_row.add_child(dock.clear_btn)
-	var err_col := HFThemeUtils.error_color(dock.editor_base_control)
-	dock.clear_cuts_btn.set_meta("hf_theme_role", "error")
-	dock.clear_cuts_btn.add_theme_color_override("font_color", err_col)
-	dock.clear_btn.set_meta("hf_theme_role", "error")
-	dock.clear_btn.add_theme_color_override("font_color", err_col)
 
 	# --- Presets section (moved to Build tab by _arrange_level_tab) ---
 	var preset_sec = hf_collapsible_section.create("Presets", false)
@@ -686,79 +694,26 @@ func build(parent: Control) -> void:
 	dock._prefab_library = HFPrefabLibrary.new()
 	prefab_sec.get_content().add_child(dock._prefab_library)
 
-	# --- 8. History section (collapsed by default) ---
-	var hist_sec = hf_collapsible_section.create("History", false)
-	root_vbox.add_child(hist_sec)
-	dock._register_section(hist_sec, "History")
-	var hc = hist_sec.get_content()
-
-	var HFHistoryBrowserScript = preload("res://addons/hammerforge/ui/hf_history_browser.gd")
-	dock.history_browser = HFHistoryBrowserScript.new()
-	hc.add_child(dock.history_browser)
-	dock.undo_btn = dock.history_browser.get_undo_button()
-	dock.redo_btn = dock.history_browser.get_redo_button()
-
-	# --- 9. Performance section (collapsed by default) ---
-	var perf_sec = hf_collapsible_section.create("Performance", false)
-	root_vbox.add_child(perf_sec)
-	dock._register_section(perf_sec, "Performance")
-	var pfc = perf_sec.get_content()
-
-	dock.perf_health_label = Label.new()
-	dock.perf_health_label.text = "Healthy"
-	dock.perf_health_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pfc.add_child(dock.perf_health_label)
-
-	dock.perf_brush_bar = ProgressBar.new()
-	dock.perf_brush_bar.min_value = 0
-	dock.perf_brush_bar.max_value = HFStatusBoardType.GEOMETRY_PROBLEM
-	dock.perf_brush_bar.value = 0
-	dock.perf_brush_bar.show_percentage = false
-	dock.perf_brush_bar.custom_minimum_size = Vector2(0, 14)
-	dock.perf_brush_bar.tooltip_text = (
-		HFTranslationType
-		. t(
-			(
-				"Brushes against the {limit} past which every edit pauses the editor.\n"
-				+ "Measured in docs/HammerForge_Performance.md."
-			)
-		)
-		. format({"limit": HFStatusBoardType.GEOMETRY_PROBLEM})
-	)
-	pfc.add_child(dock.perf_brush_bar)
-
-	var perf_grid = GridContainer.new()
-	perf_grid.columns = 2
-	pfc.add_child(perf_grid)
-
-	var perf_labels = [
-		["Active Brushes", "0"],
-		["Entities", "0"],
-		["Vertices (est)", "0"],
-		["Paint Memory", "0 KB"],
-		["Bake Chunks", "0"],
-		["Last Bake", "0 ms"],
-		["Rec. Chunk Size", "-"],
-	]
-	var perf_value_nodes: Array[Label] = []
-	for pair in perf_labels:
-		var key_label = Label.new()
-		key_label.text = pair[0]
-		var val_label = Label.new()
-		val_label.text = pair[1]
-		if pair[0] == "Paint Memory":
-			key_label.visible = false
-			val_label.visible = false
-		perf_grid.add_child(key_label)
-		perf_grid.add_child(val_label)
-		perf_value_nodes.append(val_label)
-	dock.perf_brushes_value = perf_value_nodes[0]
-	dock.perf_entity_value = perf_value_nodes[1]
-	dock.perf_vertex_value = perf_value_nodes[2]
-	dock.perf_paint_mem_value = perf_value_nodes[3]
-	dock.perf_bake_chunks_value = perf_value_nodes[4]
-	dock.perf_bake_time_value = perf_value_nodes[5]
-	dock.perf_chunk_rec_value = perf_value_nodes[6]
+	# Clear references for removed History / standalone Performance cards
+	dock.history_browser = null
+	dock.undo_btn = null
+	dock.redo_btn = null
+	dock.perf_brushes_value = null
+	dock.perf_entity_value = null
+	dock.perf_vertex_value = null
+	dock.perf_paint_mem_value = null
+	dock.perf_bake_chunks_value = null
+	dock.perf_bake_time_value = null
+	dock.perf_chunk_rec_value = null
+	dock.perf_health_label = null
+	dock.perf_brush_bar = null
+	dock.bake_dry_run_btn = null
+	dock.validate_btn = null
+	dock.save_hflevel_btn = null
+	dock.load_hflevel_btn = null
+	dock.compare_hflevel_btn = null
+	dock.export_playtest_btn = null
+	dock.export_plan_btn = null
 
 	# Keep native vertical order across narrow/wide docks so _arrange_level_tab() ordering never gets scrambled.
 
@@ -819,7 +774,7 @@ func build(parent: Control) -> void:
 
 	dock._show_io_lines = dock._make_check("Show I/O Lines", false)
 	stc.add_child(dock._show_io_lines)
-	dock.io_wire_mode_opt = OptionButton.new()
+	dock.io_wire_mode_opt = HFUIFactoryType.fit_option(OptionButton.new())
 	dock.io_wire_mode_opt.add_item("All wires", 0)
 	dock.io_wire_mode_opt.add_item("Chain from selection", 1)
 	dock.io_wire_mode_opt.add_item("Selection only", 2)

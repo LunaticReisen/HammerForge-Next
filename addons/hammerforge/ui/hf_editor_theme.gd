@@ -138,21 +138,72 @@ static func make_hud_surface_stylebox(
 	return sb
 
 
+const HUD_ROW_HEIGHT := 28.0
+const HUD_TRAY_ITEM_HEIGHT := 22.0
+const HUD_ICON_SIZE := 14
+const HUD_SEP_HEIGHT := 18.0
+const HUD_FONT_SIZE := 12
+
+static var _grabber_tex_cache: Dictionary = {}
+
+
+static func style_hud_slider(slider: HSlider, base: Control, fallback: Control = null) -> void:
+	if slider == null:
+		return
+	var is_light := is_light_editor(base, fallback)
+	var accent_col := get_editor_color(base, fallback, "accent_color", Color(0.22, 0.48, 0.96))
+	var track_col := Color(0.0, 0.0, 0.0, 0.16) if is_light else Color(1.0, 1.0, 1.0, 0.18)
+
+	var track_sb := StyleBoxFlat.new()
+	track_sb.bg_color = track_col
+	track_sb.set_corner_radius_all(2)
+	track_sb.content_margin_top = 2
+	track_sb.content_margin_bottom = 1
+
+	var fill_sb := StyleBoxFlat.new()
+	fill_sb.bg_color = accent_col
+	fill_sb.set_corner_radius_all(2)
+	fill_sb.content_margin_top = 2
+	fill_sb.content_margin_bottom = 1
+
+	slider.add_theme_stylebox_override("slider", track_sb)
+	slider.add_theme_stylebox_override("grabber_area", fill_sb)
+	slider.add_theme_stylebox_override("grabber_area_highlight", fill_sb)
+
+	var gkey := accent_col.to_html()
+	if not _grabber_tex_cache.has(gkey):
+		var svg_g := "<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'><circle cx='6' cy='6' r='4.6' fill='#%s' stroke='#ffffff' stroke-width='1.5'/></svg>" % accent_col.to_html(false)
+		var img := Image.new()
+		if img.load_svg_from_string(svg_g, 1.0) == OK:
+			_grabber_tex_cache[gkey] = ImageTexture.create_from_image(img)
+	var gtex: Texture2D = _grabber_tex_cache.get(gkey, null)
+	if gtex:
+		slider.add_theme_icon_override("grabber", gtex)
+		slider.add_theme_icon_override("grabber_highlight", gtex)
+
+
 static func make_hud_pill_stylebox(
 	color: Color,
 	fill_alpha: float = 0.15,
 	border_alpha: float = 0.42,
-	corner_radius: int = 4,
-	compact: bool = false
+	corner_radius: int = 5,
+	compact: bool = false,
+	in_tray: bool = false
 ) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(color.r, color.g, color.b, fill_alpha)
 	if border_alpha > 0.0:
 		sb.border_color = Color(color.r, color.g, color.b, border_alpha)
 		sb.set_border_width_all(1)
-	sb.set_corner_radius_all(corner_radius)
-	var pad_h := 2 if compact else 7
-	var pad_v := 2 if compact else 3
+	sb.set_corner_radius_all(4 if in_tray else corner_radius)
+	var pad_h: int
+	var pad_v: int
+	if in_tray:
+		pad_h = 4 if compact else 6
+		pad_v = 2
+	else:
+		pad_h = 4 if compact else 8
+		pad_v = 4 if compact else 3
 	sb.content_margin_left = pad_h
 	sb.content_margin_right = pad_h
 	sb.content_margin_top = pad_v
@@ -160,10 +211,10 @@ static func make_hud_pill_stylebox(
 	return sb
 
 
-static func _make_empty_pill_stylebox(compact: bool = false) -> StyleBoxEmpty:
+static func _make_empty_pill_stylebox(compact: bool = false, in_tray: bool = false) -> StyleBoxEmpty:
 	var sb := StyleBoxEmpty.new()
-	var pad_h := 2 if compact else 7
-	var pad_v := 2 if compact else 3
+	var pad_h := 4 if compact else (6 if in_tray else 8)
+	var pad_v := 2 if in_tray else (4 if compact else 3)
 	sb.content_margin_left = pad_h
 	sb.content_margin_right = pad_h
 	sb.content_margin_top = pad_v
@@ -178,59 +229,131 @@ static func style_hud_button(
 		return
 	var font_col := get_editor_color(base, fallback, "font_color", Color(0.9, 0.9, 0.9))
 	var accent_col := get_editor_color(base, fallback, "accent_color", Color(0.35, 0.62, 1.0))
+	var is_light := is_light_editor(base, fallback)
 	var compact := btn.text.is_empty()
-	var cache_key := "%s|%s|%s|%s" % [state, str(compact), font_col.to_html(), accent_col.to_html()]
+	var in_tray := bool(btn.get_meta("hf_in_tray", false))
+	var custom_inner := bool(btn.get_meta("hf_custom_inner", false))
+	var cache_key := "%s|%s|%s|%s|%s|%s" % [
+		state, str(compact), str(in_tray), str(is_light), font_col.to_html(), accent_col.to_html()
+	]
 	if str(btn.get_meta("hf_hud_style_key", "")) == cache_key:
 		return
 	btn.set_meta("hf_hud_style_key", cache_key)
 	# Keep flat = false so Godot draws normal/hover/pressed StyleBoxFlat overrides.
 	btn.flat = false
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.remove_theme_font_size_override("font_size")
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn.add_theme_constant_override("icon_max_width", HUD_ICON_SIZE)
+	btn.add_theme_constant_override("h_separation", 5)
+	if in_tray:
+		if not custom_inner:
+			btn.custom_minimum_size = Vector2(26.0, HUD_TRAY_ITEM_HEIGHT) if compact else Vector2(0.0, HUD_TRAY_ITEM_HEIGHT)
+			btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if compact else HORIZONTAL_ALIGNMENT_LEFT
+	else:
+		if custom_inner:
+			btn.custom_minimum_size.y = HUD_ROW_HEIGHT
+		elif compact:
+			btn.custom_minimum_size = Vector2(HUD_ROW_HEIGHT, HUD_ROW_HEIGHT)
+			btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		else:
+			var min_w := float(btn.get_meta("hf_min_width", 0.0))
+			btn.custom_minimum_size = Vector2(min_w, HUD_ROW_HEIGHT)
+			btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn.add_theme_font_size_override("font_size", HUD_FONT_SIZE)
 	var muted_col := get_editor_color(base, fallback, "font_disabled_color", Color(0.55, 0.58, 0.62))
-	var warn_col := get_editor_color(base, fallback, "warning_color", Color(0.92, 0.44, 0.25))
-	var ok_col := get_editor_color(base, fallback, "success_color", Color(0.25, 0.78, 0.45))
+	var warn_col := get_editor_color(base, fallback, "warning_color", Color(0.85, 0.48, 0.16))
+	var err_col := get_editor_color(base, fallback, "error_color", Color(0.86, 0.28, 0.24))
+	var ok_col := get_editor_color(base, fallback, "success_color", Color(0.24, 0.68, 0.40))
 
 	var target := font_col
+	var hover_target := font_col
 	match state:
 		"active":
 			target = accent_col
+			hover_target = accent_col
 		"warn":
 			target = warn_col
+			hover_target = warn_col
 		"ok":
 			target = ok_col
+			hover_target = ok_col
+		"danger":
+			target = font_col
+			hover_target = err_col
+		"close":
+			target = font_col
+			hover_target = warn_col
 		"chip":
-			target = muted_col
+			target = font_col
+			hover_target = font_col
 
 	btn.add_theme_color_override("font_color", target)
-	btn.add_theme_color_override("font_hover_color", target if state != "chip" else font_col)
-	btn.add_theme_color_override("font_pressed_color", target)
+	btn.add_theme_color_override("font_hover_color", hover_target)
+	btn.add_theme_color_override("font_pressed_color", hover_target)
 	btn.add_theme_color_override("font_focus_color", target)
 	btn.add_theme_color_override("font_disabled_color", muted_col)
 	btn.add_theme_color_override("icon_normal_color", target)
-	btn.add_theme_color_override("icon_hover_color", target)
-	btn.add_theme_color_override("icon_pressed_color", target)
+	btn.add_theme_color_override("icon_hover_color", hover_target)
+	btn.add_theme_color_override("icon_pressed_color", hover_target)
 	btn.add_theme_color_override("icon_focus_color", target)
 	btn.add_theme_color_override("icon_disabled_color", muted_col)
 
-	var radius := get_button_corner_radius(base, fallback, 4)
+	var radius := 4 if in_tray else 5
 
-	if state == "active" or state == "warn" or state == "ok":
-		btn.add_theme_stylebox_override("normal", make_hud_pill_stylebox(target, 0.18, 0.48, radius, compact))
-		btn.add_theme_stylebox_override("hover", make_hud_pill_stylebox(target, 0.26, 0.62, radius, compact))
-		btn.add_theme_stylebox_override("pressed", make_hud_pill_stylebox(target, 0.34, 0.74, radius, compact))
-		btn.add_theme_stylebox_override("hover_pressed", make_hud_pill_stylebox(target, 0.34, 0.74, radius, compact))
+	# V8.3 calm template: zero heavy outline borders on active/warn/ok toggles.
+	if state == "active":
+		var n_a := 0.14 if is_light else 0.20
+		var h_a := 0.22 if is_light else 0.28
+		var p_a := 0.28 if is_light else 0.36
+		btn.add_theme_stylebox_override("normal", make_hud_pill_stylebox(accent_col, n_a, 0.0, radius, compact, in_tray))
+		btn.add_theme_stylebox_override("hover", make_hud_pill_stylebox(accent_col, h_a, 0.0, radius, compact, in_tray))
+		btn.add_theme_stylebox_override("pressed", make_hud_pill_stylebox(accent_col, p_a, 0.0, radius, compact, in_tray))
+		btn.add_theme_stylebox_override("hover_pressed", make_hud_pill_stylebox(accent_col, p_a, 0.0, radius, compact, in_tray))
+	elif state == "warn" or state == "ok":
+		var w_a := 0.16 if is_light else 0.22
+		btn.add_theme_stylebox_override("normal", make_hud_pill_stylebox(target, w_a, 0.0, radius, compact, in_tray))
+		btn.add_theme_stylebox_override("hover", make_hud_pill_stylebox(target, w_a + 0.08, 0.0, radius, compact, in_tray))
+		btn.add_theme_stylebox_override("pressed", make_hud_pill_stylebox(target, w_a + 0.14, 0.0, radius, compact, in_tray))
+		btn.add_theme_stylebox_override("hover_pressed", make_hud_pill_stylebox(target, w_a + 0.14, 0.0, radius, compact, in_tray))
+	elif state == "danger" or state == "close":
+		var d_h := 0.14 if is_light else 0.22
+		var d_p := 0.22 if is_light else 0.30
+		btn.add_theme_stylebox_override("normal", _make_empty_pill_stylebox(compact, in_tray))
+		btn.add_theme_stylebox_override("hover", make_hud_pill_stylebox(hover_target, d_h, 0.0, radius, compact, in_tray))
+		btn.add_theme_stylebox_override("pressed", make_hud_pill_stylebox(hover_target, d_p, 0.0, radius, compact, in_tray))
+		btn.add_theme_stylebox_override("hover_pressed", make_hud_pill_stylebox(hover_target, d_p, 0.0, radius, compact, in_tray))
 	elif state == "chip":
-		btn.add_theme_stylebox_override("normal", make_hud_pill_stylebox(font_col, 0.08, 0.0, radius, compact))
-		btn.add_theme_stylebox_override("hover", make_hud_pill_stylebox(font_col, 0.14, 0.22, radius, compact))
-		btn.add_theme_stylebox_override("pressed", make_hud_pill_stylebox(font_col, 0.22, 0.34, radius, compact))
-		btn.add_theme_stylebox_override("hover_pressed", make_hud_pill_stylebox(font_col, 0.22, 0.34, radius, compact))
+		btn.add_theme_stylebox_override("normal", make_hud_pill_stylebox(font_col, 0.08, 0.0, radius, compact, in_tray))
+		btn.add_theme_stylebox_override("hover", make_hud_pill_stylebox(font_col, 0.12, 0.0, radius, compact, in_tray))
+		btn.add_theme_stylebox_override("pressed", make_hud_pill_stylebox(font_col, 0.18, 0.0, radius, compact, in_tray))
+		btn.add_theme_stylebox_override("hover_pressed", make_hud_pill_stylebox(font_col, 0.18, 0.0, radius, compact, in_tray))
 	else:
-		btn.add_theme_stylebox_override("normal", _make_empty_pill_stylebox(compact))
-		btn.add_theme_stylebox_override("hover", make_hud_pill_stylebox(font_col, 0.12, 0.20, radius, compact))
-		btn.add_theme_stylebox_override("pressed", make_hud_pill_stylebox(font_col, 0.22, 0.35, radius, compact))
-		btn.add_theme_stylebox_override("hover_pressed", make_hud_pill_stylebox(font_col, 0.22, 0.35, radius, compact))
-	btn.add_theme_stylebox_override("disabled", _make_empty_pill_stylebox(compact))
+		btn.add_theme_stylebox_override("normal", _make_empty_pill_stylebox(compact, in_tray))
+		btn.add_theme_stylebox_override("hover", make_hud_pill_stylebox(font_col, 0.10, 0.0, radius, compact, in_tray))
+		btn.add_theme_stylebox_override("pressed", make_hud_pill_stylebox(font_col, 0.18, 0.0, radius, compact, in_tray))
+		btn.add_theme_stylebox_override("hover_pressed", make_hud_pill_stylebox(font_col, 0.18, 0.0, radius, compact, in_tray))
+	btn.add_theme_stylebox_override("disabled", _make_empty_pill_stylebox(compact, in_tray))
+
+
+## Recessed segmented control tray for mutually exclusive HUD button groups
+## (e.g. Cut Through/Surface, Keep Both/Front/Back).
+static func make_hud_segmented_tray_stylebox(base: Control, fallback: Control = null) -> StyleBoxFlat:
+	var light := is_light_editor(base, fallback)
+	var sb := StyleBoxFlat.new()
+	if light:
+		sb.bg_color = Color(0.894, 0.894, 0.894, 0.96)
+		sb.border_color = Color(0.820, 0.820, 0.820, 1.0)
+	else:
+		var base_col := get_editor_color(base, fallback, "base_color", Color(0.18, 0.20, 0.24))
+		sb.bg_color = base_col.darkened(0.18)
+		sb.border_color = base_col.lightened(0.14)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 2
+	sb.content_margin_right = 2
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 2
+	return sb
 
 
 static func make_inset_card_stylebox(base: Control, fallback: Control = null) -> StyleBoxFlat:

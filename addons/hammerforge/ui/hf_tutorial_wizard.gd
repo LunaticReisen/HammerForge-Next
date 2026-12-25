@@ -6,6 +6,8 @@ extends PanelContainer
 ## stay out of onboarding and remain discoverable from their contextual tabs.
 
 const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
+const HFEditorTheme = preload("res://addons/hammerforge/ui/hf_editor_theme.gd")
+const HFThemeUtils = preload("res://addons/hammerforge/ui/hf_theme_utils.gd")
 
 signal completed
 signal dismissed(dont_show_again: bool)
@@ -49,18 +51,30 @@ var _dismiss_btn: Button
 var _dont_show: CheckBox
 var _connected_signal := ""
 var _started := false
+var _applying_theme := false
 
 
 func _ready() -> void:
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.12, 0.14, 0.18, 1.0)
-	style.set_corner_radius_all(4)
-	style.content_margin_left = 12
-	style.content_margin_right = 12
-	style.content_margin_top = 10
-	style.content_margin_bottom = 10
-	add_theme_stylebox_override("panel", style)
 	_build_ui()
+	_apply_theme_colors()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_THEME_CHANGED:
+		_apply_theme_colors()
+
+
+func _apply_theme_colors() -> void:
+	if _applying_theme:
+		return
+	_applying_theme = true
+	var base: Control = EditorInterface.get_base_control() if Engine.is_editor_hint() else null
+	add_theme_stylebox_override("panel", HFEditorTheme.make_l2_inner_card_stylebox(base, self, 12, 10, 4))
+	if _title_label and is_instance_valid(_title_label):
+		_title_label.add_theme_color_override("font_color", HFThemeUtils.primary_text(base))
+	if _step_counter and is_instance_valid(_step_counter):
+		_step_counter.add_theme_color_override("font_color", HFThemeUtils.muted_text(base))
+	_applying_theme = false
 
 
 func _build_ui() -> void:
@@ -70,7 +84,6 @@ func _build_ui() -> void:
 
 	_title_label = Label.new()
 	_title_label.add_theme_font_size_override("font_size", 15)
-	_title_label.add_theme_color_override("font_color", Color(0.85, 0.9, 1.0, 1.0))
 	vbox.add_child(_title_label)
 
 	var sep = HSeparator.new()
@@ -92,7 +105,6 @@ func _build_ui() -> void:
 
 	_step_counter = Label.new()
 	_step_counter.add_theme_font_size_override("font_size", 11)
-	_step_counter.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
 	_step_counter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(_step_counter)
 

@@ -185,9 +185,10 @@ func _control_for(field_def: Dictionary) -> Control:
 
 
 func _spin(field_def: Dictionary) -> Range:
-	var step := float(field_def.get("step", 1.0 if str(field_def.get("type")) == "int" else 0.05))
-	var min_val := float(field_def.get("min", -100000.0))
-	var max_val := float(field_def.get("max", 100000.0))
+	var is_vec3 := str(field_def.get("type", "float")) == "vec3"
+	var step := float(field_def.get("step", 1.0 if str(field_def.get("type")) == "int" else (0.1 if is_vec3 else 0.05)))
+	var min_val := float(field_def.get("min", -64.0 if is_vec3 else -100000.0))
+	var max_val := float(field_def.get("max", 64.0 if is_vec3 else 100000.0))
 	if field_def.has("ui_max"):
 		max_val = minf(max_val, float(field_def.get("ui_max", max_val)))
 	elif str(field_def.get("key", "")) == "thickness" and max_val > 4.0:

@@ -59,8 +59,24 @@ const MAX_POWER := 4
 ## on it, for `power_holding()`.
 const ON_GRID := 0.001
 
+## Polygon subdivision side count: 0 = legacy quad grid mode; >= 3 and != 4 =
+## convex polygon concentric uniform triangle mesh mode.
+@export var polygon_sides: int = 0
+
 ## Subdivision dimension: 2^power + 1 vertices per side.
 var _dim: int = 0
+
+
+func is_polygon_mode() -> bool:
+	return polygon_sides >= 3 and polygon_sides != 4
+
+
+func get_polygon_rings() -> int:
+	if power <= 2:
+		return 4
+	if power == 3:
+		return 6
+	return 10
 
 
 func get_dim() -> int:
@@ -70,12 +86,17 @@ func get_dim() -> int:
 
 
 func get_vertex_count() -> int:
+	if is_polygon_mode():
+		var r: int = get_polygon_rings()
+		@warning_ignore("integer_division")
+		return 1 + (polygon_sides * r * (r + 1)) / 2
 	var d: int = get_dim()
 	return d * d
 
 
 ## Initialize displacement arrays to default (flat) values for the given power.
 func init_flat(p_power: int = 3) -> void:
+	polygon_sides = 0
 	power = clampi(p_power, 2, 4)
 	_dim = 0  # force recompute
 	var count: int = get_vertex_count()
@@ -90,6 +111,200 @@ func init_flat(p_power: int = 3) -> void:
 	sew_group = -1
 	elevation = 1.0
 	flip_diagonals = false
+
+
+## Initialize displacement arrays to a flat concentric polygon mesh for Blend Paint.
+func init_flat_polygon(sides: int, p_power: int = 3) -> void:
+	polygon_sides = sides
+	power = clampi(p_power, 2, 4)
+	_dim = 0
+	var count: int = get_vertex_count()
+	distances = PackedFloat32Array()
+	distances.resize(count)
+	distances.fill(0.0)
+	offsets = PackedVector3Array()
+	alphas = PackedFloat32Array()
+	alphas.resize(count)
+	alphas.fill(0.0)
+	blend_colors = PackedColorArray()
+	blend_colors.resize(count)
+	blend_colors.fill(Color(0.0, 0.0, 0.0, 1.0))
+	sew_group = -1
+	elevation = 1.0
+	flip_diagonals = false
+
+
+## Build a concentric uniform vertex grid for a convex polygon face.
+## Returns {"positions": PackedVector3Array, "uvs": PackedVector2Array, "ring_starts": PackedInt32Array}.
+func build_polygon_grid(
+	local_verts: PackedVector3Array, source_uvs: PackedVector2Array
+) -> Dictionary:
+	var sides: int = polygon_sides if is_polygon_mode() else local_verts.size()
+	var empty_pos := PackedVector3Array()
+	var empty_uvs := PackedVector2Array()
+	var empty_starts := PackedInt32Array()
+	if sides < 3 or local_verts.size() != sides:
+		return {"positions": empty_pos, "uvs": empty_uvs, "ring_starts": empty_starts}
+
+	var r_count: int = get_polygon_rings()
+	@warning_ignore("integer_division")
+	var total: int = 1 + (sides * r_count * (r_count + 1)) / 2
+	var positions := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var ring_starts := PackedInt32Array()
+	positions.resize(total)
+	uvs.resize(total)
+	ring_starts.resize(r_count + 1)
+
+	var has_uvs: bool = source_uvs.size() == sides
+	var center := Vector3.ZERO
+	var center_uv := Vector2.ZERO
+	for i in range(sides):
+		center += local_verts[i]
+		if has_uvs:
+			center_uv += source_uvs[i]
+	var inv_sides := 1.0 / float(sides)
+	center *= inv_sides
+	if has_uvs:
+		center_uv *= inv_sides
+
+	ring_starts[0] = 0
+	positions[0] = center
+	uvs[0] = center_uv
+
+	var idx: int = 1
+	for ring in range(1, r_count + 1):
+		ring_starts[ring] = idx
+		var t_ring: float = float(ring) / float(r_count)
+		for s in range(sides):
+			var s_next: int = (s + 1) % sides
+			var v_s: Vector3 = local_verts[s]
+			var v_next: Vector3 = local_verts[s_next]
+			var uv_s: Vector2 = source_uvs[s] if has_uvs else Vector2.ZERO
+			var uv_next: Vector2 = source_uvs[s_next] if has_uvs else Vector2.ZERO
+			for k in range(ring):
+				var frac: float = float(k) / float(ring)
+				positions[idx] = center.lerp(v_s.lerp(v_next, frac), t_ring)
+				uvs[idx] = center_uv.lerp(uv_s.lerp(uv_next, frac), t_ring)
+				idx += 1
+
+	return {"positions": positions, "uvs": uvs, "ring_starts": ring_starts}
+
+
+## Triangulate a convex polygon displacement mesh into seamless concentric triangle strips.
+## Returns {"verts": PackedVector3Array, "uvs": PackedVector2Array,
+##          "normals": PackedVector3Array, "colors": PackedColorArray}.
+func triangulate_polygon(
+	local_verts: PackedVector3Array, face_normal: Vector3, source_uvs: PackedVector2Array
+) -> Dictionary:
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+
+	var grid: Dictionary = build_polygon_grid(local_verts, source_uvs)
+	var positions: PackedVector3Array = grid.get("positions", PackedVector3Array())
+	var grid_uvs: PackedVector2Array = grid.get("uvs", PackedVector2Array())
+	var ring_starts: PackedInt32Array = grid.get("ring_starts", PackedInt32Array())
+	if positions.is_empty() or ring_starts.size() < 2:
+		return {"verts": verts, "uvs": uvs, "normals": normals, "colors": colors}
+
+	var sides: int = polygon_sides if is_polygon_mode() else local_verts.size()
+	var r_count: int = ring_starts.size() - 1
+	var fn: Vector3 = face_normal.normalized() if face_normal.length_squared() > 0.0001 else Vector3.UP
+	var default_col := Color(0.0, 0.0, 0.0, 1.0)
+	var bc_size: int = blend_colors.size()
+
+	var tri_count: int = sides * r_count * r_count
+	verts.resize(tri_count * 3)
+	uvs.resize(tri_count * 3)
+	normals.resize(tri_count * 3)
+	colors.resize(tri_count * 3)
+	var out_idx: int = 0
+
+	for s in range(sides):
+		var s_next: int = (s + 1) % sides
+		for r in range(1, r_count + 1):
+			var r_start: int = ring_starts[r]
+			if r == 1:
+				var i0: int = 0
+				var i1: int = r_start + s
+				var i2: int = r_start + s_next
+				var p0: Vector3 = positions[i0]
+				if (positions[i2] - p0).cross(positions[i1] - p0).dot(fn) < 0.0:
+					var tmp: int = i1
+					i1 = i2
+					i2 = tmp
+				verts[out_idx] = positions[i0]
+				verts[out_idx + 1] = positions[i1]
+				verts[out_idx + 2] = positions[i2]
+				uvs[out_idx] = grid_uvs[i0]
+				uvs[out_idx + 1] = grid_uvs[i1]
+				uvs[out_idx + 2] = grid_uvs[i2]
+				normals[out_idx] = fn
+				normals[out_idx + 1] = fn
+				normals[out_idx + 2] = fn
+				colors[out_idx] = blend_colors[i0] if i0 < bc_size else default_col
+				colors[out_idx + 1] = blend_colors[i1] if i1 < bc_size else default_col
+				colors[out_idx + 2] = blend_colors[i2] if i2 < bc_size else default_col
+				out_idx += 3
+			else:
+				var in_r: int = r - 1
+				var in_start: int = ring_starts[in_r]
+				for k in range(r):
+					var in_k0: int = in_start + s * in_r + k if k < in_r else in_start + s_next * in_r
+					var out_k0: int = r_start + s * r + k
+					var out_k1: int = r_start + s * r + (k + 1) if (k + 1) < r else r_start + s_next * r
+
+					# Outward-pointing triangle: (inner[k], outer[k], outer[k+1])
+					var a0: int = in_k0
+					var a1: int = out_k0
+					var a2: int = out_k1
+					var pa0: Vector3 = positions[a0]
+					if (positions[a2] - pa0).cross(positions[a1] - pa0).dot(fn) < 0.0:
+						var tmp_a: int = a1
+						a1 = a2
+						a2 = tmp_a
+					verts[out_idx] = positions[a0]
+					verts[out_idx + 1] = positions[a1]
+					verts[out_idx + 2] = positions[a2]
+					uvs[out_idx] = grid_uvs[a0]
+					uvs[out_idx + 1] = grid_uvs[a1]
+					uvs[out_idx + 2] = grid_uvs[a2]
+					normals[out_idx] = fn
+					normals[out_idx + 1] = fn
+					normals[out_idx + 2] = fn
+					colors[out_idx] = blend_colors[a0] if a0 < bc_size else default_col
+					colors[out_idx + 1] = blend_colors[a1] if a1 < bc_size else default_col
+					colors[out_idx + 2] = blend_colors[a2] if a2 < bc_size else default_col
+					out_idx += 3
+
+					# Inward-pointing triangle: (inner[k], outer[k+1], inner[k+1])
+					if k < in_r:
+						var in_k1: int = in_start + s * in_r + (k + 1) if (k + 1) < in_r else in_start + s_next * in_r
+						var b0: int = in_k0
+						var b1: int = out_k1
+						var b2: int = in_k1
+						var pb0: Vector3 = positions[b0]
+						if (positions[b2] - pb0).cross(positions[b1] - pb0).dot(fn) < 0.0:
+							var tmp_b: int = b1
+							b1 = b2
+							b2 = tmp_b
+						verts[out_idx] = positions[b0]
+						verts[out_idx + 1] = positions[b1]
+						verts[out_idx + 2] = positions[b2]
+						uvs[out_idx] = grid_uvs[b0]
+						uvs[out_idx + 1] = grid_uvs[b1]
+						uvs[out_idx + 2] = grid_uvs[b2]
+						normals[out_idx] = fn
+						normals[out_idx + 1] = fn
+						normals[out_idx + 2] = fn
+						colors[out_idx] = blend_colors[b0] if b0 < bc_size else default_col
+						colors[out_idx + 1] = blend_colors[b1] if b1 < bc_size else default_col
+						colors[out_idx + 2] = blend_colors[b2] if b2 < bc_size else default_col
+						out_idx += 3
+
+	return {"verts": verts, "uvs": uvs, "normals": normals, "colors": colors}
 
 
 ## Set the displacement distance at grid position (row, col).
@@ -706,6 +921,8 @@ func to_dict() -> Dictionary:
 		data["blend_colors"] = bc_arr
 	if flip_diagonals:
 		data["flip_diagonals"] = true
+	if polygon_sides > 0:
+		data["polygon_sides"] = polygon_sides
 	return data
 
 
@@ -727,7 +944,15 @@ static func from_dict(data: Dictionary) -> HFDisplacementData:
 		HFLog.warn(
 			"Displacement: power %d is outside 2 to 4. Clamped to %d." % [raw_power, power_value]
 		)
-	disp.init_flat(power_value)
+	var raw_sides := int(data.get("polygon_sides", 0))
+	if raw_sides >= 3 and raw_sides != 4:
+		disp.init_flat_polygon(raw_sides, power_value)
+	else:
+		if raw_sides != 0:
+			HFLog.warn(
+				"Displacement: invalid polygon_sides %d ignored; using quad mode." % raw_sides
+			)
+		disp.init_flat(power_value)
 	disp.elevation = float(data.get("elevation", 1.0))
 	disp.sew_group = int(data.get("sew_group", -1))
 	disp.flip_diagonals = bool(data.get("flip_diagonals", false))

@@ -5,14 +5,29 @@ extends RefCounted
 ## in the Console's Compare tab, and the open level is only looked at, never
 ## changed: nothing here touches it or its undo history.
 
-const HFLevelCompare = preload("hf_level_compare.gd")
-const HFCompareOverlay = preload("hf_compare_overlay.gd")
+const DEFAULT_FADE := 0.7
+
 # Preloaded under its global name so the script parses before Godot has
 # registered the global classes, as on a fresh clone.
 @warning_ignore_start("shadowed_global_identifier")
 const HFConsoleLog = preload("hf_console_log.gd")
 @warning_ignore_restore("shadowed_global_identifier")
 const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
+
+static var _cached_level_compare_script: Script = null
+static var _cached_compare_overlay_script: Script = null
+
+
+static func _level_compare_script() -> Script:
+	if _cached_level_compare_script == null:
+		_cached_level_compare_script = load("res://addons/hammerforge/hf_level_compare.gd")
+	return _cached_level_compare_script
+
+
+static func _compare_overlay_script() -> Script:
+	if _cached_compare_overlay_script == null:
+		_cached_compare_overlay_script = load("res://addons/hammerforge/hf_compare_overlay.gd")
+	return _cached_compare_overlay_script
 
 
 ## Compare the open level with the file at `path`, and show what changed. The
@@ -28,12 +43,12 @@ static func start(plugin: Object, path: String) -> Dictionary:
 		var failed := HFTranslationType.t("Compare: {error}")
 		_say(plugin, failed.format({"error": read.get("error", unread)}), 2)
 		return {}
-	var result := HFLevelCompare.compare(
+	var result: Dictionary = _level_compare_script().compare(
 		read["bundle"], root.state_system.capture_hflevel_payload()
 	)
 	var overlay = plugin.get("_compare_overlay")
 	if overlay == null:
-		overlay = HFCompareOverlay.new()
+		overlay = _compare_overlay_script().new()
 		plugin.set("_compare_overlay", overlay)
 	overlay.show(root, result, fade(plugin))
 	var panel = plugin.get("console_panel")
@@ -50,8 +65,8 @@ static func start(plugin: Object, path: String) -> Dictionary:
 static func fade(plugin: Object) -> float:
 	var prefs = plugin.get("_user_prefs")
 	if prefs == null:
-		return HFCompareOverlay.DEFAULT_FADE
-	return float(prefs.get_pref("compare_fade", HFCompareOverlay.DEFAULT_FADE))
+		return DEFAULT_FADE
+	return float(prefs.get_pref("compare_fade", DEFAULT_FADE))
 
 
 ## Fade the unchanged brushes again after a step, and at the strength Settings

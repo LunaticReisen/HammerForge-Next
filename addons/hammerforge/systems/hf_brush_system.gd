@@ -22,6 +22,7 @@ const HFOverlayColors = preload("../hf_overlay_colors.gd")
 const HFSolidMeasure = preload("../hf_solid_measure.gd")
 const HFDimensions = preload("../hf_dimensions.gd")
 const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
+const HFPrototypeTexturesType = preload("res://addons/hammerforge/hf_prototype_textures.gd")
 const CONTAINER_ROLE_META := &"hf_container_role"
 const ROLE_DRAFT := "draft"
 const ROLE_PENDING := "pending"
@@ -237,6 +238,18 @@ func create_brush_from_info(info: Dictionary) -> Node:
 		and not pending
 	):
 		apply_default_nodraw(brush)
+	elif not committed and not (operation == CSGShape3D.OPERATION_SUBTRACTION and pending):
+		var slot := int(info.get("material_idx", -1))
+		if slot < 0 and info.has("material") and root.material_manager != null:
+			slot = _find_material_slot(root.material_manager, info["material"])
+		if slot >= 0:
+			if brush.faces.is_empty():
+				brush.get_faces()
+			for f in brush.faces:
+				if f != null:
+					f.material_idx = slot
+			if brush.has_method("rebuild_preview"):
+				brush.rebuild_preview()
 	# This is the single door for undo restore, duplication, prefab instancing,
 	# .map import and .hflevel load, so it is the one place a stored transform
 	# becomes a live brush. A stored mirror bakes inside out and a stored mirrored
@@ -284,12 +297,46 @@ func create_brush_from_info(info: Dictionary) -> Node:
 ## step so a redo makes the same brush. A Cutout keeps the cut look, and an info
 ## that names a material already, as an Extrude's does, keeps that one.
 func give_active_material(info: Dictionary) -> void:
-	var mat: Variant = root.get("active_material") if is_instance_valid(root) else null
-	if not (mat is Material) or info.has("material"):
+	if info.has("material"):
 		return
 	if int(info.get("operation", CSGShape3D.OPERATION_UNION)) == CSGShape3D.OPERATION_SUBTRACTION:
 		return
+	var mat: Variant = root.get("active_material") if is_instance_valid(root) else null
+	if not (mat is Material):
+		if (
+			is_instance_valid(root)
+			and bool(root.get("new_brush_fallback_grid"))
+			and not bool(root.get("new_brush_default_nodraw"))
+			and not bool(info.get("default_nodraw", false))
+		):
+			mat = HFPrototypeTexturesType.create_material("checker", "grey")
+	if not (mat is Material):
+		return
 	info["material"] = mat
+	if not info.has("material_idx") and root.get("material_manager") != null:
+		var slot := _find_material_slot(root.material_manager, mat as Material)
+		if slot < 0:
+			root.material_manager.add_material(mat as Material)
+			slot = _find_material_slot(root.material_manager, mat as Material)
+		if slot >= 0:
+			info["material_idx"] = slot
+
+
+static func _find_material_slot(mmgr: MaterialManager, mat: Material) -> int:
+	if mmgr == null or mat == null:
+		return -1
+	var mats: Array = mmgr.materials
+	for i in range(mats.size()):
+		var entry: Material = mats[i]
+		if entry == mat:
+			return i
+		if (
+			entry != null
+			and mat.resource_path != ""
+			and entry.resource_path == mat.resource_path
+		):
+			return i
+	return -1
 
 
 ## The level's transform system, or a bare one in a running game, where the
@@ -417,6 +464,65 @@ func snap_brushes_to_grid(brush_ids: Array, step: float) -> void:
 			var corner := world_bounds_of(draft).position
 			offset = HFGridSystem.nearest_grid_point(corner, step) - corner
 		set_brush_transform_by_id(brush_key, draft.size, draft.global_position + offset)
+
+
+## Snap every unique vertex of the selected brushes to `step` in world space.
+## Refuses any brush whose snap would collapse its bounds below 0.01m on an axis.
+func snap_brush_vertices_to_grid(brush_ids: Array, step: float) -> int:
+	if not (step > 0.0):
+		return 0
+	var moved_verts := 0
+	var grid = root.get("grid_system")
+	var turned: bool = grid != null and grid.is_turned()
+	var frame: Transform3D = grid.grid_frame() if turned else Transform3D.IDENTITY
+	var inv_frame: Transform3D = frame.affine_inverse() if turned else Transform3D.IDENTITY
+	for brush_id in brush_ids:
+		var brush_key := str(brush_id)
+		var draft := _find_brush_by_id(brush_key) as DraftBrush
+		if draft == null:
+			continue
+		var xf := draft.global_transform
+		var inv_xf := xf.affine_inverse()
+		var snapped_local: Array[PackedVector3Array] = []
+		var brush_moved := 0
+		var bounds := AABB()
+		var has_bounds := false
+		for face in draft.faces:
+			if face == null:
+				snapped_local.append(PackedVector3Array())
+				continue
+			var verts: PackedVector3Array = (face as FaceData).local_verts.duplicate()
+			for i in range(verts.size()):
+				var wp := xf * verts[i]
+				var target_wp := (
+					frame * (inv_frame * wp).snapped(Vector3.ONE * step)
+					if turned
+					else HFGridSystem.nearest_grid_point(wp, step)
+				)
+				if wp.distance_squared_to(target_wp) > 0.00000025:
+					brush_moved += 1
+				var new_lv := inv_xf * target_wp
+				verts[i] = new_lv
+				if has_bounds:
+					bounds = bounds.expand(target_wp)
+				else:
+					bounds = AABB(target_wp, Vector3.ZERO)
+					has_bounds = true
+			snapped_local.append(verts)
+		if brush_moved == 0 or not has_bounds:
+			continue
+		if bounds.size.x < 0.01 or bounds.size.y < 0.01 or bounds.size.z < 0.01:
+			continue
+		for fi in range(draft.faces.size()):
+			var f := draft.faces[fi] as FaceData
+			if f == null:
+				continue
+			f.local_verts = snapped_local[fi]
+		if draft.has_method("recompute_size_from_faces"):
+			draft.recompute_size_from_faces()
+		root.tag_brush_dirty(brush_key)
+		moved_verts += brush_moved
+	return moved_verts
 
 
 ## `brush`'s corners carried by `to_frame` from the world, as one box.
@@ -1608,11 +1714,19 @@ func clear_hover() -> void:
 # ---------------------------------------------------------------------------
 
 
-func pick_face(camera: Camera3D, mouse_pos: Vector2) -> Dictionary:
+func pick_face(
+	camera: Camera3D,
+	mouse_pos: Vector2,
+	ignore_cut_brushes: bool = false,
+	restrict_brush: Node3D = null
+) -> Dictionary:
 	if not camera:
 		return {}
 	return pick_face_from_ray(
-		camera.project_ray_origin(mouse_pos), camera.project_ray_normal(mouse_pos)
+		camera.project_ray_origin(mouse_pos),
+		camera.project_ray_normal(mouse_pos),
+		ignore_cut_brushes,
+		restrict_brush
 	)
 
 
@@ -1626,7 +1740,12 @@ func pick_face(camera: Camera3D, mouse_pos: Vector2) -> Dictionary:
 ## sits nearer the eye, the box pulls back off the cursor, the next ray misses
 ## it and the box springs out again — one edge twitching for as long as the
 ## mouse moves. The snap system excludes it for the same reason.
-func pick_face_from_ray(ray_origin: Vector3, ray_direction: Vector3) -> Dictionary:
+func pick_face_from_ray(
+	ray_origin: Vector3,
+	ray_direction: Vector3,
+	ignore_cut_brushes: bool = false,
+	restrict_brush: Node3D = null
+) -> Dictionary:
 	if ray_direction.is_zero_approx():
 		return {}
 	var ray_dir := ray_direction.normalized()
@@ -1635,6 +1754,10 @@ func pick_face_from_ray(ray_origin: Vector3, ray_direction: Vector3) -> Dictiona
 	for node in root._iter_pick_nodes():
 		var brush := node as DraftBrush
 		if brush == null:
+			continue
+		if ignore_cut_brushes and brush.get("operation") == CSGShape3D.OPERATION_SUBTRACTION:
+			continue
+		if restrict_brush != null and brush != restrict_brush:
 			continue
 		var mesh_inst: MeshInstance3D = brush.mesh_instance
 		if mesh_inst == null or not mesh_inst.is_inside_tree():
@@ -2554,6 +2677,59 @@ func merge_brushes_by_ids(brush_ids: Array) -> HFOpResult:
 
 func move_brushes_to_floor(brush_ids: Array) -> void:
 	_move_brushes_vertical(brush_ids, -1.0)
+
+
+func move_managed_nodes_to_floor(brush_ids: Array, entity_paths: Array) -> void:
+	if not brush_ids.is_empty():
+		move_brushes_to_floor(brush_ids)
+	if entity_paths.is_empty():
+		return
+	var surfaces := _surfaces_to_meet([])
+	var surface_brushes: Array = []
+	for s in surfaces:
+		surface_brushes.append(s["brush"])
+	if surface_brushes.is_empty():
+		return
+	for raw_path in entity_paths:
+		var np := NodePath(str(raw_path))
+		var node := root.get_node_or_null(np) as Node3D
+		if node == null or not is_instance_valid(node) or not node.is_inside_tree():
+			continue
+		var pos := node.global_position
+		var bottom_y := _node_visual_bottom_y(node, pos.y)
+		var ray_origin := Vector3(pos.x, bottom_y + 0.05, pos.z)
+		var hit: Dictionary = FaceSelector.intersect_brushes(surface_brushes, ray_origin, Vector3.DOWN)
+		if hit.is_empty():
+			continue
+		var hit_pos: Vector3 = hit.get("position", Vector3.ZERO)
+		if hit_pos.y <= bottom_y + 0.05:
+			var drop_dy := hit_pos.y - bottom_y
+			if absf(drop_dy) > 0.0005:
+				node.global_position = Vector3(pos.x, pos.y + drop_dy, pos.z)
+
+
+static func _node_visual_bottom_y(node: Node3D, fallback_y: float) -> float:
+	var best_y := INF
+	var found := false
+	var stack: Array[Node] = [node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.visible and mi.mesh != null and mi.is_inside_tree():
+				var aabb := mi.get_aabb()
+				var xf := mi.global_transform
+				for sx in [0.0, 1.0]:
+					for sy in [0.0, 1.0]:
+						for sz in [0.0, 1.0]:
+							var corner := aabb.position + Vector3(aabb.size.x * sx, aabb.size.y * sy, aabb.size.z * sz)
+							var wy := (xf * corner).y
+							if wy < best_y:
+								best_y = wy
+								found = true
+		for ch in cur.get_children():
+			stack.append(ch)
+	return best_y if found else fallback_y
 
 
 func move_brushes_to_ceiling(brush_ids: Array) -> void:
@@ -4408,6 +4584,9 @@ func merge_selected_coplanar_faces() -> Dictionary:
 		return {"ok": false, "merged_groups": 0, "removed_faces": 0, "message": "Select 2+ adjacent coplanar faces first"}
 	var total_groups := 0
 	var total_removed := 0
+	var brushes_with_picks := 0
+	var max_picked_on_one_brush := 0
+	var rejected_concave := false
 	var new_selection: Dictionary = {}
 	for key in sel.keys():
 		var brush := root.find_brush_by_id(str(key)) as DraftBrush
@@ -4419,6 +4598,10 @@ func merge_selected_coplanar_faces() -> Dictionary:
 			var fi := int(raw_idx)
 			if fi >= 0 and fi < brush.faces.size() and brush.faces[fi] != null and not picked.has(fi):
 				picked.append(fi)
+		if not picked.is_empty():
+			brushes_with_picks += 1
+			if picked.size() > max_picked_on_one_brush:
+				max_picked_on_one_brush = picked.size()
 		if picked.size() < 2:
 			if not picked.is_empty():
 				new_selection[str(key)] = picked
@@ -4432,30 +4615,50 @@ func merge_selected_coplanar_faces() -> Dictionary:
 			var grp_faces: Array = []
 			for idx in grp:
 				grp_faces.append(brush.faces[idx])
-			var merged: FaceData = merge_coplanar_face_group(grp_faces)
-			if merged == null:
-				continue
-			total_groups += 1
-			total_removed += grp.size() - 1
-			replaced_any = true
-			merge_map[grp[0]] = merged
-			for k in range(1, grp.size()):
-				merge_map[grp[k]] = null
+			var reason := {"concave": false}
+			var merged: FaceData = merge_coplanar_face_group(grp_faces, reason)
+			if merged != null:
+				total_groups += 1
+				total_removed += grp.size() - 1
+				replaced_any = true
+				merge_map[grp[0]] = [merged]
+				for k in range(1, grp.size()):
+					merge_map[grp[k]] = null
+			else:
+				var reduced: Array = merge_coplanar_faces_greedy_convex(grp_faces)
+				if reduced.size() < grp_faces.size():
+					total_groups += 1
+					total_removed += grp_faces.size() - reduced.size()
+					replaced_any = true
+					merge_map[grp[0]] = reduced
+					for k in range(1, grp.size()):
+						merge_map[grp[k]] = null
+				elif bool(reason.get("concave", false)):
+					rejected_concave = true
 		if not replaced_any:
 			new_selection[str(key)] = picked
 			continue
-		var rebuilt_faces: Array = []
+		var rebuilt_faces: Array[FaceData] = []
 		var old_to_new: Dictionary = {}
 		for i in range(brush.faces.size()):
 			if merge_map.has(i):
 				var mf: Variant = merge_map[i]
-				if mf != null:
-					old_to_new[i] = rebuilt_faces.size()
-					rebuilt_faces.append(mf)
-			else:
-				old_to_new[i] = rebuilt_faces.size()
+				if mf is Array:
+					var mapped_list: Array = []
+					for sub_f in (mf as Array):
+						var typed_sf := sub_f as FaceData
+						if typed_sf != null:
+							mapped_list.append(rebuilt_faces.size())
+							rebuilt_faces.append(typed_sf)
+					old_to_new[i] = mapped_list
+				elif mf is FaceData:
+					old_to_new[i] = [rebuilt_faces.size()]
+					rebuilt_faces.append(mf as FaceData)
+			elif brush.faces[i] != null:
+				old_to_new[i] = [rebuilt_faces.size()]
 				rebuilt_faces.append(brush.faces[i])
 		brush.faces = rebuilt_faces
+		_prune_orphaned_collinear_vertices(brush)
 		brush.shape = DraftBrush.BrushShape.CUSTOM
 		brush.geometry_dirty = true
 		brush.rebuild_preview()
@@ -4463,12 +4666,27 @@ func merge_selected_coplanar_faces() -> Dictionary:
 		var updated_sel: Array = []
 		for idx in picked:
 			if old_to_new.has(idx):
-				var mapped: int = int(old_to_new[idx])
-				if not updated_sel.has(mapped):
-					updated_sel.append(mapped)
+				for mapped in (old_to_new[idx] as Array):
+					var mi := int(mapped)
+					if not updated_sel.has(mi):
+						updated_sel.append(mi)
 		if not updated_sel.is_empty():
 			new_selection[str(key)] = updated_sel
 	if total_groups == 0:
+		if brushes_with_picks >= 2 and max_picked_on_one_brush < 2:
+			return {
+				"ok": false,
+				"merged_groups": 0,
+				"removed_faces": 0,
+				"message": "Selected faces belong to different brushes — select coplanar faces on the same brush",
+			}
+		if rejected_concave:
+			return {
+				"ok": false,
+				"merged_groups": 0,
+				"removed_faces": 0,
+				"message": "Cannot merge into a single face: combined outline is concave",
+			}
 		return {"ok": false, "merged_groups": 0, "removed_faces": 0, "message": "Selected faces are not adjacent and coplanar"}
 	root.face_selection = new_selection
 	_announce_face_selection_change()
@@ -4476,8 +4694,120 @@ func merge_selected_coplanar_faces() -> Dictionary:
 		"ok": true,
 		"merged_groups": total_groups,
 		"removed_faces": total_removed,
-		"message": "Merged %d coplanar group(s)" % total_groups,
+		"message": "Merged coplanar faces (removed %d redundant face(s))" % total_removed,
 	}
+
+
+static func _prune_orphaned_collinear_vertices(brush: DraftBrush) -> int:
+	if brush == null:
+		return 0
+	var corners: Array[Vector3] = []
+	for f in brush.faces:
+		if f == null or f.local_verts.size() < 3:
+			continue
+		var lv: PackedVector3Array = f.local_verts
+		var n := lv.size()
+		for i in range(n):
+			var prev_pt := lv[(i - 1 + n) % n]
+			var pt := lv[i]
+			var next_pt := lv[(i + 1) % n]
+			var d1 := (pt - prev_pt).normalized()
+			var d2 := (next_pt - pt).normalized()
+			if d1.length_squared() < 0.5 or d2.length_squared() < 0.5 or d1.dot(d2) < 0.9995:
+				var exists := false
+				for c in corners:
+					if c.distance_to(pt) <= 0.002:
+						exists = true
+						break
+				if not exists:
+					corners.append(pt)
+	var pruned := 0
+	for f in brush.faces:
+		if f == null or f.local_verts.size() <= 3:
+			continue
+		var lv: PackedVector3Array = f.local_verts
+		var n := lv.size()
+		var kept := PackedVector3Array()
+		for i in range(n):
+			var prev_pt := lv[(i - 1 + n) % n]
+			var pt := lv[i]
+			var next_pt := lv[(i + 1) % n]
+			var d1 := (pt - prev_pt).normalized()
+			var d2 := (next_pt - pt).normalized()
+			var is_corner := d1.length_squared() < 0.5 or d2.length_squared() < 0.5 or d1.dot(d2) < 0.9995
+			if not is_corner:
+				for c in corners:
+					if c.distance_to(pt) <= 0.002:
+						is_corner = true
+						break
+			if is_corner:
+				kept.append(pt)
+		if kept.size() >= 3 and kept.size() < n:
+			pruned += n - kept.size()
+			f.local_verts = kept
+			if f.custom_uvs.size() != kept.size():
+				f.custom_uvs = PackedVector2Array()
+			f.ensure_geometry()
+	return pruned
+
+
+## Greedily pair adjacent coplanar faces into clean convex polygons (preferring
+## rectangular quads first, then other convex polygons). Useful for rings of
+## triangles around a cutout where merging the whole group at once would form a
+## hole or concave outline.
+static func merge_coplanar_faces_greedy_convex(faces: Array) -> Array:
+	var pool: Array = faces.duplicate()
+	while pool.size() >= 2:
+		var best_i := -1
+		var best_j := -1
+		var best_cand: FaceData = null
+		var best_score := -INF
+		for i in range(pool.size()):
+			var fi := pool[i] as FaceData
+			if fi == null:
+				continue
+			fi.ensure_geometry()
+			for j in range(i + 1, pool.size()):
+				var fj := pool[j] as FaceData
+				if fj == null:
+					continue
+				fj.ensure_geometry()
+				if not _faces_coplanar_and_adjacent(fi, fj):
+					continue
+				var cand := merge_coplanar_face_group([fi, fj])
+				if cand == null:
+					continue
+				var vc := cand.local_verts.size()
+				var score := 100.0 if vc == 4 else (20.0 if vc == 3 else 0.0)
+				score += _face_corner_quality(cand)
+				if score > best_score:
+					best_score = score
+					best_i = i
+					best_j = j
+					best_cand = cand
+		if best_i < 0:
+			break
+		pool[best_i] = best_cand
+		pool.remove_at(best_j)
+	return pool
+
+
+static func _face_corner_quality(face: FaceData) -> float:
+	var lv := face.local_verts
+	var n := lv.size()
+	if n < 3:
+		return 0.0
+	var min_sin := 1.0
+	for i in range(n):
+		var a := lv[(i - 1 + n) % n]
+		var b := lv[i]
+		var c := lv[(i + 1) % n]
+		var d1 := (a - b).normalized()
+		var d2 := (c - b).normalized()
+		var s := d1.cross(d2).length()
+		if s < min_sin:
+			min_sin = s
+	return min_sin
 
 
 static func _cluster_coplanar_adjacent_faces(brush: DraftBrush, indices: Array[int]) -> Array:
@@ -4521,18 +4851,39 @@ static func _faces_coplanar_and_adjacent(fa: FaceData, fb: FaceData) -> bool:
 	var plane_dist := absf(fa.normal.dot(fb.local_verts[0] - fa.local_verts[0]))
 	if plane_dist > 0.005:
 		return false
-	var shared := 0
-	for va in fa.local_verts:
-		for vb in fb.local_verts:
-			if va.distance_to(vb) <= 0.002:
-				shared += 1
-				if shared >= 2:
-					return true
-				break
+	var na := fa.local_verts.size()
+	var nb := fb.local_verts.size()
+	for i in range(na):
+		var a0 := fa.local_verts[i]
+		var a1 := fa.local_verts[(i + 1) % na]
+		var va := a1 - a0
+		var len_a := va.length()
+		if len_a <= 0.0005:
+			continue
+		var dir := va / len_a
+		for j in range(nb):
+			var b0 := fb.local_verts[j]
+			var b1 := fb.local_verts[(j + 1) % nb]
+			var vb := b1 - b0
+			var len_b := vb.length()
+			if len_b <= 0.0005:
+				continue
+			if absf(dir.dot(vb / len_b)) < 0.999:
+				continue
+			var rel_b0 := b0 - a0
+			var proj_b0 := rel_b0.dot(dir)
+			var perp_sq := (rel_b0 - dir * proj_b0).length_squared()
+			if perp_sq > 0.003 * 0.003:
+				continue
+			var tb0 := proj_b0
+			var tb1 := (b1 - a0).dot(dir)
+			var overlap := minf(len_a, maxf(tb0, tb1)) - maxf(0.0, minf(tb0, tb1))
+			if overlap > 0.002:
+				return true
 	return false
 
 
-static func merge_coplanar_face_group(faces: Array) -> FaceData:
+static func merge_coplanar_face_group(faces: Array, out_reason: Dictionary = {}) -> FaceData:
 	if faces.size() < 2:
 		return null
 	var primary := faces[0] as FaceData
@@ -4543,29 +4894,64 @@ static func merge_coplanar_face_group(faces: Array) -> FaceData:
 	if n_vec.is_zero_approx():
 		return null
 
+	var all_verts: Array[Vector3] = []
+	for raw_f in faces:
+		var f_v := raw_f as FaceData
+		if f_v == null:
+			return null
+		f_v.ensure_geometry()
+		if f_v.local_verts.size() < 3:
+			return null
+		for v in f_v.local_verts:
+			var dup := false
+			for existing_v in all_verts:
+				if existing_v.distance_to(v) <= 0.002:
+					dup = true
+					break
+			if not dup:
+				all_verts.append(v)
+
+	# Split each directed edge at any interior collinear vertex (T-junction)
+	# so overlapping opposing half-edges cancel out cleanly.
 	var edges: Array = []  # Array[[Vector3, Vector3]]
 	for raw_f in faces:
 		var f := raw_f as FaceData
-		if f == null:
-			return null
-		f.ensure_geometry()
 		var cnt := f.local_verts.size()
-		if cnt < 3:
-			return null
 		for i in range(cnt):
 			var a := f.local_verts[i]
 			var b := f.local_verts[(i + 1) % cnt]
-			if a.distance_to(b) <= 0.0005:
+			var ab := b - a
+			var ab_len_sq := ab.length_squared()
+			if ab_len_sq <= 0.0005 * 0.0005:
 				continue
-			var cancelled := false
-			for e_idx in range(edges.size()):
-				var existing: Array = edges[e_idx]
-				if existing[0].distance_to(b) <= 0.002 and existing[1].distance_to(a) <= 0.002:
-					edges.remove_at(e_idx)
-					cancelled = true
-					break
-			if not cancelled:
-				edges.append([a, b])
+			var splits: Array = []
+			for p in all_verts:
+				var t := (p - a).dot(ab) / ab_len_sq
+				if t <= 0.001 or t >= 0.999:
+					continue
+				if p.distance_to(a + ab * t) <= 0.002:
+					splits.append([t, p])
+			var sub_pts: Array[Vector3] = [a]
+			if not splits.is_empty():
+				splits.sort_custom(func(x, y): return float(x[0]) < float(y[0]))
+				for sp in splits:
+					var sp_pt: Vector3 = sp[1]
+					if sp_pt.distance_to(sub_pts[sub_pts.size() - 1]) > 0.0005:
+						sub_pts.append(sp_pt)
+			if b.distance_to(sub_pts[sub_pts.size() - 1]) > 0.0005:
+				sub_pts.append(b)
+			for si in range(sub_pts.size() - 1):
+				var u: Vector3 = sub_pts[si]
+				var v: Vector3 = sub_pts[si + 1]
+				var cancelled := false
+				for e_idx in range(edges.size()):
+					var existing: Array = edges[e_idx]
+					if existing[0].distance_to(v) <= 0.002 and existing[1].distance_to(u) <= 0.002:
+						edges.remove_at(e_idx)
+						cancelled = true
+						break
+				if not cancelled:
+					edges.append([u, v])
 
 	if edges.size() < 3:
 		return null
@@ -4602,6 +4988,31 @@ static func merge_coplanar_face_group(faces: Array) -> FaceData:
 			simplified.append(pt)
 	if simplified.size() < 3:
 		return null
+
+	# Convexity guard: FaceData.triangulate() uses a triangle fan, so merging
+	# faces into a concave polygon would fold or disappear.
+	var origin: Vector3 = simplified[0]
+	var axis_u := (simplified[1] - origin).normalized()
+	if axis_u.length_squared() < 0.5:
+		return null
+	var axis_v := n_vec.cross(axis_u).normalized()
+	var scnt := simplified.size()
+	var sign_dir := 0.0
+	for i in range(scnt):
+		var p0 := simplified[i] - origin
+		var p1 := simplified[(i + 1) % scnt] - origin
+		var p2 := simplified[(i + 2) % scnt] - origin
+		var a2 := Vector2(p0.dot(axis_u), p0.dot(axis_v))
+		var b2 := Vector2(p1.dot(axis_u), p1.dot(axis_v))
+		var c2 := Vector2(p2.dot(axis_u), p2.dot(axis_v))
+		var cr := (b2 - a2).cross(c2 - b2)
+		if absf(cr) <= 0.00001:
+			continue
+		if sign_dir == 0.0:
+			sign_dir = 1.0 if cr > 0.0 else -1.0
+		elif (cr > 0.0 and sign_dir < 0.0) or (cr < 0.0 and sign_dir > 0.0):
+			out_reason["concave"] = true
+			return null
 
 	var merged := FaceData.new()
 	merged.local_verts = simplified

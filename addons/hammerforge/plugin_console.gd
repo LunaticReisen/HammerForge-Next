@@ -54,6 +54,8 @@ static func setup(plugin: Object) -> void:
 	panel.set_prefs(plugin.get("_user_prefs"))
 	panel.set_dock(plugin.get("dock"))
 	panel.action_requested.connect(Callable(plugin, "_on_console_action"))
+	if panel.has_signal("pref_changed") and plugin.has_method("_on_console_pref_changed"):
+		panel.pref_changed.connect(Callable(plugin, "_on_console_pref_changed"))
 
 	# HammerForge is a readout you glance at while building, so it lives in the
 	# bottom panel row Godot already owns (Output, Debugger, Audio...) instead of
@@ -135,6 +137,9 @@ static func teardown(plugin: Object, keep_holder: bool = false) -> void:
 	if panel and is_instance_valid(panel):
 		if panel.action_requested.is_connected(Callable(plugin, "_on_console_action")):
 			panel.action_requested.disconnect(Callable(plugin, "_on_console_action"))
+		if panel.has_signal("pref_changed") and plugin.has_method("_on_console_pref_changed"):
+			if panel.pref_changed.is_connected(Callable(plugin, "_on_console_pref_changed")):
+				panel.pref_changed.disconnect(Callable(plugin, "_on_console_pref_changed"))
 		if panel.get_parent():
 			panel.get_parent().remove_child(panel)
 		panel.queue_free()
@@ -309,6 +314,10 @@ static func handle_action(plugin: Object, action_id: String) -> void:
 				_note(panel, "Bake started.")
 		"validate", "validate_fix":
 			_run_validation(plugin, action_id == "validate_fix")
+		"run_sanity":
+			_run_sanity(plugin)
+		"select_sanity_issue":
+			_select_sanity_issue(plugin)
 		"apply_chunk_size":
 			_apply_recommended_chunk_size(plugin)
 		"load_palette":
@@ -380,6 +389,42 @@ static func _select_entity_class(plugin: Object, entity_class: String) -> void:
 		for part in root.entity_property_nodes(node):
 			selection.add_node(part)
 	_note(panel, "Selected %d %s." % [nodes.size(), entity_class])
+
+
+static func _run_sanity(plugin: Object) -> void:
+	var panel = plugin.get("console_panel")
+	var dock = plugin.get("dock")
+	var root = dock.get("level_root") if dock and is_instance_valid(dock) else null
+	if root == null or not is_instance_valid(root):
+		if panel and is_instance_valid(panel):
+			panel.record_sanity([])
+		return
+	const HFBakeSanityType = preload("hf_bake_sanity.gd")
+	var issues: Array[Dictionary] = HFBakeSanityType.run_checks(root)
+	HFBakeSanityType.log_report(issues)
+	if panel and is_instance_valid(panel) and panel.has_method("record_sanity"):
+		panel.record_sanity(issues)
+	if dock and dock.has_method("show_toast"):
+		dock.show_toast(HFBakeSanityType.format_summary(issues), 0 if issues.is_empty() else 1)
+
+
+static func _select_sanity_issue(plugin: Object) -> void:
+	var panel = plugin.get("console_panel")
+	var dock = plugin.get("dock")
+	if panel == null or not is_instance_valid(panel) or not panel.has_method("get_next_sanity_issue"):
+		return
+	var issue: Dictionary = panel.get_next_sanity_issue()
+	if issue.is_empty():
+		if dock and dock.has_method("show_toast"):
+			dock.show_toast("No valid flagged nodes to select", 1)
+		return
+	var target: Node = issue.get("node", null) as Node
+	var selection = plugin.get_editor_interface().get_selection()
+	if target != null and is_instance_valid(target) and selection != null:
+		selection.clear()
+		selection.add_node(target)
+	if dock and dock.has_method("show_toast"):
+		dock.show_toast(str(issue.get("message", target.name if target else "")), 1)
 
 
 static func _run_validation(plugin: Object, auto_fix: bool) -> void:

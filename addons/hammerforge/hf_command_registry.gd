@@ -90,6 +90,15 @@ const COMMANDS := [
 		"selection": {}
 	},
 	{
+		"id": "quick_play_from_camera",
+		"label": "Play from Camera",
+		"help": "Bake and test the level starting from the current 3D camera position.",
+		"aliases": ["play from here", "playtest camera", "camera play"],
+		"category": "Workflow",
+		"needs_level": true,
+		"selection": {}
+	},
+	{
 		"id": "validate_level",
 		"label": "Validate Level",
 		"help": "Check the level for problems and list them.",
@@ -395,21 +404,29 @@ const COMMANDS := [
 		"repeat": true
 	},
 	{
-		"id": "merge_faces",
-		"label": "Merge Faces",
-		"help": "Merge selected adjacent coplanar faces on a brush to remove redundant splits.",
-		"aliases": ["merge faces", "dissolve faces", "coplanar"],
-		"category": "Editing",
-		"needs_level": true,
-		"repeat": true
-	},
-	{
 		"id": "vertex_dissolve",
 		"label": "Dissolve Vertices/Edges",
 		"help": "Dissolve selected redundant vertices or edges while keeping a closed solid.",
 		"aliases": ["dissolve", "dissolve edge", "dissolve vertex"],
 		"category": "Editing",
 		"needs_level": true
+	},
+	{
+		"id": "knife_tool",
+		"label": "Knife Cut",
+		"help": "Interactive 3D knife tool (K): click vertices, midpoints, edges, or faces to split faces or slice brushes (Z toggles Through mode).",
+		"aliases": ["knife", "cut", "slice"],
+		"category": "Editing",
+		"needs_level": true
+	},
+	{
+		"id": "bevel_edge",
+		"label": "Bevel Edge",
+		"help": "Interactive 3D bevel tool (Ctrl+B): bevel selected edges, face boundaries, or brush edges with mouse drag radius and wheel segments.",
+		"aliases": ["bevel", "chamfer"],
+		"category": "Editing",
+		"needs_level": true,
+		"repeat": true
 	},
 	{
 		"id": "bridge_faces",
@@ -777,12 +794,21 @@ const COMMANDS := [
 				"key": "count",
 				"type": "int",
 				"min": 1,
-				"max": 256,
+				"max": 64,
+				"ui_max": 32,
+				"strict_max": true,
 				"step": 1,
 				"default": 3,
 				"description": "How many copies"
 			},
-			{"key": "offset", "type": "vec3", "description": "From one copy to the next, in metres"}
+			{
+				"key": "offset",
+				"type": "vec3",
+				"min": -64.0,
+				"max": 64.0,
+				"step": 0.25,
+				"description": "From one copy to the next, in metres"
+			}
 		]
 	},
 	{
@@ -799,7 +825,9 @@ const COMMANDS := [
 				"key": "count",
 				"type": "int",
 				"min": 1,
-				"max": 256,
+				"max": 64,
+				"ui_max": 32,
+				"strict_max": true,
 				"step": 1,
 				"default": 7,
 				"description": "How many copies"
@@ -822,9 +850,9 @@ const COMMANDS := [
 			{
 				"key": "rise",
 				"type": "float",
-				"min": -1024.0,
-				"max": 1024.0,
-				"step": 0.05,
+				"min": -32.0,
+				"max": 32.0,
+				"step": 0.25,
 				"default": 0.0,
 				"description": "How far each copy rises along the axis, in metres"
 			}
@@ -844,7 +872,8 @@ const COMMANDS := [
 				"key": "count_x",
 				"type": "int",
 				"min": 1,
-				"max": 64,
+				"max": 16,
+				"strict_max": true,
 				"step": 1,
 				"default": 2,
 				"description": "Copies along x"
@@ -853,7 +882,8 @@ const COMMANDS := [
 				"key": "count_y",
 				"type": "int",
 				"min": 1,
-				"max": 64,
+				"max": 16,
+				"strict_max": true,
 				"step": 1,
 				"default": 1,
 				"description": "Copies along y"
@@ -862,7 +892,8 @@ const COMMANDS := [
 				"key": "count_z",
 				"type": "int",
 				"min": 1,
-				"max": 64,
+				"max": 16,
+				"strict_max": true,
 				"step": 1,
 				"default": 2,
 				"description": "Copies along z"
@@ -870,6 +901,9 @@ const COMMANDS := [
 			{
 				"key": "spacing",
 				"type": "vec3",
+				"min": -64.0,
+				"max": 64.0,
+				"step": 0.25,
 				"description": "From one copy to the next, in metres"
 			}
 		]
@@ -1142,7 +1176,7 @@ const COMMANDS := [
 		"aliases": ["drop", "drop to floor", "ground"],
 		"category": "Editing",
 		"needs_level": true,
-		"selection": {"brushes_only": true, "minimum": 1, "label": "Move to Floor"},
+		"selection": {"brushes_only": false, "minimum": 1, "label": "Move to Floor"},
 		"bridge":
 		{
 			"form": "move_to_floor",
@@ -2119,6 +2153,38 @@ const COMMANDS := [
 		"label": "Toggle Face X-ray",
 		"help": "Let the face marquee take covered and back faces.",
 		"category": "Selection",
+		"needs_level": false,
+		"selection": {}
+	},
+	{
+		"id": "toggle_viewport_xray",
+		"label": "Toggle Viewport X-Ray (Alt+Z)",
+		"help": "Make brushes semi-transparent while preserving textures and showing back faces.",
+		"category": "View",
+		"needs_level": false,
+		"selection": {}
+	},
+	{
+		"id": "toggle_viewport_wireframe",
+		"label": "Toggle Viewport Wireframe (Shift+Z)",
+		"help": "Switch the 3D editor viewport between wireframe and normal shading.",
+		"category": "View",
+		"needs_level": false,
+		"selection": {}
+	},
+	{
+		"id": "toggle_viewport_wireframe_overlay",
+		"label": "Toggle Wireframe Overlay (Shift+W)",
+		"help": "Overlay mesh and brush wireframes over solid shading without switching to pure wireframe.",
+		"category": "View",
+		"needs_level": false,
+		"selection": {}
+	},
+	{
+		"id": "toggle_shortcut_hud",
+		"label": "Toggle Shortcut HUD (F2)",
+		"help": "Show or hide the top-right context shortcut overlay.",
+		"category": "View",
 		"needs_level": false,
 		"selection": {}
 	},

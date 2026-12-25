@@ -365,8 +365,8 @@ static func _setting_spin(id: String, key: String) -> Range:
 ## time, but it holds a value between, as Adjust Last hands it one: a step of 1
 ## held an offset of 2.5 as 3, and the next array took 3 (#1996).
 static func _offset_spin(default_val: float) -> Range:
-	var spin := HFUIFactoryType.make_spin(-1000, 1000, 0.001, default_val)
-	HFUIFactoryType.set_spin_arrow_step(spin, 1.0)
+	var spin := HFUIFactoryType.make_spin(-64.0, 64.0, 0.05, default_val)
+	HFUIFactoryType.set_spin_arrow_step(spin, 0.5)
 	return spin
 
 

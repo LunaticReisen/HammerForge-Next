@@ -60,3 +60,43 @@
   - Hover: `#E2E2E2` fill + 1px `#CFCFCF` border (`corner_radius = 4`).
   - Pressed: `#D4D4D4` fill + 1px `#C2C2C2` border; **no lingering blue fill or focus ring on release**.
   - Persistent toggles rely on subtle recessed tray + icon `accent_color` tint.
+- **Soft UI Slider Ranges (`allow_greater = true`) & Clean Accent Bar**:
+  - Never feed huge validation limits (e.g. `4096.0`) directly into `EditorSpinSlider.max_value` — that pins the grabber at the far left and causes runaway drags. Always set a practical daily-use soft `max_value` with `allow_greater = true` (so manual keyboard entry stays unrestricted) and apply `HFUIFactory.style_compact_spin_slider()` for a recessed grey well + crisp `2px` `accent_color` bottom progress bar without a bulky square grabber dot.
+- **Aligned Compact Floating Forms**:
+  - Use fixed-width right-aligned labels (`46px` in 2-column core `GridContainer`, `68px` in 1-column advanced sections) and tuck low-frequency options into a collapsed-by-default V8.1 sub-band (`HFCollapsibleSection.set_sub_section(true)`).
+
+---
+
+## 7. Thumbnail Grid Selection & Theme Token Rules (Patch 30)
+
+- **No `CLIP_CHILDREN_AND_DRAW` on translucent button backgrounds**: In Godot 4, `CanvasItem.CLIP_CHILDREN_AND_DRAW` multiplies child alpha by the parent's drawn alpha. Using a translucent `StyleBoxFlat` on a grid tile button washes out thumbnails, badges, and labels. Always use `clip_contents = true` (`CLIP_CHILDREN_DISABLED`) instead.
+- **Native borderless accent-fill selection** (matches Godot `ItemList` / FileSystem dock):
+  - **Selected**: opaque `pal["card"].lerp(accent_color, 0.24 if is_light else 0.34)` (or `pal["tile"]` for Object Browser cards), **0px border**, `corner_radius = 4px` (5px for Object Browser cards).
+  - **Label contrast**: resolve `font_selected_color` from `ItemList` theme, falling back to `Editor` `font_color` if luminance contrast is `< 0.25`.
+  - **Unselected hover/press**: transparent `normal` (`StyleBoxEmpty`), subtle `font_color` tint (`0.08` / `0.14` alpha), 0px border.
+  - **No overlay borders**: never place a `SelectionBorder` `Panel` on top of thumbnail contents.
+- **No hardcoded dark backgrounds or white text** in dialogs, popups, wizards, or example cards: always resolve surfaces via `HFEditorTheme.get_palette()` / `make_l2_inner_card_stylebox()` and text via `HFThemeUtils` (`primary_text`, `muted_text`, `accent`, `success_color`, `warning_color`, `error_color`).
+- **Dynamic light-theme buttons**: derive `HFUIFactory.apply_slim_inspector_button_theme()` light button shades from the editor `base_color` rather than fixed gray constants so custom light themes stay cohesive.
+
+---
+
+## 8. 3D Viewport Floating HUD Bars, Responsive Density & Popovers (V8.3 / Patch 37)
+
+- **Unified HUD Button Template (`HFEditorTheme.style_hud_button()`)**:
+  - `"normal"`: transparent resting surface, subtle neutral hover/pressed fill, 0px border.
+  - `"active"`: soft recessed `accent_color` tint fill (`0.14` light / `0.20` dark), **0px border** — never draw thick blue outline pills around active toggles.
+  - `"danger"` / `"close"`: calm neutral resting appearance; show `error_color` / `warning_color` tint and icon color **on hover/pressed only** — never leave persistent orange/red boxes around Delete or Close buttons.
+  - `"warn"` / `"ok"`: soft borderless tint (`0.16` fill, `0px` border) reserved for genuine active status indicators (e.g. pending cut count).
+  - `"chip"`: compact mode icon (+ short numeric badge such as brush count or live knife angle) instead of verbose mode text.
+- **Segmented Controls (`HFEditorTheme.make_hud_segmented_tray_stylebox()`)**:
+  - Mutually exclusive choices (e.g. Cut `Through` / `Surface`, Keep `Both` / `Front` / `Back`) sit inside a recessed tray (`corner_radius = 5`, `1px` subtle border, `content_margin = 2`).
+- **Responsive Density Budget (1920×1200 / High-DPI)**:
+  - Wide viewports (`>= 980px`): keep **icon + concise label** (never force all buttons to icon-only globally).
+  - Narrow / High-DPI viewports (`< 980px`): automatically tighten button/island margins and hide secondary labels so the centered context island never overlaps the right-side status island (`Filter / Group / Entity`).
+- **Contextual Sub-mode Visibility**:
+  - Cross-submode actions auto-collapse (`Through`-only controls hide in `Surface`; vertex-only ops hide in Edge mode; edge-only ops hide in Vertex mode).
+  - Within the same submode, selection-count-dependent actions stay in place and grey out with a clear disabled tooltip.
+- **Viewport Toast Anchor**:
+  - Bottom-left `HFViewportToast` always clears the visible bottom context island height (`bottom_margin = maxf(58.0, island_height + 22.0)`).
+- **Bottom Dock Drawer Vertical Budget (`<= 198px`)**:
+  - Side drawers inside the bottom dock (such as `HFBlendRecipeDrawer`) wrap slot grids and sliders in a `ScrollContainer` and pin compact action footers below so nothing clips on short 1920×1200 laptop layouts.

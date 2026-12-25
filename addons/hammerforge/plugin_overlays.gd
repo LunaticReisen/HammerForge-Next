@@ -3,28 +3,86 @@ class_name HFPluginOverlays
 extends RefCounted
 ## Overlay lifecycle, viewport drawing, quick-property, and coach-mark behavior.
 
-const HFQuickProperty = preload("ui/hf_quick_property.gd")
 const HFTranslationType = preload("hf_translation.gd")
-const HFCoachMarks = preload("ui/hf_coach_marks.gd")
-const HFOperationReplay = preload("ui/hf_operation_replay.gd")
-const HFRadialMenu = preload("ui/hf_radial_menu.gd")
 const HFViewportDropTarget = preload("ui/hf_viewport_drop_target.gd")
-const HFPluginCompare = preload("plugin_compare.gd")
-# Preloaded under their global names so the script parses before Godot has
-# registered the global classes, as on a fresh clone.
-@warning_ignore_start("shadowed_global_identifier")
-const DraftBrush = preload("brush_instance.gd")
-const HFPluginCommands = preload("plugin_commands.gd")
-const HFPluginEditActionsType = preload("plugin_edit_actions.gd")
-const HFPluginTransformTools = preload("plugin_transform_tools.gd")
-@warning_ignore_restore("shadowed_global_identifier")
 const HFOverlayColors = preload("hf_overlay_colors.gd")
+
+const QUICK_PROP_GRID_SNAP := 0
+const QUICK_PROP_BRUSH_SIZE := 1
+const QUICK_PROP_PAINT_RADIUS := 2
+const QUICK_PROP_OFFSET := 3
+
+static var _cached_coach_marks_script: Script = null
+static var _cached_operation_replay_script: Script = null
+static var _cached_radial_menu_script: Script = null
+static var _cached_compare_script: Script = null
+static var _cached_draft_brush_script: Script = null
+static var _cached_commands_script: Script = null
+static var _cached_edit_actions_script: Script = null
+static var _cached_transform_tools_script: Script = null
+
+
+static func _coach_marks_script() -> Script:
+	if _cached_coach_marks_script == null:
+		_cached_coach_marks_script = load("res://addons/hammerforge/ui/hf_coach_marks.gd")
+	return _cached_coach_marks_script
+
+
+static func _operation_replay_script() -> Script:
+	if _cached_operation_replay_script == null:
+		_cached_operation_replay_script = load("res://addons/hammerforge/ui/hf_operation_replay.gd")
+	return _cached_operation_replay_script
+
+
+static func _radial_menu_script() -> Script:
+	if _cached_radial_menu_script == null:
+		_cached_radial_menu_script = load("res://addons/hammerforge/ui/hf_radial_menu.gd")
+	return _cached_radial_menu_script
+
+
+static func _compare_script() -> Script:
+	if _cached_compare_script == null:
+		_cached_compare_script = load("res://addons/hammerforge/plugin_compare.gd")
+	return _cached_compare_script
+
+
+static func _draft_brush_script() -> Script:
+	if _cached_draft_brush_script == null:
+		_cached_draft_brush_script = load("res://addons/hammerforge/brush_instance.gd")
+	return _cached_draft_brush_script
+
+
+static func _commands_script() -> Script:
+	if _cached_commands_script == null:
+		_cached_commands_script = load("res://addons/hammerforge/plugin_commands.gd")
+	return _cached_commands_script
+
+
+static func _edit_actions_script() -> Script:
+	if _cached_edit_actions_script == null:
+		_cached_edit_actions_script = load("res://addons/hammerforge/plugin_edit_actions.gd")
+	return _cached_edit_actions_script
+
+
+static func _transform_tools_script() -> Script:
+	if _cached_transform_tools_script == null:
+		_cached_transform_tools_script = load("res://addons/hammerforge/plugin_transform_tools.gd")
+	return _cached_transform_tools_script
+
+
+static func is_operation_replay_enabled(prefs) -> bool:
+	if prefs == null:
+		return false
+	if prefs.has_method("get_pref"):
+		return bool(prefs.get_pref("enable_operation_replay", false))
+	return false
 
 ## The overlays that belong over the 3D viewport rather than in the toolbar row.
 ## Named by property so host adoption can re-home whichever of them exist.
 const VIEWPORT_OVERLAY_PROPERTIES := [
 	"_build_left_rail",
 	"_viewport_toast",
+	"_mode_banner",
 	"_context_toolbar",
 	"_viewport_corner_bar",
 	"_quick_place_popup",
@@ -33,6 +91,7 @@ const VIEWPORT_OVERLAY_PROPERTIES := [
 	"_coach_marks",
 	"_operation_replay",
 	"_radial_menu",
+	"hud",
 ]
 
 ## Where each overlay sits once it is over the viewport. Anchors rather than
@@ -44,7 +103,9 @@ const VIEWPORT_OVERLAY_PROPERTIES := [
 const VIEWPORT_OVERLAY_ANCHORS := {
 	"_build_left_rail": ["center_left", 12.0],
 	"_viewport_toast": ["bottom_left", 14.0],
+	"_mode_banner": ["bottom_center", 58.0],
 	"_context_toolbar": ["bottom_center", 14.0],
+	"hud": ["top_right", Vector2(12.0, 108.0)],
 	"_hotkey_palette": ["center", 0.0],
 	"_coach_marks": ["bottom_center", 62.0],
 	"_operation_replay": ["bottom_left", 68.0],
@@ -259,6 +320,27 @@ static func refresh_viewport_overlay_placement(plugin: Object) -> void:
 				continue
 		_anchor_overlay(control, placement)
 	_avoid_bottom_corner_overlap(plugin, host)
+	_lift_toast_above_toolbar(plugin, host)
+
+
+static func _lift_toast_above_toolbar(plugin: Object, host: Control) -> void:
+	var ctx = plugin.get("_context_toolbar")
+	if ctx is Control and is_instance_valid(ctx) and ctx.has_method("set_viewport_width"):
+		ctx.call("set_viewport_width", host.size.x)
+	var target_bottom := 14.0
+	if ctx is Control and is_instance_valid(ctx) and ctx.visible and ctx.get_parent() == host:
+		var ctx_h := maxf(ctx.size.y, ctx.get_combined_minimum_size().y)
+		target_bottom = maxf(58.0, ctx_h + 22.0)
+	var toast = plugin.get("_viewport_toast")
+	if toast is Control and is_instance_valid(toast) and toast.get_parent() == host:
+		if absf(toast.offset_bottom + target_bottom) > 0.5:
+			toast.offset_top = -target_bottom
+			toast.offset_bottom = -target_bottom
+	var banner = plugin.get("_mode_banner")
+	if banner is Control and is_instance_valid(banner) and banner.get_parent() == host:
+		if absf(banner.offset_bottom + target_bottom) > 0.5:
+			banner.offset_top = -target_bottom
+			banner.offset_bottom = -target_bottom
 
 
 static func _avoid_bottom_corner_overlap(plugin: Object, host: Control) -> void:
@@ -325,6 +407,11 @@ static func _anchor_overlay(control: Control, placement: Array) -> void:
 			control.grow_vertical = Control.GROW_DIRECTION_END
 			_set_anchors(control, 0.5, 0.0, 0.5, 0.0)
 			_set_offsets(control, -half, margin_y, half, margin_y)
+		"top_right":
+			control.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+			control.grow_vertical = Control.GROW_DIRECTION_END
+			_set_anchors(control, 1.0, 0.0, 1.0, 0.0)
+			_set_offsets(control, -margin_x - width, margin_y, -margin_x, margin_y)
 		"center":
 			control.grow_horizontal = Control.GROW_DIRECTION_BOTH
 			control.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -396,27 +483,33 @@ static func install_power_user_overlays(plugin: Object) -> void:
 	if plugin == null:
 		return
 	if plugin._coach_marks == null:
-		plugin._coach_marks = HFCoachMarks.new()
-		if plugin.base_control:
-			plugin._coach_marks.theme = plugin.base_control.theme
-		plugin._coach_marks.set_user_prefs(plugin._user_prefs)
-		plugin._coach_marks.set_keymap(plugin.get("_keymap"))
-		plugin._coach_marks.guide_dismissed.connect(plugin._on_coach_mark_dismissed)
-		attach_viewport_overlay(plugin, plugin._coach_marks)
-	if plugin._operation_replay == null:
-		plugin._operation_replay = HFOperationReplay.new()
-		if plugin.base_control:
-			plugin._operation_replay.theme = plugin.base_control.theme
-		plugin._operation_replay.replay_requested.connect(plugin._on_replay_requested)
-		attach_viewport_overlay(plugin, plugin._operation_replay)
-		if plugin.dock:
-			plugin.dock.set_operation_replay(plugin._operation_replay)
+		var coach_script := _coach_marks_script()
+		if coach_script != null:
+			plugin._coach_marks = coach_script.new()
+			if plugin.base_control:
+				plugin._coach_marks.theme = plugin.base_control.theme
+			plugin._coach_marks.set_user_prefs(plugin._user_prefs)
+			plugin._coach_marks.set_keymap(plugin.get("_keymap"))
+			plugin._coach_marks.guide_dismissed.connect(plugin._on_coach_mark_dismissed)
+			attach_viewport_overlay(plugin, plugin._coach_marks)
+	if is_operation_replay_enabled(plugin._user_prefs) and plugin._operation_replay == null:
+		var replay_script := _operation_replay_script()
+		if replay_script != null:
+			plugin._operation_replay = replay_script.new()
+			if plugin.base_control:
+				plugin._operation_replay.theme = plugin.base_control.theme
+			plugin._operation_replay.replay_requested.connect(plugin._on_replay_requested)
+			attach_viewport_overlay(plugin, plugin._operation_replay)
+			if plugin.dock:
+				plugin.dock.set_operation_replay(plugin._operation_replay)
 	if plugin._radial_menu == null:
-		plugin._radial_menu = HFRadialMenu.new()
-		if plugin.base_control:
-			plugin._radial_menu.theme = plugin.base_control.theme
-		plugin._radial_menu.action_selected.connect(plugin._on_radial_action)
-		attach_viewport_overlay(plugin, plugin._radial_menu)
+		var radial_script := _radial_menu_script()
+		if radial_script != null:
+			plugin._radial_menu = radial_script.new()
+			if plugin.base_control:
+				plugin._radial_menu.theme = plugin.base_control.theme
+			plugin._radial_menu.action_selected.connect(plugin._on_radial_action)
+			attach_viewport_overlay(plugin, plugin._radial_menu)
 
 
 static func teardown_power_user_overlays(plugin: Object) -> void:
@@ -447,70 +540,14 @@ static func teardown_power_user_overlays(plugin: Object) -> void:
 		plugin._radial_menu = null
 
 
-static func update_vertex_overlay(plugin: Object, root: Node) -> void:
+static func update_vertex_overlay(plugin: Object, _root: Node) -> void:
 	if plugin == null:
 		return
-	if not plugin._vertex_mode or not root or not root.vertex_system:
-		clear_vertex_overlay(plugin)
-		return
-	var vertex_system = root.vertex_system
-	var vertex_data = vertex_system.get_all_vertex_world_positions()
-	if vertex_data.is_empty():
-		clear_vertex_overlay(plugin)
-		return
-	ensure_vertex_overlay(plugin, root)
-	# The handles and edges are world positions, and this hangs off the LevelRoot,
-	# so it has to be pinned to world space. These are what a vertex drag is aimed
-	# at; drawing them a root transform away makes the tool unusable off the origin.
-	plugin._vertex_overlay_mesh.global_transform = Transform3D.IDENTITY
-	plugin._vertex_overlay_imesh.clear_surfaces()
-	var handle_color := HFOverlayColors.get_color(HFOverlayColors.VERTEX_HANDLE)
-	var selected_color := HFOverlayColors.get_color(HFOverlayColors.SELECTED_VERTEX)
-	# Full strength, unlike the hover outline round a brush: a handle is a thin
-	# cross that has to read against the brush it sits on.
-	var hover_color := HFOverlayColors.with_alpha(
-		HFOverlayColors.get_color(HFOverlayColors.HOVER), 1.0
-	)
-	var edge_data = vertex_system.get_all_edge_world_positions()
-	if not edge_data.is_empty():
-		plugin._vertex_overlay_imesh.surface_begin(Mesh.PRIMITIVE_LINES)
-		for edge in edge_data:
-			# An edge is the handle colour at half brightness and half strength.
-			var edge_color := Color(
-				handle_color.r * 0.5,
-				handle_color.g * 0.5,
-				handle_color.b * 0.5,
-				handle_color.a * 0.5
-			)
-			if edge.selected:
-				edge_color = selected_color
-			elif edge.hovered:
-				edge_color = hover_color
-			plugin._vertex_overlay_imesh.surface_set_color(edge_color)
-			plugin._vertex_overlay_imesh.surface_add_vertex(edge.a)
-			plugin._vertex_overlay_imesh.surface_set_color(edge_color)
-			plugin._vertex_overlay_imesh.surface_add_vertex(edge.b)
-		plugin._vertex_overlay_imesh.surface_end()
-	plugin._vertex_overlay_imesh.surface_begin(Mesh.PRIMITIVE_LINES)
-	for entry in vertex_data:
-		var position: Vector3 = entry.pos
-		var color := handle_color
-		if entry.selected:
-			color = selected_color
-		elif entry.hovered:
-			color = hover_color
-		var size := 0.4
-		for offset in [
-			Vector3(-size, 0, 0),
-			Vector3(size, 0, 0),
-			Vector3(0, -size, 0),
-			Vector3(0, size, 0),
-			Vector3(0, 0, -size),
-			Vector3(0, 0, size),
-		]:
-			plugin._vertex_overlay_imesh.surface_set_color(color)
-			plugin._vertex_overlay_imesh.surface_add_vertex(position + offset)
-	plugin._vertex_overlay_imesh.surface_end()
+	# Clear the legacy 1px world-space 3D cross mesh; vertex/edge visuals are
+	# now drawn crisply in screen space by HFEditModeOverlay.
+	clear_vertex_overlay(plugin)
+	if plugin.has_method("update_overlays") and plugin.is_inside_tree():
+		plugin.update_overlays()
 
 
 ## Take the overlay colours from the preferences and redraw what is up in the old
@@ -529,7 +566,8 @@ static func apply_overlay_colors(plugin: Object) -> void:
 		root = plugin.call("_get_level_root")
 	refresh_overlay_colors(plugin, root)
 	# The compare's fade is set beside the compare colours.
-	HFPluginCompare.refresh(plugin)
+	if plugin.get("_compare_overlay") != null:
+		_compare_script().refresh(plugin)
 
 
 ## Redraw `root`'s overlays when they were drawn under an older palette, and mark
@@ -770,7 +808,7 @@ static func handle_double_tap(plugin: Object, keycode: int, root: Node, paint_mo
 			var snap_value: float = root.grid_snap if root else 16.0
 			show_quick_property(
 				plugin,
-				HFQuickProperty.PropertyType.GRID_SNAP,
+				QUICK_PROP_GRID_SNAP,
 				[snap_value],
 				_ranges_of(plugin, ["grid_snap"])
 			)
@@ -785,7 +823,7 @@ static func handle_double_tap(plugin: Object, keycode: int, root: Node, paint_mo
 			)
 			show_quick_property(
 				plugin,
-				HFQuickProperty.PropertyType.BRUSH_SIZE,
+				QUICK_PROP_BRUSH_SIZE,
 				[size.x, size.y, size.z],
 				_ranges_of(plugin, ["size_x", "size_y", "size_z"])
 			)
@@ -795,7 +833,7 @@ static func handle_double_tap(plugin: Object, keycode: int, root: Node, paint_mo
 				var radius: float = plugin.dock.get_surface_paint_radius() if plugin.dock else 0.25
 				show_quick_property(
 					plugin,
-					HFQuickProperty.PropertyType.PAINT_RADIUS,
+					QUICK_PROP_PAINT_RADIUS,
 					[radius],
 					_ranges_of(plugin, ["surface_paint_radius"])
 				)
@@ -829,13 +867,14 @@ static func _ranges_of(plugin: Object, control_names: Array) -> Array:
 static func show_quick_property(
 	plugin: Object, property_type: int, values: Array, ranges: Array = []
 ) -> void:
-	if (
-		plugin == null
-		or not plugin._quick_property
-		or not is_instance_valid(plugin._quick_property)
-	):
+	if plugin == null:
 		return
-	plugin._quick_property.show_property(
+	var qp = plugin.get("_quick_property")
+	if (qp == null or not is_instance_valid(qp)) and plugin.has_method("_ensure_quick_property"):
+		qp = plugin.call("_ensure_quick_property")
+	if qp == null or not is_instance_valid(qp):
+		return
+	qp.show_property(
 		property_type, plugin._get_current_overlay_mouse_pos(), values, ranges
 	)
 
@@ -845,10 +884,10 @@ static func on_quick_property_committed(plugin: Object, property_type: int, valu
 		return
 	var root = plugin.active_root if plugin.active_root else plugin._get_level_root()
 	match property_type:
-		HFQuickProperty.PropertyType.GRID_SNAP:
+		QUICK_PROP_GRID_SNAP:
 			if plugin.dock and not values.is_empty():
 				plugin.dock._apply_grid_snap(float(values[0]))
-		HFQuickProperty.PropertyType.BRUSH_SIZE:
+		QUICK_PROP_BRUSH_SIZE:
 			if root and root.input_state and values.size() >= 3:
 				# The dock spins clamp and round; drag_size_default takes
 				# whatever it is given. Write the controls first and read the
@@ -863,12 +902,12 @@ static func on_quick_property_committed(plugin: Object, property_type: int, valu
 						plugin.dock.size_x.value, plugin.dock.size_y.value, plugin.dock.size_z.value
 					)
 				root.input_state.drag_size_default = applied
-		HFQuickProperty.PropertyType.PAINT_RADIUS:
+		QUICK_PROP_PAINT_RADIUS:
 			if plugin.dock and not values.is_empty() and plugin.dock.surface_paint_radius:
 				plugin.dock.surface_paint_radius.value = float(values[0])
-		HFQuickProperty.PropertyType.OFFSET:
+		QUICK_PROP_OFFSET:
 			if values.size() >= 4:
-				HFPluginTransformTools.apply_offset(
+				_transform_tools_script().apply_offset(
 					plugin,
 					root,
 					Vector3(float(values[0]), float(values[1]), float(values[2])),
@@ -929,8 +968,12 @@ static func show_coach_mark_for_tool_id(plugin: Object, tool_id: int) -> void:
 ## for PopupMenu.popup() — the only reliable coordinate source since the 3D
 ## SubViewport's event.position space doesn't match window space.
 static func show_viewport_context_menu(plugin: Object, root: Node, tool_id: int) -> void:
-	var menu = plugin._viewport_context_menu
-	if not menu or not is_instance_valid(menu):
+	if plugin == null:
+		return
+	var menu = plugin.get("_viewport_context_menu")
+	if (menu == null or not is_instance_valid(menu)) and plugin.has_method("_ensure_viewport_context_menu"):
+		menu = plugin.call("_ensure_viewport_context_menu")
+	if menu == null or not is_instance_valid(menu):
 		return
 	var state := build_viewport_state(plugin, root, tool_id)
 	var screen_pos := DisplayServer.mouse_get_position()
@@ -945,7 +988,7 @@ static func show_viewport_context_menu(plugin: Object, root: Node, tool_id: int)
 ## show only the entries that would actually do something. The state every
 ## command surface reads, plus the menu's own.
 static func build_viewport_state(plugin: Object, root: Node, tool_id: int) -> Dictionary:
-	var state := HFPluginCommands.build_command_state(plugin, root, tool_id)
+	var state: Dictionary = _commands_script().build_command_state(plugin, root, tool_id)
 	# The prefab selected in the library, for Place Selected Prefab. Only this menu
 	# offers it, so it is read as the menu opens and not on every HUD update.
 	var dock = plugin.get("dock")
@@ -997,11 +1040,12 @@ static func menu_level_state(plugin: Object, root: Node) -> Dictionary:
 	state["entity_classes"] = points
 	state["brush_entity_classes"] = brushes
 	state["visgroups"] = Array(root.get_visgroup_names())
+	var brush_script := _draft_brush_script()
 	for node in plugin._current_selection_nodes():
-		if node is DraftBrush:
+		if brush_script != null and node.get_script() == brush_script:
 			if str(node.get_meta("brush_entity_class", "")) != "":
 				state["tied"] = true
 			if str(node.get_meta("group_id", "")) != "":
 				state["grouped"] = true
-	state["face_material"] = HFPluginEditActionsType.first_face_material(root)
+	state["face_material"] = _edit_actions_script().first_face_material(root)
 	return state

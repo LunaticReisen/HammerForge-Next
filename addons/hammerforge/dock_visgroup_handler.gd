@@ -195,12 +195,16 @@ static func setup_visgroup_ui(dock: Object) -> void:
 	visgroup_buttons.add_theme_constant_override("separation", 3)
 	dock.visgroup_add_sel_btn = Button.new()
 	dock.visgroup_add_sel_btn.text = "Add Sel"
+	dock.visgroup_add_sel_btn.clip_text = true
+	dock.visgroup_add_sel_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	dock.visgroup_add_sel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dock.visgroup_add_sel_btn.tooltip_text = ("Add selected brushes/entities to the highlighted visgroup")
 	dock.visgroup_add_sel_btn.pressed.connect(dock._on_visgroup_add_selection)
 	visgroup_buttons.add_child(dock.visgroup_add_sel_btn)
 	dock.visgroup_rem_sel_btn = Button.new()
 	dock.visgroup_rem_sel_btn.text = "Rem Sel"
+	dock.visgroup_rem_sel_btn.clip_text = true
+	dock.visgroup_rem_sel_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	dock.visgroup_rem_sel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dock.visgroup_rem_sel_btn.tooltip_text = ("Remove selected brushes/entities from the highlighted visgroup")
 	dock.visgroup_rem_sel_btn.pressed.connect(dock._on_visgroup_remove_selection)
@@ -228,11 +232,9 @@ static func setup_visgroup_ui(dock: Object) -> void:
 	content.add_child(HFUIFactory.make_label_row("Cast Shadows", dock.visgroup_cast_shadow_opt))
 
 	# Where new work goes, and geometry kept in the editor only (#1732).
-	var visgroup_flags := HBoxContainer.new()
-	visgroup_flags.add_theme_constant_override("separation", 4)
+	var visgroup_flags := HFUIFactory.make_wrap_row(8, 2)
 	dock.visgroup_current_check = CheckBox.new()
 	dock.visgroup_current_check.text = "Current"
-	dock.visgroup_current_check.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dock.visgroup_current_check.tooltip_text = (
 		"New brushes, entities, structures and placed or pasted prefabs join the "
 		+ "highlighted visgroup. Untick for none"
@@ -241,7 +243,6 @@ static func setup_visgroup_ui(dock: Object) -> void:
 	visgroup_flags.add_child(dock.visgroup_current_check)
 	dock.visgroup_bake_check = CheckBox.new()
 	dock.visgroup_bake_check.text = "Leave out of bake"
-	dock.visgroup_bake_check.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dock.visgroup_bake_check.tooltip_text = (
 		"The highlighted visgroup stays visible and editable, and no bake or export "
 		+ "takes it: guide brushes, a scale figure, a reference copy"
@@ -250,7 +251,6 @@ static func setup_visgroup_ui(dock: Object) -> void:
 	visgroup_flags.add_child(dock.visgroup_bake_check)
 	dock.visgroup_lock_check = CheckBox.new()
 	dock.visgroup_lock_check.text = "Locked"
-	dock.visgroup_lock_check.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dock.visgroup_lock_check.tooltip_text = (
 		"The highlighted visgroup's brushes and entities are drawn faded, and nothing selects"
 		+ " or changes them: no tool, command or agent. Godot's lock in the Scene dock does the same"
@@ -265,12 +265,16 @@ static func setup_visgroup_ui(dock: Object) -> void:
 	group_buttons.add_theme_constant_override("separation", 4)
 	dock.group_sel_btn = Button.new()
 	dock.group_sel_btn.text = "Group Sel (Ctrl+G)"
+	dock.group_sel_btn.clip_text = true
+	dock.group_sel_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	dock.group_sel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dock.group_sel_btn.tooltip_text = "Group the current selection"
 	dock.group_sel_btn.pressed.connect(dock._on_group_selection)
 	group_buttons.add_child(dock.group_sel_btn)
 	dock.ungroup_btn = Button.new()
 	dock.ungroup_btn.text = "Ungroup (Ctrl+U)"
+	dock.ungroup_btn.clip_text = true
+	dock.ungroup_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	dock.ungroup_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dock.ungroup_btn.tooltip_text = "Remove selected brushes/entities from their group"
 	dock.ungroup_btn.pressed.connect(dock._on_ungroup_selection)
@@ -1086,6 +1090,7 @@ static func setup_cordon_ui(dock: Object) -> void:
 
 	var min_row := HBoxContainer.new()
 	min_row.add_theme_constant_override("separation", 3)
+	min_row.clip_contents = true
 	dock.cordon_min_x = make_cordon_spin(dock, -CORDON_LIMIT, CORDON_LIMIT, -128, "x")
 	dock.cordon_min_y = make_cordon_spin(dock, -CORDON_LIMIT, CORDON_LIMIT, -128, "y")
 	dock.cordon_min_z = make_cordon_spin(dock, -CORDON_LIMIT, CORDON_LIMIT, -128, "z")
@@ -1096,6 +1101,7 @@ static func setup_cordon_ui(dock: Object) -> void:
 
 	var max_row := HBoxContainer.new()
 	max_row.add_theme_constant_override("separation", 3)
+	max_row.clip_contents = true
 	dock.cordon_max_x = make_cordon_spin(dock, -CORDON_LIMIT, CORDON_LIMIT, 128, "x")
 	dock.cordon_max_y = make_cordon_spin(dock, -CORDON_LIMIT, CORDON_LIMIT, 128, "y")
 	dock.cordon_max_z = make_cordon_spin(dock, -CORDON_LIMIT, CORDON_LIMIT, 128, "z")
@@ -1118,12 +1124,16 @@ static func setup_cordon_ui(dock: Object) -> void:
 	selection_row.add_theme_constant_override("separation", 4)
 	dock.cordon_from_sel_btn = Button.new()
 	dock.cordon_from_sel_btn.text = "Set from Selection"
+	dock.cordon_from_sel_btn.clip_text = true
+	dock.cordon_from_sel_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	dock.cordon_from_sel_btn.tooltip_text = "Fit this cordon around the selected brushes"
 	dock.cordon_from_sel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dock.cordon_from_sel_btn.pressed.connect(dock._on_cordon_from_selection)
 	selection_row.add_child(dock.cordon_from_sel_btn)
 	dock.cordon_add_sel_btn = Button.new()
 	dock.cordon_add_sel_btn.text = "Add from Selection"
+	dock.cordon_add_sel_btn.clip_text = true
+	dock.cordon_add_sel_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	dock.cordon_add_sel_btn.tooltip_text = "Add a cordon round the selected brushes"
 	dock.cordon_add_sel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dock.cordon_add_sel_btn.pressed.connect(dock._on_cordon_add_from_selection)
@@ -1138,6 +1148,7 @@ static func make_cordon_spin(
 		min_value, max_value, 1.0, default_value,
 		"", axis, HFUIFactory.axis_color(axis, dock.editor_base_control), 1
 	)
+	spin.custom_minimum_size.x = 0.0
 	spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spin.value_changed.connect(dock._on_cordon_value_changed)
 	return spin

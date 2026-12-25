@@ -504,14 +504,19 @@ static func on_hollow(dock: Object) -> void:
 static func on_move_to_floor(dock: Object) -> void:
 	if dock == null or not dock.level_root or dock._selection_nodes.is_empty():
 		return
-	if not dock._guard_selection_action(
-		"Move to Floor", dock.DockSelectionRequirement.BRUSHES_ONLY
-	):
+	if not dock._guard_selection_action("Move to Floor"):
 		return
-	var brush_ids := Array(selection_brush_ids(dock))
-	if brush_ids.is_empty():
+	var targets := _transform_targets(dock)
+	var brush_ids: Array = targets["brush_ids"]
+	var entity_paths: Array = targets["entity_paths"]
+	if brush_ids.is_empty() and entity_paths.is_empty():
 		return
-	dock._commit_state_action_if_changed("Move to Floor", "move_brushes_to_floor", [brush_ids])
+	if entity_paths.is_empty():
+		dock._commit_state_action_if_changed("Move to Floor", "move_brushes_to_floor", [brush_ids])
+	else:
+		dock._commit_state_action_if_changed(
+			"Move to Floor", "move_managed_nodes_to_floor", [brush_ids, entity_paths], []
+		)
 
 
 static func on_move_to_ceiling(dock: Object) -> void:
@@ -1169,51 +1174,133 @@ static func structure_type(dock: Object) -> String:
 ##
 ## This is the whole point of the schema. Nothing here knows what an arch or a
 ## staircase is made of, so a new generator needs no dock code at all.
+const STRUCTURE_SOFT_MAX := {
+	"width": 8.0,
+	"tread": 1.0,
+	"rise": 0.5,
+	"total": 12.0,
+	"steps": 32.0,
+	"tread_thickness": 0.5,
+	"nosing": 0.25,
+	"landing": 6.0,
+	"gap": 2.0,
+	"before_landing": 16.0,
+	"radius": 8.0,
+	"outer_radius": 8.0,
+	"inner_radius": 4.0,
+	"wall_thickness": 2.0,
+	"wall": 2.0,
+	"depth": 8.0,
+	"frame": 0.5,
+	"proud": 0.25,
+	"height": 8.0,
+	"segments": 24.0,
+	"rings": 16.0,
+}
+
+const STRUCTURE_CORE_KEYS := {
+	"stairs": ["width", "tread", "rise", "steps"],
+	"spiral_stairs": ["outer_radius", "inner_radius", "steps", "rise"],
+}
+
+const STRUCTURE_LABEL_OVERRIDES := {
+	"Height from": "Height mode",
+	"Before landing": "First flight",
+	"Nosing": "Tread nosing",
+	"Frame": "Frame width",
+}
+
+const STRUCTURE_OPTION_OVERRIDES := {
+	"Open": "Open treads",
+}
+
+
 static func rebuild_structure_fields(dock: Object) -> void:
 	if dock == null or dock.structure_fields_box == null:
 		return
-	# Freed at once: no signal of a field's leads here, and queued they counted as
-	# GUT orphans until the frame ended, 220 at a time (#1901).
 	for child in dock.structure_fields_box.get_children():
 		dock.structure_fields_box.remove_child(child)
 		child.free()
 	dock.structure_fields.clear()
 
 	var type := structure_type(dock)
-	var row: HFlowContainer = null
-	var in_row := 0
-	for entry in HFGeneratorSystem.settings_schema(type):
-		var schema_field: Dictionary = entry
-		var key := str(schema_field["key"])
-		var control := _make_field_control(schema_field)
+	var schema := HFGeneratorSystem.settings_schema(type)
+	var core_keys: Array = STRUCTURE_CORE_KEYS.get(type, [])
+	var core_entries: Array = []
+	var adv_entries: Array = []
+	for entry in schema:
+		var sf: Dictionary = entry
+		if core_keys.is_empty() or core_keys.has(str(sf["key"])):
+			core_entries.append(sf)
+		else:
+			adv_entries.append(sf)
+
+	var core_grid := GridContainer.new()
+	core_grid.columns = 2
+	core_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	core_grid.add_theme_constant_override("h_separation", 8)
+	core_grid.add_theme_constant_override("v_separation", 5)
+	dock.structure_fields_box.add_child(core_grid)
+
+	for sf in core_entries:
+		var key := str(sf["key"])
+		var control := _make_field_control(sf)
 		if control == null:
 			continue
-		control.tooltip_text = str(schema_field.get("tooltip", ""))
+		control.tooltip_text = HFTranslationType.t(str(sf.get("tooltip", "")))
 		_watch_structure_field(dock, control)
 		dock.structure_fields[key] = control
-		# Two to a row, the way the section has always read, so a six-setting
-		# generator is three lines rather than six. Each label and field is one
-		# unit in a row that wraps, so on a narrow dock the pair moves down a line
-		# instead of pushing the dock wider.
 		if control is CheckBox:
-			dock.structure_fields_box.add_child(control)
-			row = null
-			in_row = 0
+			core_grid.add_child(control)
 			continue
-		if row == null or in_row >= 2:
-			row = HFlowContainer.new()
-			dock.structure_fields_box.add_child(row)
-			in_row = 0
 		var pair := HBoxContainer.new()
 		pair.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pair.add_theme_constant_override("separation", 4)
 		var label := Label.new()
-		var field := HFTranslationType.t(str(schema_field.get("label", key)))
-		label.text = HFTranslationType.t("{field}:").format({"field": field})
+		label.custom_minimum_size.x = 46.0
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		label.clip_text = true
+		var raw_lbl := str(sf.get("label", key))
+		label.text = HFTranslationType.t(str(STRUCTURE_LABEL_OVERRIDES.get(raw_lbl, raw_lbl)))
 		pair.add_child(label)
 		control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pair.add_child(control)
-		row.add_child(pair)
-		in_row += 1
+		core_grid.add_child(pair)
+
+	if not adv_entries.is_empty():
+		var adv_sec: HFCollapsibleSection = HFCollapsibleSection.create(HFTranslationType.t("Advanced & Turn"), false)
+		adv_sec.set_sub_section(true)
+		adv_sec.name = "StructureAdvancedSection"
+		if dock.has_method("_on_structure_advanced_toggled"):
+			adv_sec.toggled.connect(Callable(dock, "_on_structure_advanced_toggled"))
+		dock.structure_fields_box.add_child(adv_sec)
+		var adv_box: VBoxContainer = adv_sec.get_content()
+		adv_box.add_theme_constant_override("separation", 4)
+		for sf in adv_entries:
+			var key := str(sf["key"])
+			var control := _make_field_control(sf)
+			if control == null:
+				continue
+			control.tooltip_text = HFTranslationType.t(str(sf.get("tooltip", "")))
+			_watch_structure_field(dock, control)
+			dock.structure_fields[key] = control
+			if control is CheckBox:
+				adv_box.add_child(control)
+				continue
+			var pair := HBoxContainer.new()
+			pair.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			pair.add_theme_constant_override("separation", 6)
+			var label := Label.new()
+			label.custom_minimum_size.x = 68.0
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			label.clip_text = true
+			var raw_adv_lbl := str(sf.get("label", key))
+			label.text = HFTranslationType.t(str(STRUCTURE_LABEL_OVERRIDES.get(raw_adv_lbl, raw_adv_lbl)))
+			pair.add_child(label)
+			control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			pair.add_child(control)
+			adv_box.add_child(pair)
+
 	# What was last set for this type rather than its defaults, so a look at the
 	# stairs does not cost the arch its settings (#1406).
 	var kept = dock.get("_structure_kept")
@@ -1240,19 +1327,34 @@ static func _make_field_control(schema_field: Dictionary) -> Control:
 	match str(schema_field.get("type", HFGeneratorSchema.TYPE_FLOAT)):
 		HFGeneratorSchema.TYPE_BOOL:
 			return HFUIFactory.make_check(
-				str(schema_field.get("label", "")), bool(schema_field.get("default", false))
+				HFTranslationType.t(str(schema_field.get("label", ""))),
+				bool(schema_field.get("default", false))
 			)
 		HFGeneratorSchema.TYPE_ENUM:
-			var option := HFUIFactory.make_option(schema_field.get("options", []))
+			var translated_opts: Array = []
+			for opt in schema_field.get("options", []):
+				var raw_opt := str(opt)
+				translated_opts.append(
+					HFTranslationType.t(str(STRUCTURE_OPTION_OVERRIDES.get(raw_opt, raw_opt)))
+				)
+			var option := HFUIFactory.make_option(translated_opts)
 			option.selected = int(schema_field.get("default", 0))
 			return option
 		_:
-			return HFUIFactory.make_spin(
-				float(schema_field.get("min", 0.0)),
-				float(schema_field.get("max", 4096.0)),
-				float(schema_field.get("step", 1.0)),
-				float(schema_field.get("default", 0.0))
-			)
+			var fkey := str(schema_field.get("key", ""))
+			var min_v := float(schema_field.get("min", 0.0))
+			var hard_max := float(schema_field.get("max", 4096.0))
+			var soft_max := hard_max
+			if STRUCTURE_SOFT_MAX.has(fkey):
+				soft_max = minf(hard_max, float(STRUCTURE_SOFT_MAX[fkey]))
+			var step_v := float(schema_field.get("step", 1.0))
+			var def_v := float(schema_field.get("default", 0.0))
+			var spin := HFUIFactory.make_spin(min_v, maxf(min_v + step_v, soft_max), step_v, def_v)
+			spin.allow_greater = true
+			if not (spin is SpinBox):
+				spin.set("hide_slider", false)
+				HFUIFactory.style_compact_spin_slider(spin)
+			return spin
 
 
 ## Read the section controls back out as settings for the chosen builder.
@@ -1319,7 +1421,7 @@ static func refresh_structure_section(dock: Object) -> void:
 		_select_type(dock, record.type)
 		rebuild_structure_fields(dock)
 	dock.structure_create_btn.text = HFTranslationType.t("Update {structure}").format(
-		{"structure": HFGeneratorSystem.display_name(record.type)}
+		{"structure": HFTranslationType.t(HFGeneratorSystem.display_name(record.type))}
 	)
 	if dock.structure_detach_btn:
 		dock.structure_detach_btn.visible = true
@@ -1343,9 +1445,8 @@ static func _show_edit_warning(dock: Object, edited: int, generator_id: String =
 	if generator_id != "" and _pieces_disagree(dock, generator_id):
 		_show_structure_message(
 			dock,
-			(
-				"These pieces no longer agree on where the structure is. Update will rebuild it "
-				+ "where it was created — Detach to keep them where they are."
+			HFTranslationType.t(
+				"These pieces no longer agree on where the structure is. Update will rebuild it where it was created — Detach to keep them where they are."
 			)
 		)
 		return
@@ -1354,10 +1455,9 @@ static func _show_edit_warning(dock: Object, edited: int, generator_id: String =
 		return
 	_show_structure_message(
 		dock,
-		(
-			"%d piece%s been edited by hand. Update will rebuild over %s — Detach to keep them."
-			% [edited, " has" if edited == 1 else "s have", "it" if edited == 1 else "them"]
-		)
+		HFTranslationType.t(
+			"{count} piece(s) edited by hand. Update will rebuild over them — Detach to keep them."
+		).format({"count": edited})
 	)
 
 
@@ -1410,14 +1510,24 @@ static func _pieces_disagree(dock: Object, generator_id: String) -> bool:
 ## on the pivot's height instead, its lowest solid corner there: on the floor at
 ## y = 0 rather than half under it (#1821).
 static func create_placement(dock: Object) -> Transform3D:
-	if dock == null or not dock.level_root:
+	if dock == null:
 		return Transform3D.IDENTITY
+	var yaw_steps := int(dock.get("_structure_yaw_steps")) if dock.get("_structure_yaw_steps") != null else 0
+	var yaw_basis := Basis(Vector3.UP, -PI * 0.5 * float(posmod(yaw_steps, 4)))
+	if bool(dock.get("_structure_custom_origin_set")):
+		var custom_origin: Vector3 = dock.get("_structure_custom_origin")
+		custom_origin.y += HFGeneratorSystem.stand_height(
+			structure_type(dock), collect_structure_settings(dock)
+		)
+		return Transform3D(yaw_basis, custom_origin)
+	if not dock.level_root:
+		return Transform3D(yaw_basis, Vector3.ZERO)
 	var targets := _transform_targets(dock)
-	var basis: Basis = Basis.IDENTITY
+	var basis: Basis = yaw_basis
 	if dock.level_root.has_method("resolve_selection_basis"):
 		basis = dock.level_root.resolve_selection_basis(
 			targets["brush_ids"], targets["entity_paths"]
-		)
+		) * yaw_basis
 	var origin: Vector3 = dock.level_root.resolve_transform_pivot(
 		targets["brush_ids"], targets["entity_paths"]
 	)
@@ -1426,6 +1536,72 @@ static func create_placement(dock: Object) -> Transform3D:
 			structure_type(dock), collect_structure_settings(dock)
 		)
 	return Transform3D(basis, origin)
+
+
+static func init_structure_origin_from_camera(dock: Object, camera: Camera3D) -> bool:
+	if dock == null or camera == null or not is_instance_valid(camera):
+		return false
+	var ray_origin := camera.global_position
+	var ray_dir := (-camera.global_transform.basis.z).normalized()
+	var pt := Vector3.ZERO
+	var found := false
+	if dock.level_root and dock.level_root.has_method("pick_face_from_ray"):
+		var hit: Variant = dock.level_root.pick_face_from_ray(ray_origin, ray_dir, false)
+		if hit is Dictionary and not (hit as Dictionary).is_empty() and (hit as Dictionary).has("point"):
+			var hp: Vector3 = hit["point"]
+			if ray_origin.distance_to(hp) <= 40.0:
+				pt = hp
+				found = true
+	if not found:
+		var plane_hit: Variant = Plane(Vector3.UP, 0.0).intersects_ray(ray_origin, ray_dir)
+		if plane_hit is Vector3 and ray_origin.distance_to(plane_hit) <= 28.0:
+			pt = plane_hit
+			found = true
+	if not found:
+		var fwd := ray_origin + ray_dir * 6.0
+		pt = Vector3(fwd.x, 0.0, fwd.z)
+	var snap := float(dock.get_grid_snap()) if dock.has_method("get_grid_snap") else 0.0
+	if snap > 0.0:
+		pt.x = snappedf(pt.x, snap)
+		pt.z = snappedf(pt.z, snap)
+	dock._structure_custom_origin = pt
+	dock._structure_custom_origin_set = true
+	return true
+
+
+static func update_structure_ghost_from_ray(
+	dock: Object, root: Node, camera: Camera3D, screen_pos: Vector2
+) -> bool:
+	if dock == null or camera == null or not is_instance_valid(camera):
+		return false
+	var ray_origin := camera.project_ray_origin(screen_pos)
+	var ray_dir := camera.project_ray_normal(screen_pos)
+	var hit_pt := Vector3.ZERO
+	var on_plane := false
+	var found := false
+	if root != null and is_instance_valid(root) and root.has_method("pick_face_from_ray"):
+		var hit: Variant = root.pick_face_from_ray(ray_origin, ray_dir, false)
+		if hit is Dictionary and not (hit as Dictionary).is_empty() and (hit as Dictionary).has("point"):
+			hit_pt = hit["point"]
+			found = true
+	if not found:
+		var plane_hit: Variant = Plane(Vector3.UP, 0.0).intersects_ray(ray_origin, ray_dir)
+		if plane_hit is Vector3:
+			hit_pt = plane_hit
+			on_plane = true
+			found = true
+	if not found:
+		return false
+	var snap := float(dock.get_grid_snap()) if dock.has_method("get_grid_snap") else 0.0
+	if snap > 0.0:
+		hit_pt.x = snappedf(hit_pt.x, snap)
+		hit_pt.z = snappedf(hit_pt.z, snap)
+		if on_plane:
+			hit_pt.y = snappedf(hit_pt.y, snap)
+	dock._structure_custom_origin = hit_pt
+	dock._structure_custom_origin_set = true
+	refresh_structure_preview(dock)
+	return true
 
 
 ## Draw a ghost of what the button would build, before it builds it.
@@ -1467,15 +1643,17 @@ static func refresh_structure_preview(dock: Object) -> void:
 		# A new Trim Run has no run until Create reads the picked faces.
 		if HFGeneratorSystem.follows_run(type):
 			dock.level_root.clear_structure_preview()
-			var what := (
+			var what := HFTranslationType.t(
 				"the faces to sweep" if type == HFGeneratorSystem.TYPE_SWEEP else "the wall faces"
 			)
 			_show_structure_message(
 				dock,
-				(
-					"Pick %s in Face Select, then press Create %s"
-					% [what, HFGeneratorSystem.display_name(type)]
-				)
+				HFTranslationType.t(
+					"Pick {what} in Face Select, then press Create {structure}"
+				).format({
+					"what": what,
+					"structure": HFTranslationType.t(HFGeneratorSystem.display_name(type)),
+				})
 			)
 			return
 
@@ -1497,9 +1675,14 @@ static func refresh_structure_preview(dock: Object) -> void:
 
 ## The ghost belongs to the Structure section, and follows it out of sight.
 static func _structure_preview_wanted(dock: Object) -> bool:
+	var fields = dock.get("structure_fields_box")
+	if fields is Control and is_instance_valid(fields) and (fields as Control).is_inside_tree():
+		return (fields as Control).is_visible_in_tree()
 	var section = dock._structure_section
 	if section == null or not is_instance_valid(section) or not section.is_expanded():
 		return false
+	if section.is_inside_tree():
+		return section.is_visible_in_tree()
 	var tabs = dock.main_tabs
 	if tabs == null or not is_instance_valid(tabs):
 		return true
@@ -1582,12 +1765,12 @@ static func sync_structure_presets(dock: Object) -> void:
 	var listed := PackedStringArray([HFStructurePresets.DEFAULTS])
 	listed.append_array(HFStructurePresets.names(raw, type))
 	for preset_name in listed:
-		opt.add_item(preset_name)
+		opt.add_item(HFTranslationType.t(preset_name))
 		opt.set_item_metadata(opt.item_count - 1, preset_name)
 		if preset_name == on:
 			opt.select(opt.item_count - 1)
 	if on == "":
-		opt.add_item(HFStructurePresets.CUSTOM)
+		opt.add_item(HFTranslationType.t(HFStructurePresets.CUSTOM))
 		opt.set_item_metadata(opt.item_count - 1, "")
 		opt.set_item_disabled(opt.item_count - 1, true)
 		opt.select(opt.item_count - 1)
@@ -1656,13 +1839,11 @@ static func on_structure_preset_save(dock: Object) -> void:
 		return
 	var dialog := AcceptDialog.new()
 	dialog.name = "StructurePresetName"
-	dialog.title = HFTranslationType.t("Save {structure} Preset").format(
-		{"structure": HFGeneratorSystem.display_name(structure_type(dock))}
-	)
-	dialog.ok_button_text = "Save"
+	dialog.title = HFTranslationType.t("Save Structure Preset")
+	dialog.ok_button_text = HFTranslationType.t("Save")
 	dialog.min_size = Vector2i(320, 80)
 	var line := LineEdit.new()
-	line.placeholder_text = "Preset name"
+	line.placeholder_text = HFTranslationType.t("Preset name")
 	line.max_length = HFStructurePresets.MAX_NAME_LENGTH
 	line.text = _chosen_structure_preset(dock)
 	line.select_all()
@@ -1734,23 +1915,28 @@ static func _say_unwritten(dock: Object, path: String) -> void:
 
 ## The Create button's words for the structure type picked.
 static func _create_label(dock: Object) -> String:
+	var disp := HFGeneratorSystem.display_name(structure_type(dock))
+	var exact_key := "Create %s" % disp
+	var exact_tr := HFTranslationType.t(exact_key)
+	if exact_tr != exact_key:
+		return exact_tr
 	return HFTranslationType.t("Create {structure}").format(
-		{"structure": HFGeneratorSystem.display_name(structure_type(dock))}
+		{"structure": HFTranslationType.t(disp)}
 	)
 
 
 static func _ask_to_replace_structure_preset(dock: Object, preset_name: String) -> void:
 	var dlg := ConfirmationDialog.new()
 	dlg.name = "StructurePresetReplaceConfirm"
-	dlg.title = "Replace Structure Preset"
+	dlg.title = HFTranslationType.t("Replace Structure Preset")
 	dlg.dialog_text = (
 		HFTranslationType
 		. t("A {structure} preset called {name} is already saved. Replace it?")
 		. format(
-			{"structure": HFGeneratorSystem.display_name(structure_type(dock)), "name": preset_name}
+			{"structure": HFTranslationType.t(HFGeneratorSystem.display_name(structure_type(dock))), "name": preset_name}
 		)
 	)
-	dlg.ok_button_text = "Replace"
+	dlg.ok_button_text = HFTranslationType.t("Replace")
 	dlg.min_size = Vector2i(320, 100)
 	dlg.confirmed.connect(
 		func() -> void:

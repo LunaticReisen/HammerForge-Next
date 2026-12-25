@@ -9,6 +9,8 @@ extends RefCounted
 ## visibilities kept apart from the undo history, so stepping back through it
 ## never undoes an edit.
 
+const HFTranslationType = preload("hf_translation.gd")
+
 
 ## Hide the selected brushes and entities, and take them out of the selection.
 static func hide_selection(plugin: Object, root: Node) -> void:
@@ -30,7 +32,13 @@ static func hide_selection(plugin: Object, root: Node) -> void:
 		return
 	_commit_incremental_hide_undo(plugin, root, system, "Hide Selection", affected, true)
 	_deselect(plugin, affected)
-	_said(plugin, "Hid %d. Show Hidden (Alt+H) brings them back" % hidden)
+	if _live_baked_active(plugin, root):
+		_said(
+			plugin,
+			HFTranslationType.t("Hid %d (temporarily switched to Draft view; Alt+H restores Baked view)") % hidden
+		)
+	else:
+		_said(plugin, "Hid %d. Show Hidden (Alt+H) brings them back" % hidden)
 
 
 static func show_hidden(plugin: Object, root: Node) -> void:
@@ -78,7 +86,13 @@ static func isolate_selection(plugin: Object, root: Node) -> void:
 	var system = _system(root)
 	if system == null or not system.isolate_nodes(plugin._current_selection_nodes()):
 		return
-	_said(plugin, "Isolated the selection. End Isolate puts the rest back")
+	if _live_baked_active(plugin, root):
+		_said(
+			plugin,
+			HFTranslationType.t("Isolated selection (temporarily switched to Draft view; End Isolate restores Baked view)")
+		)
+	else:
+		_said(plugin, "Isolated the selection. End Isolate puts the rest back")
 
 
 ## Show only the visgroups the selection is in, and hide everything else.
@@ -94,7 +108,13 @@ static func isolate_visgroups(plugin: Object, root: Node) -> void:
 	if not system.isolate_visgroups(names):
 		_said(plugin, "Isolate Visgroups: the selection is in no visgroup", 1)
 		return
-	_said(plugin, "Isolated %s. End Isolate puts the rest back" % ", ".join(names))
+	if _live_baked_active(plugin, root):
+		_said(
+			plugin,
+			HFTranslationType.t("Isolated %s (temporarily switched to Draft view; End Isolate restores Baked view)") % ", ".join(names)
+		)
+	else:
+		_said(plugin, "Isolated %s. End Isolate puts the rest back" % ", ".join(names))
 
 
 static func end_isolate(plugin: Object, root: Node) -> void:
@@ -115,6 +135,16 @@ static func previous_visibility(plugin: Object, root: Node) -> void:
 		_said(plugin, "No earlier visibility to go back to", 1)
 		return
 	_said(plugin, "Back to the visibility before (%d more)" % system.view_history_size())
+
+
+static func _live_baked_active(plugin: Object, root: Node) -> bool:
+	if plugin == null or root == null:
+		return false
+	var dock = plugin.get("dock")
+	if dock == null or not bool(dock.get("_live_sync_enabled")):
+		return false
+	var baked: Node = root.get("baked_container") as Node
+	return baked != null and is_instance_valid(baked) and baked.is_inside_tree()
 
 
 static func _system(root: Node):

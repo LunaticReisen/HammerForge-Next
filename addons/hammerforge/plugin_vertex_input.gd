@@ -11,6 +11,8 @@ const PASS := EditorPlugin.AFTER_GUI_INPUT_PASS
 const HFPluginVertexOps = preload("plugin_vertex_ops.gd")
 @warning_ignore_restore("shadowed_global_identifier")
 const HFKeymapType = preload("hf_keymap.gd")
+const HFViewAxesType = preload("hf_view_axes.gd")
+const HFVertexSystemType = preload("systems/hf_vertex_system.gd")
 const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
 
 
@@ -24,10 +26,132 @@ static func handle(
 		return PASS
 	var keymap = plugin.get("_keymap")
 
+	# Open Blender-style M merge menu takes 1/2/3/4 and Esc ahead of submode keys
+	var tb = plugin.get("_context_toolbar")
+	if (
+		tb != null
+		and is_instance_valid(tb)
+		and tb.has_method("is_merge_menu_open")
+		and bool(tb.is_merge_menu_open())
+		and event is InputEventKey
+		and event.pressed
+		and not event.echo
+	):
+		var mk := event as InputEventKey
+		if mk.keycode == KEY_ESCAPE:
+			tb.close_overlay_menu()
+			return STOP
+		if not mk.ctrl_pressed and not mk.alt_pressed and not mk.meta_pressed:
+			var pick_idx := -1
+			match mk.keycode:
+				KEY_1, KEY_KP_1: pick_idx = 0
+				KEY_2, KEY_KP_2: pick_idx = 1
+				KEY_3, KEY_KP_3: pick_idx = 2
+				KEY_4, KEY_KP_4: pick_idx = 3
+			if pick_idx >= 0 and tb.has_method("trigger_merge_menu_index"):
+				if bool(tb.trigger_merge_menu_index(pick_idx)):
+					return STOP
+
+	# Active drag / Blender-style G modal grab owns input ahead of idle shortcuts
+	if plugin._vertex_drag_active and vs.is_dragging():
+		if event is InputEventKey:
+			var kev := event as InputEventKey
+			if kev.keycode == KEY_SHIFT:
+				if int(plugin.get("_vertex_drag_axis_lock")) == 0 and _tb_ground_plane_enabled(plugin):
+					if str(plugin.get("_vertex_numeric_buffer")) == "":
+						_apply_vertex_drag_update(plugin, root, cam, plugin.last_3d_mouse_pos, kev.pressed)
+				return PASS
+			if kev.pressed and not kev.echo:
+				if kev.keycode == KEY_ESCAPE:
+					_cancel_vertex_drag(plugin, root, cam)
+					return STOP
+				if kev.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+					_apply_numeric_to_vertex_drag(plugin, vs)
+					_finish_vertex_drag(plugin, root, cam)
+					return STOP
+				if (
+					not kev.ctrl_pressed
+					and not kev.alt_pressed
+					and not kev.meta_pressed
+					and kev.keycode in [KEY_X, KEY_Y, KEY_Z]
+				):
+					_toggle_axis_lock(plugin, kev.keycode, kev.shift_pressed)
+					var buf := str(plugin.get("_vertex_numeric_buffer"))
+					var cur_lock := int(plugin.get("_vertex_drag_axis_lock"))
+					if buf != "" and cur_lock in [HFVertexSystemType.DragAxisLock.X, HFVertexSystemType.DragAxisLock.Y, HFVertexSystemType.DragAxisLock.Z]:
+						_apply_numeric_to_vertex_drag(plugin, vs)
+						plugin._update_vertex_overlay(root, cam)
+						plugin._update_hud_context()
+						if plugin.has_method("update_overlays"):
+							plugin.update_overlays()
+					else:
+						plugin._vertex_numeric_buffer = ""
+						_apply_vertex_drag_update(plugin, root, cam, plugin.last_3d_mouse_pos, kev.shift_pressed)
+					return STOP
+				var cur_axis := int(plugin.get("_vertex_drag_axis_lock"))
+				if (
+					not kev.ctrl_pressed
+					and not kev.alt_pressed
+					and not kev.meta_pressed
+					and cur_axis in [HFVertexSystemType.DragAxisLock.X, HFVertexSystemType.DragAxisLock.Y, HFVertexSystemType.DragAxisLock.Z]
+				):
+					if _handle_vertex_numeric_key(plugin, root, cam, vs, kev):
+						return STOP
+			return STOP
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_MIDDLE:
+				return PASS
+			if bool(plugin.get("_vertex_modal_grab")):
+				if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+					_apply_numeric_to_vertex_drag(plugin, vs)
+					_finish_vertex_drag(plugin, root, cam)
+					return STOP
+				if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+					_cancel_vertex_drag(plugin, root, cam)
+					return STOP
+			else:
+				if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+					if plugin.is_canceled_vertex_drag_release(event):
+						_cancel_vertex_drag(plugin, root, cam)
+					else:
+						_finish_vertex_drag(plugin, root, cam)
+					return STOP
+				if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+					_cancel_vertex_drag(plugin, root, cam)
+					return STOP
+			return STOP
+		if event is InputEventMouseMotion:
+			var mm := event as InputEventMouseMotion
+			if (mm.button_mask & MOUSE_BUTTON_MASK_MIDDLE) != 0:
+				return PASS
+			if not bool(plugin.get("_vertex_modal_grab")) and (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+				_cancel_vertex_drag(plugin, root, cam)
+				return PASS
+			if str(plugin.get("_vertex_numeric_buffer")) == "":
+				_apply_vertex_drag_update(plugin, root, cam, pos, mm.shift_pressed)
+			return STOP
+
 	# Keyboard shortcuts
 	if event is InputEventKey and event.pressed:
 		# Undo, Redo, Save and Run are Godot's, as in the router (#1617).
 		if HFKeymapType.godot_editor_uses(event):
+			return PASS
+		if keymap and keymap.matches("toggle_shortcut_hud", event):
+			HFPluginCommands.execute(plugin, "toggle_shortcut_hud")
+			return STOP
+		if keymap and keymap.matches("toggle_viewport_wireframe_overlay", event):
+			HFPluginCommands.execute(plugin, "toggle_viewport_wireframe_overlay")
+			return STOP
+		if (
+			event.keycode == KEY_F
+			and not event.ctrl_pressed
+			and not event.alt_pressed
+			and not event.shift_pressed
+			and not event.meta_pressed
+		):
+			if plugin.has_method("prepare_brush_focus_proxies"):
+				plugin.prepare_brush_focus_proxies()
 			return PASS
 		# Escape exits vertex mode
 		if event.keycode == KEY_ESCAPE:
@@ -53,9 +177,25 @@ static func handle(
 			plugin._update_vertex_overlay(root, cam)
 			plugin._update_hud_context()
 			return STOP
-		# M: merge vertices
+		# M: open Blender-style Merge mini menu (falls back to center merge if toolbar unavailable)
 		if keymap and keymap.matches("vertex_merge", event):
-			HFPluginVertexOps.merge_selected(plugin, root)
+			var mtb = plugin.get("_context_toolbar")
+			var is_edge_m: bool = int(vs.sub_mode) == int(vs.VertexSubMode.EDGE)
+			var can_open_menu: bool = (
+				mtb != null
+				and is_instance_valid(mtb)
+				and mtb.has_method("open_merge_menu")
+				and vs.has_selection()
+			)
+			if can_open_menu:
+				var e_cnt := 0
+				if vs.selected_edges is Dictionary:
+					for el in vs.selected_edges.values():
+						if el is Array:
+							e_cnt += (el as Array).size()
+				mtb.open_merge_menu(is_edge_m, e_cnt, vs.get_selection_count())
+			else:
+				HFPluginVertexOps.merge_selected(plugin, root)
 			return STOP
 		# Ctrl+R: loop cut
 		if keymap and keymap.matches("loop_cut", event):
@@ -83,9 +223,29 @@ static func handle(
 			HFPluginVertexOps.dissolve_selected(plugin, root)
 			plugin._update_vertex_overlay(root, cam)
 			return STOP
-		# With corners selected, Delete, the arrows and the turn keys edit them
+		# Ctrl+B: interactive 3D modal bevel
+		if keymap and keymap.matches("bevel_edge", event):
+			HFPluginCommands.execute(plugin, "bevel_edge")
+			return STOP
+		# K: interactive 3D knife cut
+		if keymap and keymap.matches("knife_tool", event):
+			HFPluginCommands.execute(plugin, "knife_tool")
+			return STOP
+		# With corners selected, Delete, G, the arrows and the turn keys edit them
 		# rather than the whole brush (#1713).
 		if vs.has_selection() and not vs.is_dragging():
+			if (
+				not event.ctrl_pressed
+				and not event.alt_pressed
+				and not event.shift_pressed
+				and not event.meta_pressed
+				and (
+					event.keycode == KEY_G
+					or (keymap and keymap.matches("face_push_pull", event))
+				)
+			):
+				if _begin_modal_grab(plugin, root, cam, pos):
+					return STOP
 			if keymap and keymap.matches("delete", event):
 				HFPluginVertexOps.delete_selected(plugin, root)
 				return STOP
@@ -93,8 +253,15 @@ static func handle(
 				var step: float = root.grid_snap if root.grid_snap > 0.0 else 1.0
 				if event.alt_pressed:
 					step *= 0.1
-				var direction: Vector3 = plugin._get_nudge_direction(event.keycode)
-				HFPluginVertexOps.nudge_selected(plugin, root, direction * step)
+				var direction: Vector3
+				if event.shift_pressed and (event.keycode == KEY_UP or event.keycode == KEY_DOWN):
+					direction = Vector3.UP if event.keycode == KEY_UP else Vector3.DOWN
+				else:
+					direction = plugin._get_nudge_direction(event.keycode)
+				var offset: Vector3 = direction * step
+				if HFPluginVertexOps.nudge_selected(plugin, root, offset):
+					if plugin.has_method("read_out_move"):
+						plugin.read_out_move(HFViewAxesType.describe(offset))
 				return STOP
 			if keymap and keymap.matches("rotate_ccw", event):
 				HFPluginVertexOps.turn_selected(plugin, root, 1)
@@ -127,9 +294,16 @@ static func handle(
 				vs.select_edge(edge_pick.brush_id, edge_pick.edge, event.shift_pressed)
 				# Begin drag using edge midpoint
 				plugin._vertex_drag_active = true
+				plugin._vertex_modal_grab = false
+				plugin._vertex_drag_axis_lock = 0
+				plugin._vertex_numeric_buffer = ""
 				plugin._vertex_drag_start = pos
 				vs.begin_drag(edge_pick.world_midpoint)
+				if not vs.is_dragging():
+					plugin._vertex_drag_active = false
 				plugin._update_vertex_overlay(root, cam)
+				if plugin.has_method("update_overlays"):
+					plugin.update_overlays()
 				return STOP
 			# Vertex sub-mode: pick vertices
 			var pick = vs.pick_vertex(cam, pos)
@@ -177,11 +351,16 @@ static func handle(
 				)
 			# Begin drag
 			plugin._vertex_drag_active = true
+			plugin._vertex_modal_grab = false
+			plugin._vertex_drag_axis_lock = 0
+			plugin._vertex_numeric_buffer = ""
 			plugin._vertex_drag_start = pos
 			vs.begin_drag(pick.world_pos)
 			if not vs.is_dragging():
 				plugin._vertex_drag_active = false
 			plugin._update_vertex_overlay(root, cam)
+			if plugin.has_method("update_overlays"):
+				plugin.update_overlays()
 			return STOP
 		# A canceled release means the OS/editor broke pointer capture. Restore the
 		# pre-drag geometry instead of recording a partial move.
@@ -214,19 +393,10 @@ static func handle(
 		plugin._update_vertex_overlay(root, cam)
 		return STOP
 
-	# Mouse motion — update drag or hover
+	# Mouse motion — update hover (active drags are handled above)
 	if event is InputEventMouseMotion:
 		if plugin._vertex_marquee_active:
 			plugin._update_marquee_overlay(plugin._vertex_marquee_start, pos, true)
-			return STOP
-		if plugin._vertex_drag_active and vs.is_dragging():
-			if event.button_mask & MOUSE_BUTTON_MASK_LEFT == 0:
-				plugin._vertex_drag_active = false
-				vs.cancel_drag()
-				plugin._update_vertex_overlay(root, cam)
-				return PASS
-			vs.drag_to(cam, plugin._vertex_drag_start, pos, root.input_state.axis_lock)
-			plugin._update_vertex_overlay(root, cam)
 			return STOP
 		if vs.sub_mode == vs.VertexSubMode.EDGE:
 			vs.update_edge_hover(cam, pos)
@@ -235,6 +405,158 @@ static func handle(
 		plugin._update_vertex_overlay(root, cam)
 
 	return PASS
+
+
+static func _tb_ground_plane_enabled(plugin: Object) -> bool:
+	var prefs = plugin.get("_user_prefs") if plugin != null else null
+	return prefs != null and bool(prefs.get_pref("vertex_drag_ground_plane", false))
+
+
+static func effective_vertex_axis_lock(plugin: Object, root: Node, shift_held: bool) -> int:
+	if plugin != null:
+		var modal_lock := int(plugin.get("_vertex_drag_axis_lock"))
+		if modal_lock != 0:
+			return modal_lock
+	if root != null and root.get("input_state") != null:
+		var state_lock := int(root.input_state.axis_lock)
+		if state_lock != 0:
+			return state_lock
+	if _tb_ground_plane_enabled(plugin):
+		return HFVertexSystemType.DragAxisLock.Y if shift_held else HFVertexSystemType.DragAxisLock.PLANE_XZ
+	return HFVertexSystemType.DragAxisLock.NONE
+
+
+static func _toggle_axis_lock(plugin: Object, keycode: int, shift_pressed: bool) -> bool:
+	var target := 0
+	match keycode:
+		KEY_X:
+			target = HFVertexSystemType.DragAxisLock.PLANE_YZ if shift_pressed else HFVertexSystemType.DragAxisLock.X
+		KEY_Y:
+			target = HFVertexSystemType.DragAxisLock.PLANE_XZ if shift_pressed else HFVertexSystemType.DragAxisLock.Y
+		KEY_Z:
+			target = HFVertexSystemType.DragAxisLock.PLANE_XY if shift_pressed else HFVertexSystemType.DragAxisLock.Z
+		_:
+			return false
+	var cur := int(plugin.get("_vertex_drag_axis_lock"))
+	plugin._vertex_drag_axis_lock = 0 if cur == target else target
+	return true
+
+
+static func _begin_modal_grab(plugin: Object, root: Node, cam: Camera3D, pos: Vector2) -> bool:
+	var vs = root.vertex_system
+	for bid in vs.selected_vertices.keys():
+		var b = vs._find_brush(str(bid))
+		if b != null and vs.brush_has_blend_paint(b):
+			if root.has_signal("user_message"):
+				root.emit_signal(
+					"user_message",
+					HFTranslationType.t("Blend-painted brush is locked for vertex edit — resize in Object mode or reset blend paint first"),
+					1
+				)
+			return false
+	var anchor: Vector3 = vs.get_selection_centroid()
+	plugin._vertex_drag_active = true
+	plugin._vertex_modal_grab = true
+	plugin._vertex_drag_axis_lock = 0
+	plugin._vertex_numeric_buffer = ""
+	plugin._vertex_drag_start = pos
+	vs.begin_drag(anchor)
+	if not vs.is_dragging():
+		_reset_vertex_drag_flags(plugin)
+		return false
+	plugin._update_vertex_overlay(root, cam)
+	plugin._update_hud_context()
+	if plugin.has_method("update_overlays"):
+		plugin.update_overlays()
+	return true
+
+
+static func _apply_vertex_drag_update(
+	plugin: Object, root: Node, cam: Camera3D, pos: Vector2, shift_held: bool
+) -> void:
+	var vs = root.vertex_system
+	var lock := effective_vertex_axis_lock(plugin, root, shift_held)
+	vs.drag_to(cam, plugin._vertex_drag_start, pos, lock)
+	plugin._update_vertex_overlay(root, cam)
+	plugin._update_hud_context()
+	if plugin.has_method("update_overlays"):
+		plugin.update_overlays()
+
+
+static func _handle_vertex_numeric_key(
+	plugin: Object, root: Node, cam: Camera3D, vs, kev: InputEventKey
+) -> bool:
+	var buf := str(plugin.get("_vertex_numeric_buffer"))
+	var kc := kev.keycode
+	var digit := -1
+	if kc >= KEY_0 and kc <= KEY_9:
+		digit = kc - KEY_0
+	elif kc >= KEY_KP_0 and kc <= KEY_KP_9:
+		digit = kc - KEY_KP_0
+	if digit >= 0:
+		buf += str(digit)
+	elif kc in [KEY_PERIOD, KEY_KP_PERIOD] and not buf.contains("."):
+		buf += "."
+	elif kc in [KEY_MINUS, KEY_KP_SUBTRACT]:
+		if buf.begins_with("-"):
+			buf = buf.substr(1)
+		else:
+			buf = "-" + buf
+	elif kc == KEY_BACKSPACE and buf.length() > 0:
+		buf = buf.substr(0, buf.length() - 1)
+	else:
+		return false
+	plugin._vertex_numeric_buffer = buf
+	if buf == "":
+		_apply_vertex_drag_update(plugin, root, cam, plugin.last_3d_mouse_pos, kev.shift_pressed)
+		return true
+	if buf.is_valid_float():
+		_apply_numeric_to_vertex_drag(plugin, vs)
+	plugin._update_vertex_overlay(root, cam)
+	plugin._update_hud_context()
+	if plugin.has_method("update_overlays"):
+		plugin.update_overlays()
+	return true
+
+
+static func _apply_numeric_to_vertex_drag(plugin: Object, vs) -> void:
+	var buf := str(plugin.get("_vertex_numeric_buffer"))
+	if buf == "" or not buf.is_valid_float():
+		return
+	var lock := int(plugin.get("_vertex_drag_axis_lock"))
+	var axis_vec := HFVertexSystemType._axis_lock_vector(lock)
+	if axis_vec == Vector3.ZERO:
+		return
+	vs.update_drag_absolute(axis_vec * float(buf))
+
+
+static func _finish_vertex_drag(plugin: Object, root: Node, cam: Camera3D) -> void:
+	var vs = root.vertex_system
+	_reset_vertex_drag_flags(plugin)
+	var snapshots = vs.end_drag()
+	if not snapshots.is_empty() and plugin.undo_redo_manager:
+		plugin._commit_vertex_move(root, snapshots)
+	plugin._update_vertex_overlay(root, cam)
+	plugin._update_hud_context()
+	if plugin.has_method("update_overlays"):
+		plugin.update_overlays()
+
+
+static func _cancel_vertex_drag(plugin: Object, root: Node, cam: Camera3D) -> void:
+	var vs = root.vertex_system
+	_reset_vertex_drag_flags(plugin)
+	vs.cancel_drag()
+	plugin._update_vertex_overlay(root, cam)
+	plugin._update_hud_context()
+	if plugin.has_method("update_overlays"):
+		plugin.update_overlays()
+
+
+static func _reset_vertex_drag_flags(plugin: Object) -> void:
+	plugin._vertex_drag_active = false
+	plugin._vertex_modal_grab = false
+	plugin._vertex_drag_axis_lock = 0
+	plugin._vertex_numeric_buffer = ""
 
 
 ## How far the pointer has to travel before a press on empty space is a box.

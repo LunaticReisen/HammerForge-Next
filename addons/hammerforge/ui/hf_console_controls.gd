@@ -59,9 +59,30 @@ const GROUPS := [
 				"help": "Off = 0ms live DraftBrush editing. On = display and auto-sync BakedGeometry."
 			},
 			{
+				"kind": "option",
+				"pref": "xray_style",
+				"choices": ["Smooth (Dual-Pass)", "Anti-Flip (Alpha Hash)"],
+				"label": "X-Ray rendering mode",
+				"help": "Smooth: clean dual-pass back+front blend. Anti-Flip: pixel-accurate Alpha Hash (zero overlap popping, subtle dither)."
+			},
+			{
+				"kind": "number",
+				"pref": "xray_opacity",
+				"min": 0.15,
+				"max": 0.85,
+				"step": 0.05,
+				"label": "X-Ray opacity",
+				"help": "Surface opacity when Viewport X-Ray (Alt+Z) is enabled."
+			},
+			{
 				"pref": "new_brush_default_nodraw",
 				"label": "New brushes default to NoDraw",
 				"help": "Newly created solid brushes start with all 6 faces Hidden (NoDraw) so only painted faces bake."
+			},
+			{
+				"pref": "new_brush_fallback_grid",
+				"label": "Fallback grey grid on new brushes",
+				"help": "When no Active Material is selected, newly created solid brushes automatically use the built-in grey checker prototype material instead of untextured white."
 			},
 			{
 				"pref": "show_selection_size",
@@ -133,6 +154,27 @@ const GROUPS := [
 				"label": "Arrows follow the view",
 				"help":
 				"The arrow keys move the selection along the world axis nearest their direction on screen. Off, Up is always -Z and Right +X."
+			},
+			{
+				"pref": "vertex_drag_ground_plane",
+				"label": "TrenchBroom-style vertex drag (XZ / Shift=Y)",
+				"help":
+				"Free-dragging vertices or edges slides on the horizontal XZ plane by default; hold Shift while dragging to move vertically along Y. Explicit X/Y/Z axis locks always override this."
+			},
+			{
+				"kind": "number",
+				"pref": "grid_snap_slider_step",
+				"min": 0.01,
+				"max": 1.0,
+				"step": 0.01,
+				"label": "Grid snap slider step",
+				"help": "Increment step (in metres) for the grid snap popover slider and +/- buttons (default 0.05)."
+			},
+			{
+				"kind": "text",
+				"pref": "grid_snap_presets",
+				"label": "Grid snap presets",
+				"help": "Comma-separated quick snap sizes (metres) used by popover buttons and mouse-wheel cycling on the # snap button."
 			},
 		]
 	},
@@ -353,7 +395,8 @@ func _build() -> void:
 
 func _build_group(group: Dictionary) -> void:
 	var box := PanelContainer.new()
-	box.custom_minimum_size.x = 300
+	box.custom_minimum_size.x = 250
+	box.clip_contents = true
 	_columns.add_child(box)
 
 	var margin := MarginContainer.new()
@@ -386,6 +429,10 @@ func _build_group(group: Dictionary) -> void:
 			group_rows.append(_build_option(column, spec))
 		elif rkind == "action":
 			group_rows.append(_build_action(column, spec))
+		elif rkind == "number":
+			group_rows.append(_build_number(column, spec))
+		elif rkind == "text":
+			group_rows.append(_build_text(column, spec))
 		else:
 			group_rows.append(_build_toggle(column, spec))
 	for spec in NUMBERS:
@@ -406,12 +453,19 @@ func _build_option(parent: VBoxContainer, spec: Dictionary) -> Dictionary:
 	var label := Label.new()
 	label.text = str(spec["label"])
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	row.add_child(label)
 
 	var opt := HFUIFactoryType.fit_option(OptionButton.new())
 	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	opt.custom_minimum_size.x = 112
+	opt.custom_minimum_size.x = 96
+	opt.clip_text = true
 	opt.tooltip_text = str(spec["help"])
+	var choices_raw: Variant = spec.get("choices", [])
+	if choices_raw is Array and not (choices_raw as Array).is_empty():
+		for i in range((choices_raw as Array).size()):
+			opt.add_item(str((choices_raw as Array)[i]), i)
 	opt.item_selected.connect(func(idx: int):
 		if _syncing:
 			return
@@ -419,6 +473,12 @@ func _build_option(parent: VBoxContainer, spec: Dictionary) -> Dictionary:
 		if src != null:
 			src.select(idx)
 			src.item_selected.emit(idx)
+			return
+		var pref_key := str(spec.get("pref", ""))
+		if pref_key != "" and _prefs != null:
+			_prefs.set_pref(pref_key, idx)
+			_prefs.save()
+			setting_changed.emit(str(spec["label"]), idx)
 	)
 	row.add_child(opt)
 
@@ -483,6 +543,8 @@ func _build_toggle(parent: VBoxContainer, spec: Dictionary) -> Dictionary:
 	toggle.text = str(spec["label"])
 	toggle.tooltip_text = str(spec["help"])
 	toggle.focus_mode = Control.FOCUS_NONE
+	toggle.clip_text = true
+	toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	toggle.toggled.connect(_on_toggled.bind(spec))
 	holder.add_child(toggle)
 
@@ -515,13 +577,15 @@ func _build_number(parent: VBoxContainer, spec: Dictionary) -> Dictionary:
 	var label := Label.new()
 	label.text = str(spec["label"])
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	row.add_child(label)
 
 	var spin := HFUIFactoryType.make_editor_spin(
 		float(spec["min"]), float(spec["max"]), float(spec["step"]), float(spec["min"])
 	)
 	spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spin.custom_minimum_size.x = 96
+	spin.custom_minimum_size.x = 80
 	spin.tooltip_text = str(spec["help"])
 	spin.value_changed.connect(_on_number_changed.bind(spec))
 	row.add_child(spin)
@@ -542,6 +606,66 @@ func _build_number(parent: VBoxContainer, spec: Dictionary) -> Dictionary:
 	}
 	_rows.append(entry)
 	return entry
+
+
+func _build_text(parent: VBoxContainer, spec: Dictionary) -> Dictionary:
+	var holder := VBoxContainer.new()
+	holder.add_theme_constant_override("separation", 0)
+	parent.add_child(holder)
+
+	var row := HBoxContainer.new()
+	holder.add_child(row)
+
+	var label := Label.new()
+	label.text = str(spec["label"])
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	row.add_child(label)
+
+	var edit := LineEdit.new()
+	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	edit.custom_minimum_size.x = 108
+	edit.tooltip_text = str(spec["help"])
+	edit.text_submitted.connect(func(txt: String): _on_text_committed(txt, edit, spec))
+	edit.focus_exited.connect(func(): _on_text_committed(edit.text, edit, spec))
+	row.add_child(edit)
+
+	var caption := Label.new()
+	caption.text = str(spec["help"])
+	caption.add_theme_font_size_override("font_size", 10)
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	holder.add_child(caption)
+
+	var entry := {
+		"spec": spec,
+		"control": edit,
+		"container": holder,
+		"caption": caption,
+		"kind": "text",
+		"haystack": ("%s %s" % [spec["label"], spec["help"]]).to_lower(),
+	}
+	_rows.append(entry)
+	return entry
+
+
+func _on_text_committed(txt: String, edit: LineEdit, spec: Dictionary) -> void:
+	if _syncing:
+		return
+	var cleaned := txt.strip_edges()
+	var pref_key := str(spec.get("pref", ""))
+	if pref_key == "grid_snap_presets" and _prefs != null and _prefs.has_method("parse_grid_snap_presets"):
+		var parsed: Array[float] = _prefs.parse_grid_snap_presets(cleaned)
+		var parts: PackedStringArray = []
+		for v in parsed:
+			parts.append(String.num(v, 3))
+		cleaned = ", ".join(parts)
+		if edit and is_instance_valid(edit) and edit.text != cleaned:
+			_syncing = true
+			edit.text = cleaned
+			_syncing = false
+	_write(spec, cleaned)
+	setting_changed.emit(str(spec["label"]), cleaned)
 
 
 func set_dock(dock) -> void:
@@ -593,6 +717,11 @@ func refresh() -> void:
 				if src_opt.selected >= 0 and src_opt.selected < opt.item_count:
 					opt.select(src_opt.selected)
 				available += 1
+			elif str(spec.get("pref", "")) != "" and _prefs != null and opt.item_count > 0:
+				opt.disabled = false
+				var pref_idx := clampi(int(_prefs.get_pref(str(spec["pref"]), 0)), 0, opt.item_count - 1)
+				opt.select(pref_idx)
+				available += 1
 			else:
 				opt.disabled = true
 			continue
@@ -606,6 +735,11 @@ func refresh() -> void:
 		if entry["kind"] == "toggle":
 			control.disabled = not usable
 			control.set_pressed_no_signal(bool(value) if usable else false)
+		elif entry["kind"] == "text":
+			var le := control as LineEdit
+			if le:
+				le.editable = usable
+				le.text = str(value) if usable else ""
 		else:
 			if control is SpinBox:
 				control.editable = usable
@@ -747,6 +881,8 @@ func _write(spec: Dictionary, value) -> void:
 		_prefs.save()
 		if pref_key == "new_brush_default_nodraw" and root != null:
 			root.set("new_brush_default_nodraw", bool(value))
+		if pref_key == "new_brush_fallback_grid" and root != null:
+			root.set("new_brush_fallback_grid", bool(value))
 
 
 func _dock_control(spec: Dictionary):

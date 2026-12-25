@@ -94,6 +94,50 @@ static func face_boundary_lines(faces: Array) -> PackedVector3Array:
 	return lines
 
 
+## Deduplicated face boundary segments shifted slightly outward along the
+## averaged incident face normal(s) so draft and selection wireframes never
+## Z-fight with coplanar face triangles.
+static func biased_face_boundary_lines(faces: Array, bias: float = 0.003) -> PackedVector3Array:
+	var edge_map: Dictionary = {}
+	for face in faces:
+		if face == null:
+			continue
+		var vertices: PackedVector3Array = face.get("local_verts")
+		if vertices.size() < 2:
+			continue
+		var normal := _polygon_normal(vertices)
+		if normal == Vector3.ZERO and face.get("normal") is Vector3:
+			var fn: Vector3 = face.get("normal")
+			if fn.length_squared() > 0.0001:
+				normal = fn.normalized()
+		for index in range(vertices.size()):
+			var from := vertices[index]
+			var to := vertices[(index + 1) % vertices.size()]
+			if not from.is_finite() or not to.is_finite() or from.is_equal_approx(to):
+				continue
+			var edge_key := _edge_key(from, to)
+			if not edge_map.has(edge_key):
+				edge_map[edge_key] = {
+					"from": from,
+					"to": to,
+					"normal_sum": normal,
+					"first_normal": normal,
+				}
+			else:
+				edge_map[edge_key]["normal_sum"] = (edge_map[edge_key]["normal_sum"] as Vector3) + normal
+	var lines := PackedVector3Array()
+	for entry in edge_map.values():
+		var from: Vector3 = entry["from"]
+		var to: Vector3 = entry["to"]
+		var nsum: Vector3 = entry["normal_sum"]
+		var nfirst: Vector3 = entry["first_normal"]
+		var n := nsum.normalized() if nsum.length_squared() > 0.0001 else (nfirst.normalized() if nfirst.length_squared() > 0.0001 else Vector3.ZERO)
+		var off := n * bias
+		lines.append(from + off)
+		lines.append(to + off)
+	return lines
+
+
 ## Return open boundaries and genuine face creases, but not a shared edge
 ## between coplanar triangles. Generated angular brushes store render triangles
 ## rather than their original polygons, so this reconstructs the quiet semantic

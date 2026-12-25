@@ -6,7 +6,6 @@ class_name HFValidationSystem
 # registered the global classes, as on a fresh clone.
 @warning_ignore_start("shadowed_global_identifier")
 const DraftBrush = preload("../brush_instance.gd")
-const HFPaintGrid = preload("../paint/hf_paint_grid.gd")
 const HFBakeSystemType = preload("hf_bake_system.gd")
 const HFSpawnSystemType = preload("hf_spawn_system.gd")
 const HFTraversalCheck = preload("hf_traversal_check.gd")
@@ -292,24 +291,20 @@ func validate(auto_fix: bool = false) -> Dictionary:
 		_check_unwired_logic_nodes(issues)
 
 	_check = "data"
-	# Paint layers without grid
+	# Deprecated 2D Floor Paint layers without grid (skip when legacy stub has no layers).
 	if root.paint_layers:
-		var grid_template: HFPaintGrid = root.paint_layers.base_grid
+		var grid_template: Variant = root.paint_layers.base_grid
 		for layer in root.paint_layers.layers:
 			if layer == null:
 				continue
 			if layer.grid == null:
 				_found(issues, "Paint layer %s has no grid" % str(layer.layer_id))
-				if auto_fix:
-					if grid_template == null:
-						grid_template = HFPaintGrid.new()
-						root.paint_layers.base_grid = grid_template
-					var grid = grid_template.duplicate() as HFPaintGrid
-					if grid == null:
-						grid = HFPaintGrid.new()
-					grid.layer_y = root.grid_plane_origin.y
-					layer.grid = grid
-					fixed += 1
+				if auto_fix and grid_template != null:
+					var grid = grid_template.duplicate()
+					if grid != null:
+						grid.layer_y = root.grid_plane_origin.y
+						layer.grid = grid
+						fixed += 1
 
 	_check = "geometry"
 	if _runs("geometry"):
@@ -1206,7 +1201,7 @@ func _check_stairs_are_climbable(issues: Array) -> void:
 	var tallest_cell := Vector2i.ZERO
 	var count := 0
 	for definition in _pending_connector_definitions(layers):
-		if definition.connector_type != HFConnectorTool.ConnectorType.STAIRS:
+		if definition == null or int(definition.get("connector_type")) != 2:
 			continue
 		if not _connector_builds(definition, layer_list as Array):
 			continue
@@ -1283,7 +1278,7 @@ func _check_ramps_are_walkable(issues: Array) -> void:
 	var steepest_cell := Vector2i.ZERO
 	var count := 0
 	for definition in _pending_connector_definitions(layers):
-		if definition.connector_type != HFConnectorTool.ConnectorType.RAMP:
+		if definition == null or int(definition.get("connector_type")) != 1:
 			continue
 		var slope := _ramp_slope_degrees(definition, layer_list as Array)
 		if slope <= max_slope:

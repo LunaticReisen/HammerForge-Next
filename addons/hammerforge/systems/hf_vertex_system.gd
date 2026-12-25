@@ -26,12 +26,21 @@ enum VertexSubMode { VERTEX, EDGE }
 ## Mirrors LevelRoot.AxisLock without coupling this system to LevelRoot's script.
 ## Keeping these values aligned lets the editor input router pass its lock through
 ## directly when projecting a screen-space drag.
-enum DragAxisLock { NONE, X, Y, Z }
+enum DragAxisLock {
+	NONE = 0,
+	X = 1,
+	Y = 2,
+	Z = 3,
+	PLANE_YZ = 4,  # Shift+X: exclude X (move in YZ plane)
+	PLANE_XZ = 5,  # Shift+Y: exclude Y (move in XZ horizontal plane)
+	PLANE_XY = 6,  # Shift+Z: exclude Z (move in XY plane)
+}
 
 const _DRAG_EPSILON := 0.000001
 
 var root: Node3D  # LevelRoot
 var sub_mode: int = VertexSubMode.VERTEX
+var auto_merge_enabled := false
 var selected_vertices: Dictionary = {}  # {brush_id: PackedInt32Array}
 var selected_edges: Dictionary = {}  # {brush_id: Array of [int, int] pairs}
 var _hovered_vertex_idx: int = -1
@@ -808,6 +817,67 @@ func _faces_from_convex_hull(hull_verts: PackedVector3Array, original_faces: Arr
 	return result
 
 
+## Check whether X-Ray or Wireframe mode allows picking occluded vertices/edges.
+func _is_xray_or_wireframe_mode(camera: Camera3D) -> bool:
+	if camera != null and is_instance_valid(camera):
+		var vp := camera.get_viewport()
+		if vp != null and vp.debug_draw == Viewport.DEBUG_DRAW_WIREFRAME:
+			return true
+	if root != null and is_instance_valid(root):
+		if bool(root.get_meta(&"_hf_viewport_xray", false)):
+			return true
+		if bool(root.get_meta(&"_hf_viewport_wireframe", false)):
+			return true
+		if bool(root.get_meta(&"_hf_face_xray", false)):
+			return true
+	return false
+
+
+func _collect_occluder_brushes() -> Array:
+	var out: Array = []
+	if root == null or not root.has_method("_iter_pick_nodes"):
+		return out
+	var preview = root.get("preview_brush")
+	for node in root._iter_pick_nodes():
+		if not (node is Node3D) or node == preview or not is_instance_valid(node):
+			continue
+		if not (node as Node3D).is_visible_in_tree():
+			continue
+		if node.get("operation") == CSGShape3D.OPERATION_SUBTRACTION:
+			continue
+		if node.has_method("get_faces"):
+			out.append(node)
+	return out
+
+
+func _is_point_occluded(
+	camera: Camera3D, world_pos: Vector3, occluders: Array, epsilon: float = 0.035
+) -> bool:
+	if camera == null or occluders.is_empty():
+		return false
+	var ray_origin: Vector3 = (
+		camera.project_ray_origin(camera.unproject_position(world_pos))
+		if camera.projection == Camera3D.PROJECTION_ORTHOGONAL
+		else camera.global_position
+	)
+	var to_pt := world_pos - ray_origin
+	var target_dist := to_pt.length()
+	if target_dist <= epsilon:
+		return false
+	var hit: Dictionary = FaceSelector.intersect_brushes(occluders, ray_origin, to_pt / target_dist)
+	if hit.is_empty():
+		return false
+	return float(hit.get("distance", INF)) + epsilon < target_dist
+
+
+static func _closest_segment_param_2d(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var len_sq := ab.length_squared()
+	if len_sq < 0.00001:
+		return 0.5
+	return clampf((p - a).dot(ab) / len_sq, 0.0, 1.0)
+
+
 ## Find the closest vertex to screen position. Returns {brush_id, vertex_index, distance}
 ## or empty dict if none within threshold.
 func pick_vertex(camera: Camera3D, screen_pos: Vector2, threshold_px: float = 12.0) -> Dictionary:
@@ -815,6 +885,8 @@ func pick_vertex(camera: Camera3D, screen_pos: Vector2, threshold_px: float = 12
 		return {}
 	var best_dist := threshold_px
 	var best := {}
+	var allow_occluded := _is_xray_or_wireframe_mode(camera)
+	var occluders: Array = [] if allow_occluded else _collect_occluder_brushes()
 	var brushes = _get_selected_brushes()
 	for brush in brushes:
 		if not brush:
@@ -826,6 +898,8 @@ func pick_vertex(camera: Camera3D, screen_pos: Vector2, threshold_px: float = 12
 			var world_pos = world_xform * verts[i]
 			var dist := screen_distance(camera, world_pos, screen_pos)
 			if dist < best_dist:
+				if not allow_occluded and _is_point_occluded(camera, world_pos, occluders):
+					continue
 				best_dist = dist
 				best = {
 					"brush_id": brush_id,
@@ -1098,9 +1172,12 @@ func drag_to(
 			target = snap.vertex_near_screen(camera, current_screen, _drag_face_vertices.keys())
 		if target != null:
 			var lock_axis := _axis_lock_vector(axis_lock)
+			var plane_n := _plane_lock_normal(axis_lock)
 			delta = target - _drag_start_pos
 			if lock_axis != Vector3.ZERO:
 				delta = lock_axis * delta.dot(lock_axis)
+			elif plane_n != Vector3.ZERO:
+				delta -= plane_n * delta.dot(plane_n)
 		else:
 			if snap and snap.has_method("evaluate_smart_guides"):
 				var raw_target := _drag_start_pos + delta
@@ -1110,14 +1187,23 @@ func drag_to(
 				if not sg.is_empty() and sg.get("point") is Vector3:
 					smart_sg = sg
 					var lock_axis_sg := _axis_lock_vector(axis_lock)
+					var plane_n_sg := _plane_lock_normal(axis_lock)
 					delta = (sg["point"] as Vector3) - _drag_start_pos
 					if lock_axis_sg != Vector3.ZERO:
 						delta = lock_axis_sg * delta.dot(lock_axis_sg)
+					elif plane_n_sg != Vector3.ZERO:
+						delta -= plane_n_sg * delta.dot(plane_n_sg)
 			if smart_sg.is_empty():
 				var step: float = root.drag_grid_step() if root else 0.0
 				if step > 0.0:
 					var grid = root.get("grid_system")
 					delta = grid.grid_offset(delta, step) if grid else delta.snapped(Vector3.ONE * step)
+					var lock_axis_g := _axis_lock_vector(axis_lock)
+					var plane_n_g := _plane_lock_normal(axis_lock)
+					if lock_axis_g != Vector3.ZERO:
+						delta = lock_axis_g * delta.dot(lock_axis_g)
+					elif plane_n_g != Vector3.ZERO:
+						delta -= plane_n_g * delta.dot(plane_n_g)
 	# Absolute, Vector3.ZERO included, so returning to the origin or the same
 	# snap cell cannot leave a stale prior movement applied.
 	var moved := update_drag_absolute(delta)
@@ -1175,8 +1261,19 @@ static func screen_to_world_drag_delta(
 		return _invalid_drag_projection("camera_direction_unavailable")
 
 	var drag_axis := _axis_lock_vector(axis_lock)
+	var plane_lock_n := _plane_lock_normal(axis_lock)
 	var plane_normal := view_forward
-	if axis_lock != DragAxisLock.NONE:
+	if plane_lock_n != Vector3.ZERO:
+		var view_dir_p := view_forward
+		if camera.projection != Camera3D.PROJECTION_ORTHOGONAL:
+			var cam_to_anchor_p := anchor_world - camera.global_position
+			if cam_to_anchor_p.length_squared() < _DRAG_EPSILON:
+				return _invalid_drag_projection("anchor_at_camera")
+			view_dir_p = cam_to_anchor_p.normalized()
+		if absf(view_dir_p.dot(plane_lock_n)) < 0.02:
+			return _invalid_drag_projection("drag_plane_parallel_to_view")
+		plane_normal = plane_lock_n
+	elif axis_lock != DragAxisLock.NONE:
 		if drag_axis == Vector3.ZERO:
 			return _invalid_drag_projection("unknown_axis_lock")
 		var view_direction := view_forward
@@ -1202,7 +1299,9 @@ static func screen_to_world_drag_delta(
 		return _invalid_drag_projection("drag_plane_parallel_to_view")
 
 	var world_delta: Vector3 = current_world - start_world
-	if axis_lock != DragAxisLock.NONE:
+	if plane_lock_n != Vector3.ZERO:
+		world_delta -= plane_lock_n * world_delta.dot(plane_lock_n)
+	elif axis_lock != DragAxisLock.NONE:
 		world_delta = drag_axis * world_delta.dot(drag_axis)
 	return {"valid": true, "delta": world_delta, "reason": ""}
 
@@ -1228,6 +1327,11 @@ func end_drag() -> Dictionary:
 				continue
 			numbering[brush_id] = _drag_start_vertices(brush_id)
 			moves[brush_id] = _drag_moves(brush_id, brush)
+			if auto_merge_enabled:
+				_weld_coincident_vertices_in_brush(brush)
+				if brush.faces.size() < 4:
+					refusal = "would leave the brush without a closed solid"
+					break
 			planarize_faces(brush)
 			refusal = check_solid(brush)
 			if not refusal.is_empty():
@@ -1268,6 +1372,84 @@ func cancel_drag() -> void:
 
 func is_dragging() -> bool:
 	return _drag_active
+
+
+func get_drag_anchor() -> Vector3:
+	return _drag_start_pos
+
+
+func get_drag_last_delta() -> Vector3:
+	return _drag_last_world_delta
+
+
+func get_selection_centroid() -> Vector3:
+	var positions := get_selected_world_positions()
+	if positions.is_empty():
+		return Vector3.ZERO
+	var sum := Vector3.ZERO
+	for p in positions:
+		sum += p
+	return sum / float(positions.size())
+
+
+## Preview moving the named local corners `{brush_id: PackedVector3Array}` by
+## `world_delta` without touching `_pre_drag_faces`. Callers (such as
+## `HFExtrudeTool`) restore the brushes' initial states before each step.
+func apply_corners_offset_preview(corners: Dictionary, world_delta: Vector3) -> Dictionary:
+	if corners.is_empty() or world_delta.is_zero_approx():
+		return {"ok": true, "reason": ""}
+	if not world_delta.is_finite():
+		return {"ok": false, "reason": "invalid offset"}
+	for check_id in corners:
+		var check_brush = _find_brush(str(check_id))
+		if check_brush != null and brush_has_blend_paint(check_brush):
+			return {"ok": false, "reason": HFTranslationType.t(BLEND_LOCK_MSG)}
+	var touched: Array = []
+	for brush_id in corners:
+		var brush = _find_brush(str(brush_id))
+		if not brush or not brush.get("faces"):
+			continue
+		var basis: Basis = brush.global_transform.basis
+		if absf(basis.determinant()) < _DRAG_EPSILON:
+			continue
+		var local_delta: Vector3 = basis.inverse() * world_delta
+		var target_positions: Dictionary = {}
+		for local in corners[brush_id]:
+			target_positions[_vertex_key(local)] = local + local_delta
+		if target_positions.is_empty():
+			continue
+		if _would_collapse(get_brush_vertices(brush), target_positions):
+			return {"ok": false, "reason": "two vertices of a brush would land on one point"}
+		for face in brush.faces:
+			if face == null:
+				continue
+			var changed := false
+			var new_verts := PackedVector3Array()
+			for v in face.local_verts:
+				var k := _vertex_key(v)
+				if target_positions.has(k):
+					new_verts.append(target_positions[k])
+					changed = true
+				else:
+					new_verts.append(v)
+			if changed:
+				face.local_verts = new_verts
+				face.ensure_geometry()
+		touched.append(brush)
+	for brush in touched:
+		planarize_faces(brush)
+		var refusal := check_solid(brush)
+		if not refusal.is_empty():
+			if not refusal.contains("displacement") and not _brush_has_blend_displacement(brush):
+				if _apply_convex_hull_to_brush(brush):
+					refusal = check_solid(brush)
+			elif _brush_has_blend_displacement(brush):
+				refusal = HFTranslationType.t(BLEND_LOCK_MSG)
+		if not refusal.is_empty():
+			return {"ok": false, "reason": refusal}
+	for brush in touched:
+		_commit_geometry(brush)
+	return {"ok": true, "reason": ""}
 
 
 ## Get total number of selected vertices across all brushes.
@@ -1370,6 +1552,8 @@ func pick_edge(camera: Camera3D, screen_pos: Vector2, threshold_px: float = 15.0
 		return {}
 	var best_dist := threshold_px
 	var best := {}
+	var allow_occluded := _is_xray_or_wireframe_mode(camera)
+	var occluders: Array = [] if allow_occluded else _collect_occluder_brushes()
 	var brushes = _get_selected_brushes()
 	for brush in brushes:
 		if not brush:
@@ -1381,12 +1565,17 @@ func pick_edge(camera: Camera3D, screen_pos: Vector2, threshold_px: float = 15.0
 		for edge in edges:
 			var wa: Vector3 = xform * verts[edge[0]]
 			var wb: Vector3 = xform * verts[edge[1]]
-			if camera.is_position_behind(wa) and camera.is_position_behind(wb):
+			if camera.is_position_behind(wa) or camera.is_position_behind(wb):
 				continue
 			var sa: Vector2 = camera.unproject_position(wa)
 			var sb: Vector2 = camera.unproject_position(wb)
 			var dist := _point_to_segment_dist_2d(screen_pos, sa, sb)
 			if dist < best_dist:
+				if not allow_occluded:
+					var t_2d := _closest_segment_param_2d(screen_pos, sa, sb)
+					var sample_pt := wa.lerp(wb, clampf(t_2d, 0.05, 0.95))
+					if _is_point_occluded(camera, sample_pt, occluders):
+						continue
 				best_dist = dist
 				best = {
 					"brush_id": brush_id,
@@ -1517,32 +1706,134 @@ static func _rotated_to_a_corner(verts: PackedVector3Array) -> PackedVector3Arra
 	return verts
 
 
-## Merge selected vertices in a brush to their centroid. Returns true on success.
+## Merge selected vertices in a brush to their centroid, first, or last vertex.
 func merge_vertices(brush_id: String, vert_indices: PackedInt32Array) -> bool:
+	return merge_vertices_mode(brush_id, vert_indices, "center")
+
+
+func merge_vertices_mode(
+	brush_id: String, vert_indices: PackedInt32Array, mode: String = "center"
+) -> bool:
 	if vert_indices.size() < 2:
 		return false
 	var brush = _find_brush(brush_id)
 	if not brush or not brush.get("faces"):
 		return false
 	var verts := get_brush_vertices(brush)
-	# Compute centroid
 	var centroid := Vector3.ZERO
 	var merge_keys: Dictionary = {}
-	var valid_count := 0
+	var valid_indices: Array[int] = []
 	for vi in vert_indices:
 		if vi < 0 or vi >= verts.size():
 			continue
 		centroid += verts[vi]
 		merge_keys[_vertex_key(verts[vi])] = true
-		valid_count += 1
-	if valid_count == 0:
+		valid_indices.append(int(vi))
+	if valid_indices.size() < 2:
 		return false
-	centroid /= float(valid_count)
-	# Capture snapshot
+	var target_pos: Vector3 = centroid / float(valid_indices.size())
+	if mode == "first":
+		target_pos = verts[valid_indices[0]]
+	elif mode == "last":
+		target_pos = verts[valid_indices[valid_indices.size() - 1]]
 	_capture_face_snapshots_for([brush_id])
-	# Replace all merge-target vertices with centroid in all faces
+	var target_key: String = _vertex_key(target_pos)
+	var key_map: Dictionary = {}
+	for k in merge_keys:
+		key_map[k] = target_pos
+	if not _rewrite_and_validate_merge(brush, key_map, target_key):
+		_restore_face_snapshots()
+		return false
+	var moves: Dictionary = {}
+	for key in merge_keys:
+		moves[key] = target_pos
+	_renumber_selection(brush_id, verts, moves)
+	return true
+
+
+## Merge two selected edges pair-by-pair (non-crossing shortest match) into one
+## edge — turning parallel edges on a box cleanly into a 5-face wedge prism.
+## Modes: "last", "first", "center", or "collapse" (all 4 verts to centroid).
+func merge_two_edges(
+	brush_id: String, edge_a: Array, edge_b: Array, mode: String = "last"
+) -> bool:
+	if edge_a.size() < 2 or edge_b.size() < 2:
+		return false
+	var brush = _find_brush(brush_id)
+	if not brush or not brush.get("faces"):
+		return false
+	if brush_has_blend_paint(brush):
+		_say(HFTranslationType.t(BLEND_LOCK_MSG))
+		return false
+	var verts := get_brush_vertices(brush)
+	var a0 := int(edge_a[0])
+	var a1 := int(edge_a[1])
+	var b0 := int(edge_b[0])
+	var b1 := int(edge_b[1])
+	if (
+		a0 < 0 or a0 >= verts.size() or a1 < 0 or a1 >= verts.size()
+		or b0 < 0 or b0 >= verts.size() or b1 < 0 or b1 >= verts.size()
+	):
+		return false
+	if mode == "collapse":
+		var all_idx := PackedInt32Array()
+		for idx in [a0, a1, b0, b1]:
+			if not all_idx.has(idx):
+				all_idx.append(idx)
+		return merge_vertices_mode(brush_id, all_idx, "center")
+	var shared: Array[int] = []
+	for ia in [a0, a1]:
+		if ia == b0 or ia == b1:
+			shared.append(ia)
+	if shared.size() == 2:
+		return false
+	if shared.size() == 1:
+		var ua := a1 if a0 == shared[0] else a0
+		var ub := b1 if b0 == shared[0] else b0
+		var pair_idx := PackedInt32Array([ua, ub])
+		return merge_vertices_mode(brush_id, pair_idx, mode)
+	var va0: Vector3 = verts[a0]
+	var va1: Vector3 = verts[a1]
+	var vb0: Vector3 = verts[b0]
+	var vb1: Vector3 = verts[b1]
+	# Pick non-crossing pairing by comparing total pair distance
+	var d_straight := va0.distance_to(vb0) + va1.distance_to(vb1)
+	var d_crossed := va0.distance_to(vb1) + va1.distance_to(vb0)
+	if d_crossed < d_straight:
+		var tmp_v := vb0
+		vb0 = vb1
+		vb1 = tmp_v
+	var t0: Vector3
+	var t1: Vector3
+	match mode:
+		"first":
+			t0 = va0
+			t1 = va1
+		"center":
+			t0 = (va0 + vb0) * 0.5
+			t1 = (va1 + vb1) * 0.5
+		_:
+			t0 = vb0
+			t1 = vb1
+	_capture_face_snapshots_for([brush_id])
+	var key_map: Dictionary = {
+		_vertex_key(va0): t0,
+		_vertex_key(vb0): t0,
+		_vertex_key(va1): t1,
+		_vertex_key(vb1): t1,
+	}
+	if not _rewrite_and_validate_merge(brush, key_map, ""):
+		_restore_face_snapshots()
+		return false
+	var moves: Dictionary = key_map.duplicate()
+	_renumber_selection(brush_id, verts, moves)
+	return true
+
+
+func _rewrite_and_validate_merge(
+	brush: Node3D, key_map: Dictionary, _unused_key: String
+) -> bool:
 	var faces: Array = brush.faces
-	var centroid_key: String = _vertex_key(centroid)
 	var faces_to_remove: Array = []
 	for fi in range(faces.size()):
 		var face = faces[fi]
@@ -1552,47 +1843,171 @@ func merge_vertices(brush_id: String, vert_indices: PackedInt32Array) -> bool:
 		var seen_keys: Dictionary = {}
 		for v in face.local_verts:
 			var k: String = _vertex_key(v)
-			var out_v: Vector3
-			if merge_keys.has(k):
-				out_v = centroid
-				k = centroid_key
-			else:
-				out_v = v
-			# Deduplicate consecutive vertices
-			if not seen_keys.has(k):
-				seen_keys[k] = true
+			var out_v: Vector3 = key_map.get(k, v)
+			var out_k: String = _vertex_key(out_v)
+			if not seen_keys.has(out_k):
+				seen_keys[out_k] = true
 				new_verts.append(out_v)
-		if new_verts.size() < 3:
+		if new_verts.size() < 3 or _poly_area(new_verts) < 1e-5:
 			faces_to_remove.append(fi)
 		else:
 			face.local_verts = new_verts
 			face.ensure_geometry()
-	# Remove degenerate faces (reverse order)
 	for i in range(faces_to_remove.size() - 1, -1, -1):
 		faces.remove_at(faces_to_remove[i])
-	# Fewer than four faces is not a closed solid. `validate_convexity()` allows
-	# it — `faces.size() < 4` returns true there so a genuinely degenerate
-	# intermediate can pass — which meant merging every vertex of a box removed
-	# all six faces and was accepted. The brush stayed live, selectable, counted
-	# and saved, with no vertex left to move it back and nothing drawn to find
-	# it by.
 	if faces.size() < 4:
-		_restore_face_snapshots()
 		_say("Merge rejected: would leave the brush without a closed solid")
 		return false
-	# Validate
 	planarize_faces(brush)
 	var merge_reason: String = check_solid(brush)
 	if not merge_reason.is_empty():
-		_restore_face_snapshots()
+		if not merge_reason.contains("displacement") and not _brush_has_blend_displacement(brush):
+			if _apply_convex_hull_to_brush(brush):
+				merge_reason = check_solid(brush)
+		elif _brush_has_blend_displacement(brush):
+			merge_reason = HFTranslationType.t(BLEND_LOCK_MSG)
+	if not merge_reason.is_empty():
 		_say(HFTranslationType.t("Merge rejected: {reason}").format({"reason": merge_reason}))
 		return false
 	_commit_geometry(brush)
-	var moves: Dictionary = {}
-	for key in merge_keys:
-		moves[key] = centroid
-	_renumber_selection(brush_id, verts, moves)
 	return true
+
+
+static func _poly_area(pts: PackedVector3Array) -> float:
+	if pts.size() < 3:
+		return 0.0
+	var area_vec := Vector3.ZERO
+	var p0 := pts[0]
+	for i in range(1, pts.size() - 1):
+		area_vec += (pts[i] - p0).cross(pts[i + 1] - p0)
+	return area_vec.length() * 0.5
+
+
+func _weld_coincident_vertices_in_brush(brush: Node3D, threshold: float = 0.005) -> bool:
+	if brush == null or not brush.get("faces") or brush.faces.is_empty():
+		return false
+	var verts := get_brush_vertices(brush)
+	if verts.size() < 2:
+		return false
+	var parent := PackedInt32Array()
+	parent.resize(verts.size())
+	for i in range(verts.size()):
+		parent[i] = i
+	var find_root := func(x: int) -> int:
+		var r := x
+		while parent[r] != r:
+			r = parent[r]
+		var c := x
+		while parent[c] != r:
+			var nx := parent[c]
+			parent[c] = r
+			c = nx
+		return r
+	var thr_sq := threshold * threshold
+	var any_pair := false
+	for i in range(verts.size()):
+		for j in range(i + 1, verts.size()):
+			if verts[i].distance_squared_to(verts[j]) <= thr_sq:
+				var ri: int = find_root.call(i)
+				var rj: int = find_root.call(j)
+				if ri != rj:
+					parent[rj] = ri
+					any_pair = true
+	var key_map: Dictionary = {}
+	if any_pair:
+		var groups: Dictionary = {}
+		for i in range(verts.size()):
+			var r: int = find_root.call(i)
+			if not groups.has(r):
+				groups[r] = []
+			(groups[r] as Array).append(i)
+		for g in groups.values():
+			var arr: Array = g
+			if arr.size() < 2:
+				continue
+			var avg := Vector3.ZERO
+			for idx in arr:
+				avg += verts[int(idx)]
+			avg /= float(arr.size())
+			for idx in arr:
+				key_map[_vertex_key(verts[int(idx)])] = avg
+	var faces: Array = brush.faces
+	var faces_to_remove: Array = []
+	for fi in range(faces.size()):
+		var face = faces[fi]
+		if face == null:
+			continue
+		var new_verts := PackedVector3Array()
+		var seen_keys: Dictionary = {}
+		for v in face.local_verts:
+			var k := _vertex_key(v)
+			var out_v: Vector3 = key_map.get(k, v)
+			var out_k := _vertex_key(out_v)
+			if not seen_keys.has(out_k):
+				seen_keys[out_k] = true
+				new_verts.append(out_v)
+		if new_verts.size() < 3 or _poly_area(new_verts) < 1e-5:
+			faces_to_remove.append(fi)
+		else:
+			face.local_verts = new_verts
+			face.ensure_geometry()
+	for i in range(faces_to_remove.size() - 1, -1, -1):
+		faces.remove_at(faces_to_remove[i])
+	return not key_map.is_empty() or not faces_to_remove.is_empty()
+
+
+## Flatten all selected vertices to a shared world coordinate on `axis` (0=X,1=Y,2=Z).
+func flatten_selected_axis(axis: int, target_mode: String = "avg") -> Dictionary:
+	if axis < 0 or axis > 2 or selected_vertices.is_empty():
+		return {}
+	var world_pts := get_selected_world_positions()
+	if world_pts.size() < 2:
+		_say(HFTranslationType.t("Flatten: select at least 2 vertices or an edge"))
+		return {}
+	var target_val: float = world_pts[0][axis]
+	if target_mode == "min":
+		for p in world_pts:
+			target_val = minf(target_val, p[axis])
+	elif target_mode == "max":
+		for p in world_pts:
+			target_val = maxf(target_val, p[axis])
+	else:
+		var s := 0.0
+		for p in world_pts:
+			s += p[axis]
+		target_val = s / float(world_pts.size())
+	var targets: Dictionary = {}
+	for brush_id in selected_vertices:
+		var brush = _find_brush(brush_id)
+		if not brush or not brush.get("faces"):
+			continue
+		if brush_has_blend_paint(brush):
+			_say(HFTranslationType.t(BLEND_LOCK_MSG))
+			return {}
+		var xform: Transform3D = brush.global_transform
+		if absf(xform.basis.determinant()) < _DRAG_EPSILON:
+			continue
+		var inv_xf := xform.affine_inverse()
+		var verts := get_brush_vertices(brush)
+		var tmap: Dictionary = {}
+		for vi in selected_vertices[brush_id]:
+			if vi < 0 or vi >= verts.size():
+				continue
+			var wp: Vector3 = xform * verts[vi]
+			var next_w := wp
+			next_w[axis] = target_val
+			var next_l := inv_xf * next_w
+			if not next_l.is_equal_approx(verts[vi]):
+				tmap[_vertex_key(verts[vi])] = next_l
+		if not tmap.is_empty():
+			targets[brush_id] = tmap
+	if targets.is_empty():
+		return {}
+	_capture_face_snapshots_for(targets.keys())
+	if not _move_to_targets(targets, "Flatten rejected"):
+		_pre_drag_faces.clear()
+		return {}
+	return get_pre_op_snapshots()
 
 
 ## Get edge world positions for all selected brushes (for overlay rendering).
@@ -1894,6 +2309,15 @@ func dissolve_selected() -> Dictionary:
 				plans[brush_id] = rebuilt
 		if plans.is_empty():
 			if not saw_blend_lock:
+				# Smart Ctrl+X: when exactly 2 edges on one brush are selected,
+				# merge the 2nd edge onto the 1st edge (Blender-style collapse).
+				if selected_edges.size() == 1:
+					var only_bid: String = str(selected_edges.keys()[0])
+					var only_edges: Array = selected_edges[only_bid]
+					if only_edges.size() == 2:
+						if merge_two_edges(only_bid, only_edges[0], only_edges[1], "first"):
+							return get_pre_op_snapshots()
+						return {}
 				_say(HFTranslationType.t("Dissolve rejected: selected edges are not between coplanar faces"))
 			return {}
 		return _apply_hull_plans(plans)
@@ -1901,6 +2325,17 @@ func dissolve_selected() -> Dictionary:
 	if selected_vertices.is_empty():
 		_say(HFTranslationType.t("Select vertices or edges to dissolve"))
 		return {}
+
+	# Smart Ctrl+X: when exactly 2 vertices on one brush are selected, merge to first vertex.
+	if selected_vertices.size() == 1:
+		var only_v_bid: String = str(selected_vertices.keys()[0])
+		var only_v_arr: PackedInt32Array = selected_vertices[only_v_bid]
+		if only_v_arr.size() == 2:
+			var only_v_brush = _find_brush(only_v_bid)
+			if only_v_brush != null and not brush_has_blend_paint(only_v_brush):
+				if merge_vertices_mode(only_v_bid, only_v_arr, "first"):
+					return get_pre_op_snapshots()
+				return {}
 
 	var saw_v_blend_lock := false
 	for brush_id in selected_vertices:
@@ -2227,6 +2662,40 @@ static func _axis_lock_vector(axis_lock: int) -> Vector3:
 			return Vector3.BACK
 		_:
 			return Vector3.ZERO
+
+
+static func _plane_lock_normal(axis_lock: int) -> Vector3:
+	match axis_lock:
+		DragAxisLock.PLANE_YZ:
+			return Vector3.RIGHT
+		DragAxisLock.PLANE_XZ:
+			return Vector3.UP
+		DragAxisLock.PLANE_XY:
+			return Vector3.BACK
+		_:
+			return Vector3.ZERO
+
+
+static func is_plane_lock(axis_lock: int) -> bool:
+	return axis_lock == DragAxisLock.PLANE_YZ or axis_lock == DragAxisLock.PLANE_XZ or axis_lock == DragAxisLock.PLANE_XY
+
+
+static func axis_lock_label(axis_lock: int) -> String:
+	match axis_lock:
+		DragAxisLock.X:
+			return "X"
+		DragAxisLock.Y:
+			return "Y"
+		DragAxisLock.Z:
+			return "Z"
+		DragAxisLock.PLANE_YZ:
+			return "YZ"
+		DragAxisLock.PLANE_XZ:
+			return "XZ"
+		DragAxisLock.PLANE_XY:
+			return "XY"
+		_:
+			return ""
 
 
 static func _screen_ray_plane_intersection(

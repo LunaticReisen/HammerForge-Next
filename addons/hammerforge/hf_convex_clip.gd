@@ -347,16 +347,33 @@ static func split(faces: Array, plane: Plane, epsilon: float = DEFAULT_EPSILON) 
 		return {"front": copies, "back": [], "cut": PackedVector3Array(), "origins": whole}
 
 	var ring := cap_polygon(cut_points, -plane.normal, epsilon)
-	if ring.size() >= 3:
-		var template: FaceData = _nearest_face(faces, -plane.normal)
-		# The two caps are the same ring seen from opposite sides, so one is the
-		# reverse of the other. Front looks back down the plane normal; back looks
-		# along it.
-		front.append(_cap_face(template, ring, -plane.normal))
-		var reversed_ring := PackedVector3Array()
+	if ring.size() < 3:
+		# A separating plane must produce a valid closed cap ring; abort rather than
+		# emitting hollow open-faced brushes.
+		return empty
+	var cap_area := 0.0
+	for i in range(1, ring.size() - 1):
+		cap_area += (ring[i] - ring[0]).cross(ring[i + 1] - ring[0]).length() * 0.5
+	if cap_area <= 0.000001:
+		return empty
+	var front_cap_normal := -plane.normal.normalized()
+	var back_cap_normal := plane.normal.normalized()
+	# HammerForge winds faces clockwise seen from outside, so (v2-v0)x(v1-v0) points outward.
+	var ring_outward := (ring[2] - ring[0]).cross(ring[1] - ring[0])
+	if ring_outward.length_squared() > 1e-12 and ring_outward.dot(front_cap_normal) < 0.0:
+		var flipped := PackedVector3Array()
 		for i in range(ring.size() - 1, -1, -1):
-			reversed_ring.append(ring[i])
-		back.append(_cap_face(_nearest_face(faces, plane.normal), reversed_ring, plane.normal))
+			flipped.append(ring[i])
+		ring = flipped
+	var template: FaceData = _nearest_face(faces, front_cap_normal)
+	# The two caps are the same ring seen from opposite sides, so one is the
+	# reverse of the other. Front looks back down the plane normal; back looks
+	# along it.
+	front.append(_cap_face(template, ring, front_cap_normal))
+	var reversed_ring := PackedVector3Array()
+	for i in range(ring.size() - 1, -1, -1):
+		reversed_ring.append(ring[i])
+	back.append(_cap_face(_nearest_face(faces, back_cap_normal), reversed_ring, back_cap_normal))
 
 	if front.size() < MIN_SOLID_FACES:
 		front = []

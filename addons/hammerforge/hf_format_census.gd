@@ -385,6 +385,6 @@ static func _floor_paint(root: Node) -> int:
 		return 0
 	var many := 0
 	for layer in layers.layers:
-		if layer != null and not layer.get_chunk_ids().is_empty():
+		if layer != null and layer.has_method("get_chunk_ids") and not layer.get_chunk_ids().is_empty():
 			many += 1
 	return many

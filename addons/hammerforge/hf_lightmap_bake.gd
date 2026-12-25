@@ -146,9 +146,22 @@ static func scene_warnings(scene_root: Node) -> PackedStringArray:
 	return warnings
 
 
+static func ensure_baked_geometry_visible(scene_root: Node) -> int:
+	if scene_root == null:
+		return 0
+	var count := 0
+	for node in scene_root.find_children("BakedGeometry", "Node3D", true, false):
+		var n3 := node as Node3D
+		if n3 != null and is_instance_valid(n3):
+			n3.visible = true
+			count += 1
+	return count
+
+
 static func trigger_editor_bake(tree: SceneTree, lgi: LightmapGI) -> bool:
 	if tree == null or lgi == null or not is_instance_valid(lgi):
 		return false
+	ensure_baked_geometry_visible(EditorInterface.get_edited_scene_root())
 	var sel := EditorInterface.get_selection()
 	if sel:
 		sel.clear()

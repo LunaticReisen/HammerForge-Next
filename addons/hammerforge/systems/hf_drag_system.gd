@@ -157,7 +157,7 @@ func update_drag(camera: Camera3D, mouse_pos: Vector2) -> void:
 			input_state.alt_pressed
 		)
 	elif input_state.is_drag_height():
-		if not input_state.has_numeric_override():
+		if not input_state.has_numeric_override() and not (input_state.drag_operation == CSGShape3D.OPERATION_SUBTRACTION and input_state.drag_cut_through):
 			input_state.drag_height = _height_from_mouse(
 				mouse_pos,
 				input_state.height_stage_start_mouse,
@@ -173,7 +173,10 @@ func update_drag(camera: Camera3D, mouse_pos: Vector2) -> void:
 					n_dir = dframe.basis.y.normalized()
 					top_world = dframe * Vector3(base_mid.x, input_state.drag_height, base_mid.z)
 				snap_sys.set_smart_guide_context(
-					true, input_state.drag_frame if input_state.drag_on_face else Transform3D.IDENTITY, null
+					true,
+					input_state.drag_frame if input_state.drag_on_face else Transform3D.IDENTITY,
+					null,
+					_drag_smart_guide_restrict_ids()
 				)
 				var hsg: Dictionary = snap_sys.evaluate_height_smart_guide(top_world, n_dir, [])
 				if not hsg.is_empty() and hsg.get("point") is Vector3:
@@ -575,7 +578,12 @@ func _snap_on_face(world: Vector3) -> Vector3:
 	if input_state.drag_on_face:
 		var snap_ref = root.get("snap_system")
 		if snap_ref != null and snap_ref.has_method("set_smart_guide_context"):
-			snap_ref.set_smart_guide_context(true, input_state.drag_frame, input_state.drag_frame * input_state.drag_origin)
+			snap_ref.set_smart_guide_context(
+				true,
+				input_state.drag_frame,
+				input_state.drag_frame * input_state.drag_origin,
+				_drag_smart_guide_restrict_ids()
+			)
 	if axis >= 0:
 		var on_grid: Vector3 = root._snap_drag_point(world)
 		on_grid[axis] = frame.origin[axis]
@@ -622,6 +630,18 @@ func _ensure_preview(shape: int, operation: int, size_default: Vector3, sides: i
 		var needs_replace = root.preview_brush.shape != preview_shape
 		if not needs_replace:
 			root.preview_brush.sides = sides
+			var want_parent: Node = (
+				root.pending_node
+				if (operation == CSGShape3D.OPERATION_SUBTRACTION and root.pending_node != null)
+				else root.draft_brushes_node
+			)
+			if want_parent != null and root.preview_brush.get_parent() != want_parent:
+				var saved_xf: Transform3D = root.preview_brush.global_transform if root.preview_brush.is_inside_tree() else root.preview_brush.transform
+				if root.preview_brush.get_parent() != null:
+					root.preview_brush.get_parent().remove_child(root.preview_brush)
+				want_parent.add_child(root.preview_brush)
+				if root.preview_brush.is_inside_tree():
+					root.preview_brush.global_transform = saved_xf
 			if operation == CSGShape3D.OPERATION_SUBTRACTION:
 				root.preview_brush.operation = CSGShape3D.OPERATION_SUBTRACTION
 				root._apply_brush_material(root.preview_brush, root._make_pending_cut_material())
@@ -657,11 +677,12 @@ func _compute_cut_through_depth(brush: Node, frame: Variant, world_origin: Vecto
 					if face == null:
 						continue
 					face.ensure_geometry()
-					for v in face.vertices:
-						var world_v: Vector3 = xform * (v as Vector3)
-						var local_v: Vector3 = inv * world_v
-						min_y = minf(min_y, local_v.y)
-						found_vert = true
+					if not face.local_verts.is_empty():
+						for v in face.local_verts:
+							var world_v: Vector3 = xform * (v as Vector3)
+							var local_v: Vector3 = inv * world_v
+							min_y = minf(min_y, local_v.y)
+							found_vert = true
 			if not found_vert:
 				var half := draft.size * 0.5
 				for sx in [-1.0, 1.0]:
@@ -678,10 +699,11 @@ func _compute_cut_through_depth(brush: Node, frame: Variant, world_origin: Vecto
 				if face == null:
 					continue
 				face.ensure_geometry()
-				for v in face.vertices:
-					var world_v: Vector3 = xform * (v as Vector3)
-					min_world_y = minf(min_world_y, world_v.y)
-					found_world = true
+				if not face.local_verts.is_empty():
+					for v in face.local_verts:
+						var world_v: Vector3 = xform * (v as Vector3)
+						min_world_y = minf(min_world_y, world_v.y)
+						found_world = true
 		if not found_world:
 			var half_w := draft.size * 0.5
 			for sx in [-1.0, 1.0]:
@@ -713,6 +735,66 @@ func toggle_drag_cut_through() -> bool:
 	else:
 		var step_h: float = root.grid_snap if root.grid_snap > 0.0 else input_state.drag_size_default.y
 		input_state.drag_height = -step_h if (input_state.drag_on_face and not _frame_from_grid) else step_h
+	sync_drag_grid_visual()
+	_update_preview(
+		input_state.drag_origin,
+		input_state.drag_end,
+		input_state.drag_height,
+		input_state.drag_shape,
+		input_state.drag_size_default,
+		_current_axis_lock(),
+		input_state.shift_pressed,
+		input_state.alt_pressed
+	)
+	return true
+
+
+func set_drag_operation(new_op: int) -> bool:
+	if not input_state.is_dragging() or input_state.drag_operation == new_op:
+		return false
+	input_state.drag_operation = new_op
+	var step_h: float = root.grid_snap if root.grid_snap > 0.0 else input_state.drag_size_default.y
+	if new_op != CSGShape3D.OPERATION_SUBTRACTION:
+		if input_state.drag_cut_through:
+			input_state.drag_cut_through = false
+			input_state.drag_height = step_h if input_state.is_drag_base() else absf(input_state.drag_height)
+		elif input_state.is_drag_base() and input_state.drag_on_face and not _frame_from_grid:
+			input_state.drag_height = absf(input_state.drag_height)
+	else:
+		if input_state.drag_cut_through_depth <= 0.0:
+			var ct_origin_op: Vector3 = (
+				(input_state.drag_frame * input_state.drag_origin)
+				if input_state.drag_on_face
+				else input_state.drag_origin
+			)
+			input_state.drag_cut_through_depth = _compute_cut_through_depth(
+				input_state.drag_source_brush,
+				input_state.drag_frame if input_state.drag_on_face else null,
+				ct_origin_op
+			)
+		if input_state.is_drag_base() and input_state.drag_on_face and not _frame_from_grid:
+			input_state.drag_height = -absf(input_state.drag_height)
+	if root.preview_brush and is_instance_valid(root.preview_brush):
+		var want_parent: Node = (
+			root.pending_node
+			if (new_op == CSGShape3D.OPERATION_SUBTRACTION and root.pending_node != null)
+			else root.draft_brushes_node
+		)
+		if want_parent != null and root.preview_brush.get_parent() != want_parent:
+			var saved_xf: Transform3D = root.preview_brush.global_transform if root.preview_brush.is_inside_tree() else root.preview_brush.transform
+			if root.preview_brush.get_parent() != null:
+				root.preview_brush.get_parent().remove_child(root.preview_brush)
+			want_parent.add_child(root.preview_brush)
+			if root.preview_brush.is_inside_tree():
+				root.preview_brush.global_transform = saved_xf
+		root.preview_brush.operation = new_op
+		if new_op == CSGShape3D.OPERATION_SUBTRACTION:
+			root._apply_brush_material(root.preview_brush, root._make_pending_cut_material())
+		else:
+			root._apply_brush_material(root.preview_brush, root._make_brush_material(new_op))
+	var snap_sys = root.get("snap_system") if root != null else null
+	if snap_sys != null and "smart_guide_restrict_brush_ids" in snap_sys:
+		snap_sys.smart_guide_restrict_brush_ids = _drag_smart_guide_restrict_ids()
 	sync_drag_grid_visual()
 	_update_preview(
 		input_state.drag_origin,
@@ -889,6 +971,21 @@ func _clear_preview() -> void:
 			_preview_origin_dot.get_parent().remove_child(_preview_origin_dot)
 		_preview_origin_dot.queue_free()
 	_preview_origin_dot = null
+	var snap_clr = root.get("snap_system") if root != null else null
+	if snap_clr != null and "smart_guide_restrict_brush_ids" in snap_clr:
+		snap_clr.smart_guide_restrict_brush_ids.clear()
+
+
+func _drag_smart_guide_restrict_ids() -> Array[String]:
+	if (
+		input_state.drag_source_brush != null
+		and is_instance_valid(input_state.drag_source_brush)
+		and (input_state.drag_operation == CSGShape3D.OPERATION_SUBTRACTION or input_state.drag_on_face)
+	):
+		var bid := str(input_state.drag_source_brush.get("brush_id"))
+		if bid != "":
+			return [bid]
+	return []
 
 
 # ---------------------------------------------------------------------------

@@ -10583,8 +10583,8 @@ msgstr "UV"
 msgid "Cut-Through"
 msgstr "穿透"
 
-msgid "Cut-Through (Shift+Z)"
-msgstr "穿透当前物体 (Shift+Z)"
+msgid "Cut-Through (T)"
+msgstr "穿透当前物体 (T)"
 
 msgid "Dot grid always follows cursor"
 msgstr "点阵网格常驻跟随光标"
@@ -10822,3 +10822,1045 @@ msgstr "融并被拒：{brush} 将被压平"
 
 msgid "Dissolve rejected: finish the drag first"
 msgstr "融并被拒：请先结束当前拖拽"
+
+msgid "Knife"
+msgstr "切刀"
+
+msgid "Knife Cut"
+msgstr "自由切刀"
+
+msgid "Knife Cut ({knife_tool})"
+msgstr "自由切刀（{knife_tool}）"
+
+msgid "Loop Cut — hover edge preview, wheel for count ({loop_cut})"
+msgstr "环切——悬停边预览、滚轮调切数（{loop_cut}）"
+
+msgid "Select edge(s) in Edge mode (2) first to Bevel"
+msgstr "请先在边模式（2）下选择边再倒角"
+
+msgid "Select valid edge(s) shared by 2 faces to Bevel"
+msgstr "请选择由 2 个面共享的有效边进行倒角"
+
+msgid "Beveled {count} edge(s) (r={radius}, {segs} segs)"
+msgstr "已倒角 {count} 条边（半径 {radius}，{segs} 段）"
+
+msgid "Loop Cut: {count} cut(s)"
+msgstr "已环切 {count} 刀"
+
+msgid "Knife: click points on the same brush"
+msgstr "切刀：请在同一个笔刷上点击切点"
+
+msgid "Knife: place at least 2 points"
+msgstr "切刀：至少需要放置 2 个点"
+
+msgid "Knife cut applied"
+msgstr "已完成切刀切面"
+
+msgid "Knife cut through applied"
+msgstr "已完成切刀穿透切分"
+
+msgid "Knife cut missed brush"
+msgstr "切刀未命中笔刷"
+
+msgid "Knife points are too close"
+msgstr "切刀切点距离过近"
+
+msgid "Surface"
+msgstr "表面"
+
+msgid "Through"
+msgstr "穿透"
+
+msgid "Toggle Viewport X-Ray (Alt+Z)"
+msgstr "切换视口半透明透视 (Alt+Z)"
+
+msgid "Toggle Viewport Wireframe (Shift+Z)"
+msgstr "切换视口线框模式 (Shift+Z)"
+
+msgid "Viewport Shading"
+msgstr "视口着色模式"
+
+msgid "Viewport Shading — X-Ray (Alt+Z) / Wireframe (Shift+Z)"
+msgstr "视口着色模式 — 透视 (Alt+Z) / 线框 (Shift+Z)"
+
+msgid "X-Ray rendering mode"
+msgstr "透视渲染模式"
+
+msgid "Smooth (Dual-Pass)"
+msgstr "丝滑（双 Pass 混合）"
+
+msgid "Anti-Flip (Alpha Hash)"
+msgstr "抗翻面（Alpha Hash）"
+
+msgid "Smooth: clean dual-pass back+front blend. Anti-Flip: pixel-accurate Alpha Hash (zero overlap popping, subtle dither)."
+msgstr "丝滑：双 Pass 先背面后正面混合，无颗粒感。抗翻面：像素级 Alpha Hash，重叠笔刷零翻面，近看略有网点。"
+
+msgid "X-Ray opacity"
+msgstr "透视不透明度"
+
+msgid "Surface opacity when Viewport X-Ray (Alt+Z) is enabled."
+msgstr "开启视口半透明透视 (Alt+Z) 时的表面不透明度。"
+
+msgid "Solid"
+msgstr "实体"
+
+msgid "X-Ray"
+msgstr "透视"
+
+msgid "Wire"
+msgstr "线框"
+
+msgid "Viewport X-Ray ON (Dual-Pass)"
+msgstr "已开启视口透视（双 Pass 丝滑）"
+
+msgid "Viewport X-Ray ON (Alpha Hash)"
+msgstr "已开启视口透视（Alpha Hash 抗翻面）"
+
+msgid "Viewport X-Ray OFF"
+msgstr "已关闭视口透视"
+
+msgid "Viewport Wireframe ON"
+msgstr "已开启视口线框"
+
+msgid "Viewport Wireframe OFF"
+msgstr "已关闭视口线框"
+
+msgid "8-Point Sanity Check"
+msgstr "8 项规范自检"
+
+msgid "8-point sanity check"
+msgstr "8 项规范自检"
+
+msgid "Run 8-Point Check"
+msgstr "运行 8 项自检"
+
+msgid "Select Issue"
+msgstr "选中问题节点"
+
+msgid "Cut / Knife (C / K)"
+msgstr "切割 / 切刀 (C / K)"
+
+msgid "Plane Clip"
+msgstr "平面裁切"
+
+msgid "Free Knife"
+msgstr "自由切刀"
+
+msgid "Cross-Brush"
+msgstr "跨物体切割"
+
+msgid "Allow Knife points and plane cuts across multiple brushes (off by default)"
+msgstr "允许自由切刀跨多个笔刷落点与切穿（默认关闭）"
+
+msgid "Undo Pt"
+msgstr "撤回点"
+
+msgid "Select a brush, face, or edge(s) first to Bevel"
+msgstr "请先选中笔刷、面或边再执行倒角"
+
+msgid "Knife closed shape cut applied"
+msgstr "已完成闭合形状切面"
+
+msgid "Cross"
+msgstr "跨物体"
+
+msgid "Delete Blend Material..."
+msgstr "删除混合材质..."
+
+msgid "Delete Blend Material"
+msgstr "删除混合材质"
+
+msgid "Delete blend material (moves .tres to Trash)"
+msgstr "删除混合材质（将 .tres 移入回收站）"
+
+msgid "'{name}' is used on {count} face(s). Clear those faces to default material and move the .tres file to Trash?"
+msgstr "“{name}”正被 {count} 个面使用。是否将这些面恢复为默认材质，并将 .tres 文件移入回收站？"
+
+msgid "Added %d material(s)"
+msgstr "已添加 %d 个材质"
+
+msgid "Mixed values"
+msgstr "混合值"
+
+msgid "Drag back onto HammerForge Next to merge or split"
+msgstr "拖回 HammerForge Next 面板以合并或拆分"
+
+msgid "Vertex Bevel"
+msgstr "顶点倒角"
+
+msgid "Beveled {count} vertex/vertices (r={radius}, {segs} segs)"
+msgstr "已倒角 {count} 个顶点（半径 {radius}，{segs} 段）"
+
+msgid "Bevel failed — check vertex selection"
+msgstr "倒角失败——请检查顶点选择"
+
+msgid "{title} | Radius: {r} | Segs: {s} | Wheel: Segs | LMB/Enter: Apply | RMB/Esc: Cancel"
+msgstr "{title} | 半径: {r} | 段数: {s} | 滚轮: 调段数 | 左键/Enter: 应用 | 右键/Esc: 取消"
+
+msgid "Knife [{mode}] | Pts: {n} | LMB: Point | Z: Through | Enter/Space: Cut | RMB/Esc: Cancel"
+msgstr "切刀 [{mode}] | 点数: {n} | 左键: 落点 | Z: 穿透 | Tab: 保留侧 | Enter/Space: 切割 | C: 平面裁切 | 右键/Esc: 取消"
+
+msgid "Knife [{mode}] | Pts: {n} | Keep: {keep} | LMB: Point | Z: Surface | Tab: Keep | Enter/Space: Cut | C: Clip | RMB/Esc: Cancel"
+msgstr "切刀 [{mode}] | 点数: {n} | 保留: {keep} | 左键: 落点 | Z: 切面 | Tab: 保留侧 | Enter/Space: 切割 | C: 平面裁切 | 右键/Esc: 取消"
+
+msgid "Knife [{mode}] | Pts: {n} | LMB: Point | Z: Through | Enter/Space: Cut | C: Clip | RMB/Esc: Cancel"
+msgstr "切刀 [{mode}] | 点数: {n} | 左键: 落点 | Z: 穿透 | Enter/Space: 切面 | C: 平面裁切 | 右键/Esc: 取消"
+
+msgid "Knife cut through: {n} brush(es) split"
+msgstr "切刀穿透完成：已切分 {n} 个笔刷"
+
+msgid "Knife surface cut: switched to Face mode"
+msgstr "切刀切面完成：已自动切换至面模式"
+
+msgid "Loop Cut missed selected brushes"
+msgstr "环切未命中选中的笔刷"
+
+msgid "Loop Cut | Cuts: {count} | Wheel: Count | LMB: Place | RMB/Esc: Cancel"
+msgstr "环切 | 切数: {count} | 滚轮: 调切数 | 左键: 放置 | 右键/Esc: 取消"
+
+msgid "Loop Cut | Cuts: {count} | Offset: {off}% | LMB/Enter: Apply | RMB: Center"
+msgstr "环切 | 切数: {count} | 偏移: {off}% | 左键/Enter: 应用 | 右键: 居中"
+
+msgid "Click to rename blend material"
+msgstr "点击重命名混合材质"
+
+msgid "Rename blend material"
+msgstr "重命名混合材质"
+
+msgid "Unsaved draft — add a 2nd slot, rename, adjust blend, inspect, or paint to save"
+msgstr "未保存草稿——添加第 2 槽位、重命名、调整混合、检查或涂刷后自动保存"
+
+msgid "4-layer vertex-color blend material"
+msgstr "四层顶点色混合材质"
+
+msgid "Zoom Out"
+msgstr "缩小"
+
+msgid "Zoom In"
+msgstr "放大"
+
+msgid "Texture Lock (keep UV aligned when moving/resizing brushes)"
+msgstr "纹理锁定（移动或缩放笔刷时保持 UV 对齐）"
+
+msgid "Free Corner Mode (Trapezoid UV)"
+msgstr "自由角点模式（梯形 UV）"
+
+msgid "X-ray ({toggle_face_xray}): Box takes covered and back faces"
+msgstr "透视选择（{toggle_face_xray}）：框选包含被遮挡面和背面"
+
+msgid "Cut / Knife"
+msgstr "切刀"
+
+msgid "Cut · Through"
+msgstr "切刀 · 穿透"
+
+msgid "Cut · Surface"
+msgstr "切刀 · 单面"
+
+msgid "Angle: Off"
+msgstr "角度: 关"
+
+msgid "Angle: 15°"
+msgstr "角度: 15°"
+
+msgid "Angle: 45°"
+msgstr "角度: 45°"
+
+msgid "Cycle angle snap (Off / 15° / 45°). Hold Shift for 45°, Alt for free snap"
+msgstr "切换角度吸附（关 / 15° / 45°）。按住 Shift 临时锁 45°，按住 Alt 自由无吸附"
+
+msgid "Drag to cut immediately, or click 2 points + Enter"
+msgstr "按住拖开松手立即切开；点两下后可拖端点微调，再按 Enter 确认"
+
+msgid "Split or carve a closed shape on a single face (Enter to cut)"
+msgstr "在单个面上切分折线或闭合多边形（Enter 确认切割）"
+
+msgid "Surface cut failed: draw across or closed shape on one face"
+msgstr "单面切分失败：请在同一个面上画穿线或闭合图形"
+
+msgid "Shape closed — press Enter to cut or Backspace to undo"
+msgstr "图形已闭合——按 Enter 确认切割，或按 Backspace 撤销"
+
+msgid "Cut [{mode}] | Pts: {n} | Keep: {keep}{ang} | Drag: Instant Cut | 2-Click+Enter: Confirm | Tab: Keep | Z: Surface | RMB/Esc: Cancel"
+msgstr "切刀 [{mode}] | 点数: {n} | 保留: {keep}{ang} | 拖动即切 | 点两点+Enter确认 | Tab: 保留侧 | Z: 单面 | 右键/Esc: 取消"
+
+msgid "Cut [{mode}] | Pts: {n}{ang} | LMB: Point | Enter/Space: Cut | Z: Through | RMB/Esc: Cancel"
+msgstr "切刀 [{mode}] | 点数: {n}{ang} | 左键: 落点 | Enter/Space: 切割 | Z: 穿透 | 右键/Esc: 取消"
+
+msgid "Both Sides"
+msgstr "双方"
+
+msgid "Front Side"
+msgstr "正面"
+
+msgid "Back Side"
+msgstr "背面"
+
+msgid "Thumbnail size"
+msgstr "缩略图大小"
+
+msgid "Erase Topology"
+msgstr "消除"
+
+msgid "Erase redundant vertices/edges while keeping silhouette and faces intact ({vertex_dissolve})"
+msgstr "消除多余点/边（保持外轮廓与面完整，不挖洞）（{vertex_dissolve}）"
+
+msgid "Collapse selected vertices to one point (changes shape) ({vertex_merge})"
+msgstr "把选中的多个点捏成一个点（会改变形状）（{vertex_merge}）"
+
+msgid "Insert a vertex on selected edge ({vertex_split_edge})"
+msgstr "在选中边上插入顶点（{vertex_split_edge}）"
+
+msgid "Connect 2 non-adjacent vertices on the same face ({vertex_connect})"
+msgstr "连接同一面上不相邻的 2 个顶点以切面（{vertex_connect}）"
+
+msgid "Loop Cut on edge — wheel for count ({loop_cut})"
+msgstr "边环切——滚轮调整刀数（{loop_cut}）"
+
+msgid "Bevel selected vertex or edge ({bevel_edge})"
+msgstr "倒角选中顶点或边（{bevel_edge}）"
+
+msgid "Select at least 2 vertices"
+msgstr "请至少选择 2 个顶点"
+
+msgid "Select 2 vertices on the same face"
+msgstr "请选择同一面上的 2 个顶点"
+
+msgid "Select at least 1 edge"
+msgstr "请至少选择 1 条边"
+
+msgid "Select an edge to erase"
+msgstr "请选择要消除的边"
+
+msgid "Select a vertex to erase"
+msgstr "请选择要消除的顶点"
+
+msgid "Select an edge to bevel"
+msgstr "请选择要倒角的边"
+
+msgid "Select a vertex to bevel"
+msgstr "请选择要倒角的顶点"
+
+msgid "Convex Hull & Force Slice"
+msgstr "凸形修复与强制切分"
+
+msgid "Force Slice through 2 Vertices"
+msgstr "过两点强制切分画刷"
+
+msgid "Grid Snap & Align menu (Shift+S snaps selection)"
+msgstr "网格吸附与对齐菜单（Shift+S 对齐选中项）"
+
+msgid "Snap Position to Grid"
+msgstr "对齐位置到网格"
+
+msgid "Snap Size & Vertices"
+msgstr "对齐尺寸与顶点"
+
+msgid "Snap to Grid: select a brush or entity first"
+msgstr "对齐网格：请先选择画刷或实体"
+
+msgid "Snapped selection to {step}m grid"
+msgstr "已将选中项对齐至 {step}m 网格"
+
+msgid "Already aligned to {step}m grid"
+msgstr "已在 {step}m 网格上，无需移动"
+
+msgid "Snap Vertices: select a brush first"
+msgstr "对齐顶点：请先选择画刷"
+
+msgid "Snapped brush vertices to {step}m grid"
+msgstr "已将画刷顶点对齐至 {step}m 网格"
+
+msgid "Vertices already aligned to {step}m grid"
+msgstr "顶点已在 {step}m 网格上，无需移动"
+
+msgid "Both"
+msgstr "双方"
+
+msgid "Front"
+msgstr "正面"
+
+msgid "Free"
+msgstr "自由"
+
+msgid "Keep both split halves"
+msgstr "保留切开的两半"
+
+msgid "Keep front half (discard red side)"
+msgstr "仅保留正面（裁掉红色一侧）"
+
+msgid "Keep back half (discard red side)"
+msgstr "仅保留背面（裁掉红色一侧）"
+
+msgid "Drag to cut immediately, or click 2 points + Enter (C switches mode)"
+msgstr "拖动即切，或点两点 + Enter 确认（C 切换模式）"
+
+msgid "Split or carve a closed shape on a single face (Enter to cut, C switches mode)"
+msgstr "在单个面上切分折线或闭合形状（Enter 确认，C 切换模式）"
+
+msgid "Through mode uses 2 points: drag to cut, Enter to confirm, or press C for Surface multi-point"
+msgstr "穿透为 2 点切割：拖动瞬切 / 回车确认 / C 切表面多点"
+
+msgid "Cut [{mode}] | Pts: {n} | Keep: {keep}{ang} | Drag: Instant Cut | 2-Click+Enter: Confirm | Tab: Keep | C: Surface | RMB/Esc: Cancel"
+msgstr "切刀 [{mode}] | 点数: {n} | 保留: {keep}{ang} | 拖动即切 | 点两点+Enter确认 | Tab: 保留侧 | C: 表面 | 右键/Esc: 取消"
+
+msgid "Cut [{mode}] | Pts: {n}{ang} | LMB: Point | Enter/Space: Cut | C: Through | RMB/Esc: Cancel"
+msgstr "切刀 [{mode}] | 点数: {n}{ang} | 左键: 落点 | Enter/Space: 切割 | C: 穿透 | 右键/Esc: 取消"
+
+msgid "Built-in prototype material cannot be renamed"
+msgstr "内置原型材质不可重命名"
+
+msgid "Built-in prototype material cannot be deleted"
+msgstr "内置原型材质不可删除"
+
+msgid "Rename..."
+msgstr "重命名..."
+
+msgid "Delete Material File..."
+msgstr "删除材质文件..."
+
+msgid "Delete Material File"
+msgstr "删除材质文件"
+
+msgid "Invalid material name"
+msgstr "无效的材质名称"
+
+msgid "A material with that name already exists"
+msgstr "同名材质已存在"
+
+msgid "Rename failed (error %d)"
+msgstr "重命名失败（错误 %d）"
+
+msgid "Renamed material to {name}.tres"
+msgstr "已将材质重命名为 {name}.tres"
+
+msgid "Cleared {count} face(s) and deleted {name}"
+msgstr "已清理 {count} 个引用面并删除 {name}"
+
+msgid "Deleted material: {name}"
+msgstr "已删除材质：{name}"
+
+msgid "Types"
+msgstr "类型"
+
+msgid "Material Types"
+msgstr "材质类型"
+
+msgid "Filter by built-in material types and custom tags"
+msgstr "按内置材质类型与自定义标签筛选显示"
+
+msgid "Standard"
+msgstr "标准材质"
+
+msgid "Tool / Volume"
+msgstr "工具 / 体积"
+
+msgid "Shader (SHD)"
+msgstr "着色器 (SHD)"
+
+msgid "Only"
+msgstr "仅看"
+
+msgid "Restore"
+msgstr "恢复"
+
+msgid "Default"
+msgstr "默认"
+
+msgid "Right-click a material to assign types"
+msgstr "右键材质格可将材质归类到这里"
+
+msgid "+ New type..."
+msgstr "+ 新建类型..."
+
+msgid "+ New type and assign..."
+msgstr "+ 新建类型并添加..."
+
+msgid "New Material Type"
+msgstr "新建材质类型"
+
+msgid "Type name..."
+msgstr "输入类型名称..."
+
+msgid "Baked view paused while hiding/isolating — Alt+H or / restores Baked view"
+msgstr "烘焙预览已暂停（隐藏/隔离中，Alt+H 或 / 恢复）"
+
+msgid "Knife · Through"
+msgstr "切刀 · 穿透"
+
+msgid "Knife · Surface"
+msgstr "切刀 · 表面"
+
+msgid "Face Mode"
+msgstr "面模式"
+
+msgid "Vertex Mode"
+msgstr "顶点模式"
+
+msgid "Object Mode"
+msgstr "对象模式"
+
+msgid "Draw Mode"
+msgstr "绘制模式"
+
+msgid "Quick Cut"
+msgstr "瞬切"
+
+msgid "Confirm Cut"
+msgstr "确认切割"
+
+msgid "Surface Mode"
+msgstr "切换表面"
+
+msgid "Through Mode"
+msgstr "切换穿透"
+
+msgid "Keep Side"
+msgstr "切换保留侧"
+
+msgid "45° / Free"
+msgstr "45° / 自由"
+
+msgid "Add Point"
+msgstr "连续落点"
+
+msgid "Start Pt"
+msgstr "点起点"
+
+msgid "Close Loop"
+msgstr "闭合轮廓"
+
+msgid "Confirm & Face Mode"
+msgstr "确认并切面模式"
+
+msgid "Undo Point"
+msgstr "撤回上一点"
+
+msgid "Paint Weight"
+msgstr "涂刷权重"
+
+msgid "Brush Radius"
+msgstr "调整笔刷半径"
+
+msgid "Outward / Inward Cut"
+msgstr "正向凸出 / 反向内凹开洞"
+
+msgid "Release"
+msgstr "松手"
+
+msgid "Move"
+msgstr "移动"
+
+msgid "Wheel"
+msgstr "滚轮"
+
+msgid "LMB"
+msgstr "左键"
+
+msgid "LMB Drag"
+msgstr "左键拖动"
+
+msgid "Drag"
+msgstr "拖动"
+
+msgid "Connect Faces"
+msgstr "连接切面"
+
+msgid "Edit Mode"
+msgstr "进入点/边/面"
+
+msgid "Draw Brush"
+msgstr "绘制画刷"
+
+msgid "Toggle Shortcut HUD (F2)"
+msgstr "切换快捷键 HUD (F2)"
+
+msgid "Shortcut HUD hidden — press {key} to show"
+msgstr "快捷键 HUD 已隐藏 — 按 {key} 重新显示"
+
+msgid "Extrude Recess"
+msgstr "内挤凹槽"
+
+msgid "Wireframe Overlay"
+msgstr "线框叠加"
+
+msgid "Wire Overlay"
+msgstr "线框叠加"
+
+msgid "Toggle Wireframe Overlay (Shift+W)"
+msgstr "切换线框叠加 (Shift+W)"
+
+msgid "Wireframe Overlay ON (Shift+W)"
+msgstr "已开启线框叠加 (Shift+W)"
+
+msgid "Wireframe Overlay OFF"
+msgstr "已关闭线框叠加"
+
+msgid "Selected faces belong to different brushes — select coplanar faces on the same brush"
+msgstr "选中的面属于不同画刷 — 请在同一画刷上选择共面"
+
+msgid "Cannot merge into a single face: combined outline is concave"
+msgstr "无法合并为单个面：合并后的轮廓为凹多边形"
+
+msgid "Merge Faces"
+msgstr "融并共面"
+
+msgid "Merged coplanar faces (removed %d redundant face(s))"
+msgstr "已融并共面（移除 %d 个多余面）"
+
+msgid "Through cut uses 2 points: drag to cut immediately, or click 2 points + Enter to confirm"
+msgstr "穿透切刀使用 2 个点：按住拖拽可立即切开，或点 2 下后按回车确认"
+
+msgid "Cut [{mode}] | Pts: {n} | Keep: {keep}{ang} | Drag: Instant Cut | 2-Click+Enter: Confirm | Tab: Keep | RMB/Esc: Cancel"
+msgstr "切刀 [{mode}] | 点数：{n} | 保留：{keep}{ang} | 拖拽：立即切 | 点 2 下+回车：确认 | Tab：切换保留侧 | 右键/Esc：取消"
+
+msgid "Bake and test the level starting from the current 3D camera position."
+msgstr "烘焙并从当前 3D 摄像机位置开始试玩关卡。"
+
+msgid "Teleport spawn to current editor camera position and play (Alt+P)"
+msgstr "将出生点传送至当前编辑器摄像机位置并试玩（Alt+P）"
+
+msgid "Cut / Knife (C)"
+msgstr "切刀 (C)"
+
+msgid "Grid Snap & Align menu (Wheel: cycle presets · Shift+S: snap selection)"
+msgstr "网格吸附与对齐菜单（滚轮：切换预设 · Shift+S：吸附选区）"
+
+msgid "Grid snap slider step"
+msgstr "网格拉条步进"
+
+msgid "Increment step (in metres) for the grid snap popover slider and +/- buttons (default 0.05)."
+msgstr "网格吸附弹窗拉条与 +/- 按钮的步进值（米，默认 0.05）。"
+
+msgid "Grid snap presets"
+msgstr "网格快捷预设"
+
+msgid "Comma-separated quick snap sizes (metres) used by popover buttons and mouse-wheel cycling on the # snap button."
+msgstr "以逗号分隔的快捷网格预设值（米），用于弹窗按钮与底栏 # 按钮滚轮切换。"
+
+msgid "Hid %d (temporarily switched to Draft view; Alt+H restores Baked view)"
+msgstr "已隐藏 %d 项（已临时切至草稿视图；按 Alt+H 恢复烘焙视图）"
+
+msgid "Isolated selection (temporarily switched to Draft view; End Isolate restores Baked view)"
+msgstr "已隔离所选（已临时切至草稿视图；退出隔离后恢复烘焙视图）"
+
+msgid "Isolated %s (temporarily switched to Draft view; End Isolate restores Baked view)"
+msgstr "已隔离 %s（已临时切至草稿视图；退出隔离后恢复烘焙视图）"
+
+msgid "Rename failed: source file missing"
+msgstr "重命名失败：源文件不存在"
+
+msgid "Move '{name}' to Trash?"
+msgstr "将“{name}”移入回收站？"
+
+msgid "Also referenced by {count} other scene(s): {list}"
+msgstr "另有 {count} 个其他场景引用此材质：{list}"
+
+msgid "On Face"
+msgstr "贴面"
+
+msgid "Draw on Face ({toggle_draw_on_face}) — build aligned to any hovered slope or wall"
+msgstr "在面上绘制（{toggle_draw_on_face}）——沿任意悬停斜坡或墙面法向构建"
+
+msgid "Blend Paint (T)"
+msgstr "混合涂刷 (T)"
+
+msgid "Brush strength (Wheel to adjust)"
+msgstr "涂刷强度（滚轮微调）"
+
+msgid "Brush radius (Wheel: adjust · Click: slider)"
+msgstr "笔刷半径（滚轮：微调 · 点击：拉条）"
+
+msgid "Brush strength (Wheel: adjust · Click: slider)"
+msgstr "涂刷强度（滚轮：微调 · 点击：拉条）"
+
+
+
+msgid "TrenchBroom-style vertex drag (XZ / Shift=Y)"
+msgstr "TrenchBroom 风格顶点拖拽（XZ 水平 / 按住 Shift=Y）"
+
+msgid "Free-dragging vertices or edges slides on the horizontal XZ plane by default; hold Shift while dragging to move vertically along Y. Explicit X/Y/Z axis locks always override this."
+msgstr "自由拖拽顶点或边时默认在 XZ 水平面滑动；按住 Shift 拖拽切换为沿 Y 轴垂直上下移动。显式按 X/Y/Z 锁轴时始终以锁轴为准。"
+
+msgid "Move (X/Y/Z)"
+msgstr "移动（X/Y/Z 锁轴）"
+
+msgid "Move (Normal/XYZ)"
+msgstr "移动（法线/XYZ 锁轴）"
+
+msgid "Vertical Nudge"
+msgstr "垂直微调"
+
+msgid "Nudge Faces"
+msgstr "微调面"
+
+msgid "Auto Merge coincident vertices on drag"
+msgstr "自动合并重合顶点（拖拽松手自动焊接）"
+
+msgid "Open Blender-style merge menu ({vertex_merge})"
+msgstr "打开 Blender 式合并菜单（{vertex_merge}）"
+
+msgid "Merge Edges (M)"
+msgstr "合并边 (M)"
+
+msgid "Merge Vertices (M)"
+msgstr "合并顶点 (M)"
+
+msgid "To Last Edge"
+msgstr "合到末边（上贴下）"
+
+msgid "To First Edge (Ctrl+X)"
+msgstr "合到首边（Ctrl+X 默认）"
+
+msgid "To Center Line"
+msgstr "合到中线"
+
+msgid "Collapse to One Point"
+msgstr "全部缩成一点"
+
+msgid "At Center"
+msgstr "合到中心"
+
+msgid "At First (Ctrl+X)"
+msgstr "合到首个点（Ctrl+X 默认）"
+
+msgid "At Last"
+msgstr "合到最后一点"
+
+msgid "Align & Distribute"
+msgstr "对齐与分布"
+
+msgid "Align & Distribute selected objects (hover for 3D preview)"
+msgstr "对齐与分布选中物体（悬停显示 3D 虚影预览）"
+
+msgid "Bounds"
+msgstr "选区边界"
+
+msgid "Active"
+msgstr "最后选中"
+
+msgid "Flatten Axis"
+msgstr "拍平顶点 / 边"
+
+msgid "Flatten selected vertices/edges along X / Y / Z"
+msgstr "沿 X / Y / Z 拍平选中的顶点或边"
+
+msgid "Avg"
+msgstr "均值"
+
+msgid "Min"
+msgstr "最小"
+
+msgid "Max"
+msgstr "最大"
+
+msgid "Flatten X"
+msgstr "拍平 X"
+
+msgid "Flatten Y"
+msgstr "拍平 Y"
+
+msgid "Flatten Z"
+msgstr "拍平 Z"
+
+msgid "X Min"
+msgstr "X 最小边对齐"
+
+msgid "X Center"
+msgstr "X 居中对齐"
+
+msgid "X Max"
+msgstr "X 最大边对齐"
+
+msgid "X Distribute"
+msgstr "X 等距分布"
+
+msgid "Y Min"
+msgstr "Y 底部对齐"
+
+msgid "Y Center"
+msgstr "Y 垂直居中"
+
+msgid "Y Max"
+msgstr "Y 顶部对齐"
+
+msgid "Y Distribute"
+msgstr "Y 垂直等距"
+
+msgid "Z Min"
+msgstr "Z 最小边对齐"
+
+msgid "Z Center"
+msgstr "Z 居中对齐"
+
+msgid "Z Max"
+msgstr "Z 最大边对齐"
+
+msgid "Z Distribute"
+msgstr "Z 等距分布"
+
+msgid "Merge Edges"
+msgstr "合并边"
+
+msgid "Flatten Vertices"
+msgstr "拍平顶点"
+
+msgid "Align Objects"
+msgstr "对齐物体"
+
+msgid "Distribute Objects"
+msgstr "等距分布物体"
+
+msgid "Align Grid to Selection"
+msgstr "将工作网格贴合到选区"
+
+msgid "Lock baked geometry"
+msgstr "锁定烘焙网格"
+
+msgid "{problem} problem(s), {warn} to review"
+msgstr "{problem} 个问题，{warn} 项待检查"
+
+msgid "{count} problem"
+msgid_plural "{count} problems"
+msgstr[0] "{count} 个问题"
+msgstr[1] "{count} 个问题"
+
+msgid "Delete material file '{name}'? This moves the .tres file to trash."
+msgstr "确定删除材质文件“{name}”？这将把 .tres 文件移至回收站。"
+
+msgid "[Blend Material]"
+msgstr "[混合材质]"
+
+msgid "Deleted {count} object (Ctrl+Z to undo)"
+msgid_plural "Deleted {count} objects (Ctrl+Z to undo)"
+msgstr[0] "已删除 {count} 个物体（Ctrl+Z 可撤销）"
+msgstr[1] "已删除 {count} 个物体（Ctrl+Z 可撤销）"
+
+msgid "Fallback grey grid on new brushes"
+msgstr "新建刷子无材质时默认灰格"
+
+msgid "When no Active Material is selected, newly created solid brushes automatically use the built-in grey checker prototype material instead of untextured white."
+msgstr "未选择当前材质时，新建实心刷子自动使用内置灰格原型材质，避免出现无贴图纯白方块。"
+
+msgid "Lock"
+msgstr "锁定"
+
+msgid "Lock painting to a single brush (ignore neighboring brushes)"
+msgstr "锁定单刷当前物体（忽略相邻笔刷）"
+
+msgid "Relative"
+msgstr "相对"
+
+msgid "Toggle relative bounds offset vs constant meters (R)"
+msgstr "切换相对包围盒偏移 / 固定米数偏移 (R)"
+
+msgid "Linear Array (1)"
+msgstr "线性阵列 (1)"
+
+msgid "Radial Array (2)"
+msgstr "环形阵列 (2)"
+
+msgid "Apply array (Enter / LMB)"
+msgstr "应用阵列 (Enter / 左键)"
+
+msgid "Cancel array (Esc / RMB)"
+msgstr "取消阵列 (Esc / 右键)"
+
+msgid "Array 2.0 (Wheel: count · X/Y/Z: axis · R: relative · 1/2: mode · Enter/LMB: confirm · Esc/RMB: cancel)"
+msgstr "阵列 2.0（滚轮：数量 · X/Y/Z：轴向 · R：相对 · 1/2：模式 · Enter/左键：确认 · Esc/右键：取消）"
+
+
+msgid "Precision"
+msgstr "精准"
+
+msgid "Toggle precision numeric popup (Tab / F9)"
+msgstr "切换精准数值输入浮窗 (Tab / F9)"
+
+msgid "Array 2.0 (Drag: grid-step · Shift: fine · Ctrl+Wheel: count · Tab/F9: precision · X/Y/Z: axis · R: relative · 1/2: mode · Enter/LMB: confirm · Esc/RMB: cancel)"
+msgstr "阵列 2.0（拖动：按网格步进 · Shift：精细 · Ctrl+滚轮：数量 · Tab/F9：精准输入 · X/Y/Z：轴向 · R：相对 · 1/2：模式 · Enter/左键：确认 · Esc/右键：取消）"
+
+msgid "Array 2.0 Precision (Tab / F9)"
+msgstr "阵列 2.0 精准输入 (Tab / F9)"
+
+msgid "Relative Offset"
+msgstr "相对包围盒偏移"
+
+msgid "Bake & Check"
+msgstr "烘焙设置与检查"
+
+msgid "Bake Profile & Geometry"
+msgstr "烘焙预设与几何"
+
+msgid "Navmesh & Occluders"
+msgstr "导航网格与遮挡体"
+
+msgid "Level & Export"
+msgstr "关卡与导出"
+
+msgid ".map (Quake / Valve 220)"
+msgstr ".map（Quake / Valve 220）"
+
+msgid "Create a 64x1x64 native HF floor brush"
+msgstr "创建 64×1×64 原生 HF 地板笔刷"
+
+msgid "Brushes: 0 · Entities: 0 · Bake: -"
+msgstr "笔刷: 0 · 实体: 0 · 烘焙: -"
+
+msgid "Brushes: %d · Entities: %d · Bake: %s"
+msgstr "笔刷: %d · 实体: %d · 烘焙: %s"
+
+
+msgid "Outline"
+msgstr "仅边框"
+
+msgid "Outline-only face highlight (hide fill to inspect UV & textures)"
+msgstr "仅边框面高亮（隐藏橘黄蒙版以便查看 UV 与贴图）"
+
+
+
+msgid "Parametric Structures"
+msgstr "参数化结构"
+
+msgid "Parametric Structures (Stairs / Arch / Door Frame)"
+msgstr "参数化结构生成器（楼梯 / 拱门 / 门框）"
+
+msgid "Build Parameters & Structures"
+msgstr "绘制参数与高级设置"
+
+msgid "Spiral Stairs"
+msgstr "螺旋楼梯"
+
+msgid "Dome"
+msgstr "穹顶"
+
+msgid "Ring"
+msgstr "圆环"
+
+msgid "Trim Run"
+msgstr "沿面装饰条"
+
+msgid "Arch"
+msgstr "拱门"
+
+msgid "Create Stairs"
+msgstr "创建楼梯"
+
+msgid "Create Spiral Stairs"
+msgstr "创建螺旋楼梯"
+
+msgid "Create Dome"
+msgstr "创建穹顶"
+
+msgid "Create Ring"
+msgstr "创建圆环"
+
+msgid "Create Door Frame"
+msgstr "创建门框"
+
+msgid "Create Trim Run"
+msgstr "创建沿面装饰条"
+
+msgid "Create Sweep"
+msgstr "创建沿面扫掠"
+
+
+msgid "New Preview"
+msgstr "新建预览"
+
+msgid "Edit Selected"
+msgstr "选中编辑"
+
+msgid "Place Ghost"
+msgstr "定位虚影"
+
+msgid "Placing..."
+msgstr "定位中..."
+
+msgid "Move mouse in 3D viewport to place ghost on floor/brush, press R to rotate 90°, left-click to pin"
+msgstr "在 3D 视口移动鼠标贴地放置虚影，按 R 旋转 90°，左键钉死位置"
+
+msgid "Rotate ghost 90° clockwise (R while placing)"
+msgstr "顺时针旋转虚影 90°（定位时可按 R）"
+
+msgid "Reset ghost placement & rotation"
+msgstr "重置虚影位置与朝向"
+
+
+msgid "Door Frame"
+msgstr "门框"
+
+msgid "Spiral"
+msgstr "螺旋"
+
+msgid "Advanced & Turn"
+msgstr "进阶与转角"
+
+msgid "Defaults"
+msgstr "默认"
+
+msgid "Custom"
+msgstr "自定义"
+
+msgid "Straight"
+msgstr "直梯"
+
+msgid "L left"
+msgstr "L 左转"
+
+msgid "L right"
+msgstr "L 右转"
+
+msgid "U left"
+msgstr "U 左转"
+
+msgid "U right"
+msgstr "U 右转"
+
+msgid "Flat"
+msgstr "平顶"
+
+msgid "Arched"
+msgstr "拱顶"
+
+msgid "{steps} steps of {rise} climb {total}"
+msgstr "共 {steps} 级 · 单级 {rise} · 总高 {total}"
+
+
+msgid ", landing at {height}"
+msgstr "，平台高 {height}"
+
+msgid ", ramp at {deg} deg"
+msgstr "，斜坡 {deg}°"
+
+msgid "Height mode"
+msgstr "高度模式"
+
+msgid "First flight"
+msgstr "首段步数"
+
+msgid "Tread nosing"
+msgstr "踏板前缘"
+
+msgid "Frame width"
+msgstr "门框宽"
+
+msgid "Open treads"
+msgstr "悬空踏板"
+
+msgid "Save Structure Preset"
+msgstr "保存结构预设"
+
+msgid "the faces to sweep"
+msgstr "要扫掠的面"
+
+msgid "the wall faces"
+msgstr "墙面"
+
+msgid "Pick {what} in Face Select, then press Create {structure}"
+msgstr "请先在面选择中选中{what}，再点击创建{structure}"
+
+msgid "These pieces no longer agree on where the structure is. Update will rebuild it where it was created — Detach to keep them where they are."
+msgstr "这些笔刷的位置已不一致。点击更新会在原位置重建——如需保留现状请先分离。"
+
+msgid "{count} piece(s) edited by hand. Update will rebuild over them — Detach to keep them."
+msgstr "已有 {count} 块笔刷被手动编辑，更新将覆盖这些改动——如需保留请先分离。"

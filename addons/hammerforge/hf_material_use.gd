@@ -32,6 +32,8 @@ static func counts(root: Node) -> Dictionary:
 			if face == null:
 				continue
 			var slot := int(face.material_idx)
+			if slot < 0:
+				continue
 			out[slot] = int(out.get(slot, 0)) + 1
 	cache["brushes"] = brushes.size()
 	cache["counts"] = out

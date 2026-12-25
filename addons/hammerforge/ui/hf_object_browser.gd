@@ -757,10 +757,18 @@ func _card_style(is_active: bool) -> StyleBoxFlat:
 	var base := _base_control
 	var pal := HFEditorTheme.get_palette(base, self)
 	var accent := HFEditorTheme.get_editor_color(base, self, "accent_color", Color(0.32, 0.58, 0.90))
+	var is_light := HFEditorTheme.is_light_editor(base, self)
+	var tile_bg: Color = pal["tile"]
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(accent.r, accent.g, accent.b, 0.14) if is_active else pal["tile"]
-	sb.border_color = accent if is_active else pal["tile_border"]
-	sb.set_border_width_all(1)
+	if is_active:
+		var sel_bg := tile_bg.lerp(accent, 0.24 if is_light else 0.34)
+		sel_bg.a = 1.0
+		sb.bg_color = sel_bg
+		sb.set_border_width_all(0)
+	else:
+		sb.bg_color = tile_bg
+		sb.border_color = pal["tile_border"]
+		sb.set_border_width_all(1)
 	sb.set_corner_radius_all(5)
 	sb.content_margin_left = 3
 	sb.content_margin_right = 3

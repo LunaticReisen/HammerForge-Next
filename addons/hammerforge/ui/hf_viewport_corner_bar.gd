@@ -14,11 +14,12 @@ var _base_control: Control = null
 var _hbox: HBoxContainer
 var _filter_btn: Button
 var _group_btn: Button
+var _shading_btn: Button
 
 var _backdrop: Control = null
 var _popover: PanelContainer = null
 var _pop_vbox: VBoxContainer = null
-var _active_kind := ""  # "filter" | "group" | ""
+var _active_kind := ""  # "filter" | "group" | "shading" | ""
 
 
 func _init() -> void:
@@ -55,6 +56,17 @@ func _init() -> void:
 	_group_btn.add_theme_constant_override("icon_max_width", 14)
 	_group_btn.pressed.connect(toggle_menu.bind("group"))
 	_hbox.add_child(_group_btn)
+
+	_hbox.add_child(VSeparator.new())
+
+	_shading_btn = Button.new()
+	_shading_btn.flat = true
+	_shading_btn.focus_mode = Control.FOCUS_NONE
+	_shading_btn.text = HFTranslationType.t("Solid") + " ▾"
+	_shading_btn.tooltip_text = HFTranslationType.t("Viewport Shading — X-Ray (Alt+Z) / Wireframe (Shift+Z)")
+	_shading_btn.add_theme_constant_override("icon_max_width", 14)
+	_shading_btn.pressed.connect(toggle_menu.bind("shading"))
+	_hbox.add_child(_shading_btn)
 
 	_backdrop = Control.new()
 	_backdrop.name = "HFCornerPopoverBackdrop"
@@ -106,6 +118,8 @@ func refresh_theme_colors(base_control: Control = null) -> void:
 			_filter_btn.icon = base.get_theme_icon("GuiVisibilityVisible", "EditorIcons")
 		if base.has_theme_icon("Groups", "EditorIcons"):
 			_group_btn.icon = base.get_theme_icon("Groups", "EditorIcons")
+		if _shading_btn and base.has_theme_icon("CubeMesh", "EditorIcons"):
+			_shading_btn.icon = base.get_theme_icon("CubeMesh", "EditorIcons")
 	sync_badge()
 
 
@@ -116,6 +130,26 @@ func sync_badge() -> void:
 		_filter_btn.text = HFTranslationType.t("Filter") + " ▾"
 	else:
 		_filter_btn.text = "%s (%d) ▾" % [HFTranslationType.t("Filter"), hidden.size()]
+	if _shading_btn and is_instance_valid(_shading_btn):
+		var sh = _plugin.get("_viewport_shading") if _plugin else null
+		var is_xray := sh != null and bool(sh.get("xray_enabled"))
+		var is_wire := sh != null and bool(sh.get("wireframe_enabled"))
+		var is_wire_ov := sh != null and bool(sh.get("wireframe_overlay_enabled"))
+		if is_xray and is_wire:
+			_shading_btn.text = HFTranslationType.t("X-Ray") + "+" + HFTranslationType.t("Wire") + " ▾"
+		elif is_xray and is_wire_ov:
+			_shading_btn.text = HFTranslationType.t("X-Ray") + "+" + HFTranslationType.t("Wire Overlay") + " ▾"
+		elif is_xray:
+			_shading_btn.text = HFTranslationType.t("X-Ray") + " ▾"
+		elif is_wire:
+			_shading_btn.text = HFTranslationType.t("Wire") + " ▾"
+		elif is_wire_ov:
+			_shading_btn.text = HFTranslationType.t("Solid") + "+" + HFTranslationType.t("Wire") + " ▾"
+		else:
+			_shading_btn.text = HFTranslationType.t("Solid") + " ▾"
+		var active_col := HFEditorTheme.get_editor_color(_base_control, self, "accent_color", Color(0.35, 0.72, 1.0))
+		var normal_col := HFEditorTheme.get_editor_color(_base_control, self, "font_color", Color.WHITE)
+		_shading_btn.add_theme_color_override("icon_normal_color", active_col if (is_xray or is_wire or is_wire_ov) else normal_col)
 
 
 func toggle_menu(kind: String) -> void:
@@ -166,8 +200,72 @@ func _rebuild_popover(kind: String) -> void:
 		ch.queue_free()
 	if kind == "filter":
 		_build_filter_popover()
+	elif kind == "shading":
+		_build_shading_popover()
 	else:
 		_build_groups_popover()
+
+
+func _build_shading_popover() -> void:
+	var root = _plugin.active_root if _plugin and _plugin.active_root else (_plugin._get_level_root() if _plugin else null)
+	var sh = _plugin.get("_viewport_shading") if _plugin else null
+	var title := Label.new()
+	title.text = HFTranslationType.t("Viewport Shading")
+	_pop_vbox.add_child(title)
+
+	var xray_cb := CheckBox.new()
+	xray_cb.text = HFTranslationType.t("X-Ray") + " (Alt+Z)"
+	xray_cb.button_pressed = sh != null and bool(sh.get("xray_enabled"))
+	xray_cb.focus_mode = Control.FOCUS_NONE
+	xray_cb.toggled.connect(func(pressed: bool):
+		if _plugin and _plugin.has_method("set_viewport_xray"):
+			_plugin.set_viewport_xray(pressed, root)
+		sync_badge()
+	)
+	_pop_vbox.add_child(xray_cb)
+
+	var wire_cb := CheckBox.new()
+	wire_cb.text = HFTranslationType.t("Wire") + " (Shift+Z)"
+	wire_cb.button_pressed = sh != null and bool(sh.get("wireframe_enabled"))
+	wire_cb.focus_mode = Control.FOCUS_NONE
+	wire_cb.toggled.connect(func(pressed: bool):
+		if _plugin and _plugin.has_method("set_viewport_wireframe"):
+			_plugin.set_viewport_wireframe(pressed)
+		sync_badge()
+	)
+	_pop_vbox.add_child(wire_cb)
+
+	var wire_ov_cb := CheckBox.new()
+	wire_ov_cb.text = HFTranslationType.t("Wireframe Overlay") + " (Shift+W)"
+	wire_ov_cb.button_pressed = sh != null and bool(sh.get("wireframe_overlay_enabled"))
+	wire_ov_cb.focus_mode = Control.FOCUS_NONE
+	wire_ov_cb.toggled.connect(func(pressed: bool):
+		if _plugin and _plugin.has_method("set_viewport_wireframe_overlay"):
+			_plugin.set_viewport_wireframe_overlay(pressed, root)
+		sync_badge()
+	)
+	_pop_vbox.add_child(wire_ov_cb)
+
+	_pop_vbox.add_child(HSeparator.new())
+	var style_lbl := Label.new()
+	style_lbl.text = HFTranslationType.t("X-Ray rendering mode")
+	_pop_vbox.add_child(style_lbl)
+
+	var style_opt := OptionButton.new()
+	style_opt.focus_mode = Control.FOCUS_NONE
+	style_opt.add_item(HFTranslationType.t("Smooth (Dual-Pass)"), 0)
+	style_opt.add_item(HFTranslationType.t("Anti-Flip (Alpha Hash)"), 1)
+	if sh != null:
+		style_opt.select(clampi(int(sh.get("xray_style")), 0, 1))
+	style_opt.item_selected.connect(func(idx: int):
+		var prefs = _plugin.get("_user_prefs") if _plugin else null
+		if prefs != null:
+			prefs.set_pref("xray_style", idx)
+			prefs.save()
+		if _plugin and _plugin.has_method("_sync_viewport_shading_prefs"):
+			_plugin._sync_viewport_shading_prefs()
+	)
+	_pop_vbox.add_child(style_opt)
 
 
 func _build_filter_popover() -> void:

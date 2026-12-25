@@ -15,15 +15,36 @@ extends RefCounted
 ## its own, a version the run did not leave, closes the panel; the run is kept so
 ## Adjust Last can say why it has nothing to change.
 
-# Preloaded under their global names so the script parses before Godot has
-# registered the global classes, as on a fresh clone.
-@warning_ignore_start("shadowed_global_identifier")
-const HFCommandRegistry = preload("hf_command_registry.gd")
-const HFUndoHelper = preload("undo_helper.gd")
-const HFPluginOverlays = preload("plugin_overlays.gd")
-@warning_ignore_restore("shadowed_global_identifier")
-const HFAdjustLastPanel = preload("ui/hf_adjust_last_panel.gd")
 const HFUndoNavType = preload("ui/hf_undo_nav.gd")
+
+static var _cached_registry_script: Script = null
+static var _cached_undo_helper_script: Script = null
+static var _cached_overlays_script: Script = null
+static var _cached_panel_script: Script = null
+
+
+static func _registry_script() -> Script:
+	if _cached_registry_script == null:
+		_cached_registry_script = load("res://addons/hammerforge/hf_command_registry.gd")
+	return _cached_registry_script
+
+
+static func _undo_helper_script() -> Script:
+	if _cached_undo_helper_script == null:
+		_cached_undo_helper_script = load("res://addons/hammerforge/undo_helper.gd")
+	return _cached_undo_helper_script
+
+
+static func _overlays_script() -> Script:
+	if _cached_overlays_script == null:
+		_cached_overlays_script = load("res://addons/hammerforge/plugin_overlays.gd")
+	return _cached_overlays_script
+
+
+static func _panel_script() -> Script:
+	if _cached_panel_script == null:
+		_cached_panel_script = load("res://addons/hammerforge/ui/hf_adjust_last_panel.gd")
+	return _cached_panel_script
 
 ## Settings whose amount adds up when the same command collates into one step,
 ## as held arrow keys or repeated R presses do: the step holds them all.
@@ -40,7 +61,7 @@ const PRESETS_PREF := "command_presets"
 ## asked before the step is undone (#1995). A repeat of the same command on the
 ## same targets that collated into the step before adds to it.
 static func note(plugin: Object, id: String, settings: Dictionary, recipe: Dictionary) -> void:
-	if plugin == null or HFCommandRegistry.params(id).is_empty():
+	if plugin == null or (_registry_script().params(id) as Array).is_empty():
 		return
 	var version := _version(plugin)
 	var run: Dictionary = plugin.get("last_run") if plugin.get("last_run") is Dictionary else {}
@@ -84,7 +105,8 @@ static func show(plugin: Object) -> bool:
 	if panel.has_method("apply_theme"):
 		panel.apply_theme(plugin.get("base_control") as Control)
 	var id := str(run["id"])
-	var params: Array = HFCommandRegistry.params(id).duplicate(true)
+	var reg := _registry_script()
+	var params: Array = (reg.params(id) as Array).duplicate(true)
 	if id == "hollow":
 		var safe_max := _max_safe_hollow_thickness(plugin, run)
 		for f in params:
@@ -94,12 +116,12 @@ static func show(plugin: Object) -> bool:
 				f["max"] = safe_max
 				f["strict_max"] = true
 	panel.show_command(
-		HFCommandRegistry.label(id),
+		reg.label(id),
 		params,
 		run["settings"],
 		_preset_names(plugin, id)
 	)
-	HFPluginOverlays.place_viewport_overlay(plugin, panel)
+	_overlays_script().place_viewport_overlay(plugin, panel)
 	_sync_hollow_xray_preview(plugin, id)
 	return true
 
@@ -258,7 +280,7 @@ static func _run_again(
 		plugin.set("_adjusting_last", false)
 		return false
 	var args: Array = (recipe["args"] as Callable).call(settings)
-	HFUndoHelper.commit(
+	_undo_helper_script().commit(
 		plugin.call("_get_undo_redo"),
 		root,
 		str(recipe["action"]),
@@ -309,7 +331,7 @@ static func _panel(plugin: Object) -> Control:
 	var panel = plugin.get("_adjust_last_panel")
 	if panel is Control and is_instance_valid(panel):
 		return panel
-	panel = HFAdjustLastPanel.new()
+	panel = _panel_script().new()
 	var base = plugin.get("base_control")
 	if base is Control:
 		panel.theme = base.theme
@@ -319,14 +341,14 @@ static func _panel(plugin: Object) -> Control:
 	panel.preset_picked.connect(func(preset_name): pick_preset(plugin, preset_name))
 	panel.close_requested.connect(func(): close(plugin))
 	plugin.set("_adjust_last_panel", panel)
-	HFPluginOverlays.attach_viewport_overlay(plugin, panel)
+	_overlays_script().attach_viewport_overlay(plugin, panel)
 	return panel
 
 
 static func teardown(plugin: Object) -> void:
 	var panel = plugin.get("_adjust_last_panel")
 	if panel is Control and is_instance_valid(panel):
-		HFPluginOverlays.detach_viewport_overlay(plugin, panel)
+		_overlays_script().detach_viewport_overlay(plugin, panel)
 		panel.queue_free()
 	plugin.set("_adjust_last_panel", null)
 
@@ -374,7 +396,7 @@ static func _storable(settings: Dictionary) -> Dictionary:
 ## made a Vector3 again.
 static func _from_storable(id: String, kept: Dictionary) -> Dictionary:
 	var out := kept.duplicate(true)
-	for field_def in HFCommandRegistry.params(id):
+	for field_def in _registry_script().params(id):
 		var key := str(field_def.get("key", ""))
 		var value: Variant = out.get(key)
 		if str(field_def.get("type", "")) == "vec3" and value is Array and value.size() == 3:

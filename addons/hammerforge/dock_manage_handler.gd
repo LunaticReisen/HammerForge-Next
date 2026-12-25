@@ -850,14 +850,21 @@ static func on_quick_play(dock: Object, show_start_hint := false) -> void:
 
 	var mask = dock.get_collision_layer_mask()
 	var root: Node = dock.level_root
-	var baked: bool = await root.bake(true, false, mask)
-	if not _came_back_to(dock, root):
-		return
-	if not baked:
-		dock.show_toast("Test cancelled because the level could not be baked", 2)
-		return
+	var already_baked: bool = root.has_method("can_reuse_baked_for_playtest") and bool(root.can_reuse_baked_for_playtest())
+	var baked := true
+	if already_baked:
+		dock._log("Playtest: reusing up-to-date BakedGeometry")
+	else:
+		var reason: String = str(root.playtest_rebake_reason({})) if root.has_method("playtest_rebake_reason") else "unknown"
+		dock._log("Playtest: rebaking geometry before launch (reason=%s)" % reason)
+		baked = await root.bake(true, false, mask)
+		if not _came_back_to(dock, root):
+			return
+		if not baked:
+			dock.show_toast("Test cancelled because the level could not be baked", 2)
+			return
 	if judge_spawn(dock, spawn, mask):
-		launch_playtest(dock, {"show_start_hint": show_start_hint})
+		launch_playtest(dock, {"show_start_hint": show_start_hint, "geo_rebaked": not already_baked})
 
 
 static func on_quick_play_from_camera(dock: Object) -> void:
@@ -898,14 +905,20 @@ static func on_quick_play_from_camera(dock: Object) -> void:
 	var start := {"spawn_position": camera.global_position, "spawn_yaw_degrees": camera_yaw_deg}
 	var mask = dock.get_collision_layer_mask()
 	var root: Node = dock.level_root
-	var baked: bool = await root.bake(true, false, mask)
-	if not _came_back_to(dock, root):
-		restore_spawn(spawn, old_pos, old_angle)
-		return
-	if not baked:
-		restore_spawn(spawn, old_pos, old_angle)
-		dock.show_toast("Test cancelled because the level could not be baked", 2)
-		return
+	var already_baked: bool = root.has_method("can_reuse_baked_for_playtest") and bool(root.can_reuse_baked_for_playtest())
+	if already_baked:
+		dock._log("Playtest from Camera: reusing up-to-date BakedGeometry")
+	else:
+		var reason: String = str(root.playtest_rebake_reason(start)) if root.has_method("playtest_rebake_reason") else "unknown"
+		dock._log("Playtest from Camera: rebaking geometry before launch (reason=%s)" % reason)
+		var baked: bool = await root.bake(true, false, mask)
+		if not _came_back_to(dock, root):
+			restore_spawn(spawn, old_pos, old_angle)
+			return
+		if not baked:
+			restore_spawn(spawn, old_pos, old_angle)
+			dock.show_toast("Test cancelled because the level could not be baked", 2)
+			return
 	var judged_fit := judge_spawn(dock, spawn, mask, start)
 
 	# Put back before the launch rather than after it. Godot saves the edited scene
@@ -913,6 +926,7 @@ static func on_quick_play_from_camera(dock: Object) -> void:
 	# mapper's scene file (#822). The run reads the camera pose from the request.
 	restore_spawn(spawn, old_pos, old_angle)
 	if judged_fit:
+		start["geo_rebaked"] = not already_baked
 		launch_playtest(dock, start)
 
 
@@ -1926,6 +1940,17 @@ static func on_lightmap_bake(dock: Object, with_geometry: bool) -> void:
 	if preset_key != "":
 		HFLightmapBake.apply_preset(lgi, preset_key)
 
+	if not with_geometry and dock.level_root != null:
+		var existing_baked: Node3D = dock.level_root.get("baked_container") as Node3D
+		if existing_baked == null and dock.level_root.has_method("get_node_or_null"):
+			existing_baked = dock.level_root.get_node_or_null("BakedGeometry") as Node3D
+		if existing_baked == null or not is_instance_valid(existing_baked):
+			dock.show_toast("No BakedGeometry yet — bake geometry first or use Bake Geo + Lightmap.", 1)
+			return
+	if "_live_sync_enabled" in dock and not bool(dock._live_sync_enabled):
+		if dock.has_method("_on_live_sync_bake_toggled"):
+			dock._on_live_sync_bake_toggled(true)
+
 	for w in HFLightmapBake.scene_warnings(scene_root):
 		dock.show_toast(w, 1)
 
@@ -1947,6 +1972,8 @@ static func on_run_sanity_checks(dock: Object) -> void:
 	const HFBakeSanityType = preload("hf_bake_sanity.gd")
 	var issues: Array[Dictionary] = HFBakeSanityType.run_checks(dock.level_root)
 	HFBakeSanityType.log_report(issues)
+	if dock.has_method("record_sanity_issues"):
+		dock.record_sanity_issues(issues)
 	var summary: String = HFBakeSanityType.format_summary(issues)
 	dock.show_toast(summary, 0 if issues.is_empty() else 1)
 
@@ -1956,11 +1983,24 @@ static func on_run_bake_pipeline(dock: Object, options: Dictionary) -> void:
 		if dock:
 			dock.show_toast("No LevelRoot in scene — create one first", 2)
 		return
+	var run_opts := options.duplicate()
+	if bool(run_opts.get("lightmap", false)):
+		if dock.bake_lightmap_uv2 and not dock.bake_lightmap_uv2.button_pressed:
+			dock.bake_lightmap_uv2.button_pressed = true
+		if "bake_lightmap_uv2" in dock.level_root and not bool(dock.level_root.get("bake_lightmap_uv2")):
+			dock.level_root.set("bake_lightmap_uv2", true)
+		run_opts["ensure_baked_view_cb"] = func():
+			if is_instance_valid(dock) and "_live_sync_enabled" in dock and not bool(dock._live_sync_enabled):
+				if dock.has_method("_on_live_sync_bake_toggled"):
+					dock._on_live_sync_bake_toggled(true)
 	const HFBakePipelineType = preload("hf_bake_pipeline.gd")
-	var res: Dictionary = HFBakePipelineType.run_pipeline(dock.level_root, options)
+	var res: Dictionary = await HFBakePipelineType.run_pipeline(dock.level_root, run_opts)
 	var total_ms := int(res.get("total_ms", 0))
 	var issues: Array = res.get("issues", [])
-	var msg := "%s (%d ms, %d issue(s))" % [
-		HFTranslationType.t("Pipeline Bake Complete"), total_ms, issues.size()
-	]
-	dock.show_toast(msg, 0 if issues.is_empty() else 1)
+	if dock != null and is_instance_valid(dock):
+		if dock.has_method("record_sanity_issues"):
+			dock.record_sanity_issues(issues)
+		var msg := "%s (%d ms, %d issue(s))" % [
+			HFTranslationType.t("Pipeline Bake Complete"), total_ms, issues.size()
+		]
+		dock.show_toast(msg, 0 if issues.is_empty() else 1)

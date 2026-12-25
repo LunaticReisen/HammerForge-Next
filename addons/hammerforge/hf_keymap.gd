@@ -145,8 +145,13 @@ const FIXED_KEYS := {
 const EVERY_MODE := [
 	"toggle_operation",
 	"quick_play",
+	"quick_play_from_camera",
 	"validate_level",
 	"toggle_selection_size",
+	"toggle_viewport_xray",
+	"toggle_viewport_wireframe",
+	"toggle_viewport_wireframe_overlay",
+	"toggle_shortcut_hud",
 	"toggle_operation_replay",
 	"command_line",
 	"context_menu",
@@ -308,12 +313,13 @@ static func _default_bindings() -> Dictionary:
 		"tool_decal": {},
 		"tool_polygon": {},
 		"tool_path": {},
-		"tool_clip": {"keycode": KEY_C},
+		"tool_clip": {},
 		"repeat_brush": {},
 		"toggle_operation": {"keycode": KEY_X},
 		"quick_place": {"keycode": KEY_A, "shift": true},
 		"isolate_toggle": {"keycode": KEY_SLASH},
 		"quick_play": {},
+		"quick_play_from_camera": {"keycode": KEY_P, "alt": true},
 		"validate_level": {},
 		"delete": {"keycode": KEY_DELETE},
 		"duplicate": {"keycode": KEY_D, "ctrl": true, "second": {"keycode": KEY_D, "shift": true}},
@@ -340,9 +346,9 @@ static func _default_bindings() -> Dictionary:
 		"intersect": {},
 		"quick_save_prefab": {},
 		"cycle_variant": {},
-		"move_to_floor": {},
+		"move_to_floor": {"keycode": KEY_END},
 		"move_to_ceiling": {},
-		"snap_to_grid": {},
+		"snap_to_grid": {"keycode": KEY_S, "shift": true},
 		"rotate_ccw": {},
 		"rotate_cw": {"keycode": KEY_R, "shift": true},
 		"flip_selection": {},
@@ -372,6 +378,8 @@ static func _default_bindings() -> Dictionary:
 		"vertex_connect": {"keycode": KEY_J},
 		"vertex_force_slice": {"keycode": KEY_J, "shift": true},
 		"vertex_dissolve": {"keycode": KEY_X, "ctrl": true},
+		"bevel_edge": {"keycode": KEY_B, "ctrl": true},
+		"knife_tool": {"keycode": KEY_C},
 		"vertex_snap_to_grid": {"keycode": KEY_S, "shift": true},
 		"texture_picker": {"keycode": KEY_I, "second": {"keycode": KEY_I, "shift": true}},
 		"apply_last_texture": {},
@@ -392,11 +400,15 @@ static func _default_bindings() -> Dictionary:
 		"grow_selection": {},
 		"shrink_selection": {},
 		"toggle_face_xray": {},
+		"toggle_viewport_xray": {"keycode": KEY_Z, "alt": true},
+		"toggle_viewport_wireframe": {"keycode": KEY_Z, "shift": true},
+		"toggle_viewport_wireframe_overlay": {"keycode": KEY_W, "shift": true},
+		"toggle_shortcut_hud": {"keycode": KEY_F2},
 		"toggle_selection_size": {},
 		"axis_x": {},
 		"axis_y": {},
 		"axis_z": {},
-		"toggle_draw_on_face": {},
+		"toggle_draw_on_face": {"keycode": KEY_F, "shift": true},
 		"grid_increase": {"keycode": KEY_BRACKETRIGHT},
 		"grid_decrease": {"keycode": KEY_BRACKETLEFT},
 		"grid_up": {},
@@ -991,6 +1003,8 @@ static func _keycode_to_label(keycode: int) -> String:
 			return "PgUp"
 		KEY_PAGEDOWN:
 			return "PgDn"
+		KEY_END:
+			return "End"
 		KEY_QUOTELEFT:
 			return "`"
 		KEY_BRACKETLEFT:

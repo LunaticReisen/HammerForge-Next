@@ -89,6 +89,7 @@ static func build_command_state(plugin: Object, root: Node, tool_id: int) -> Dic
 	state["paint_mode"] = dock.is_paint_mode_enabled() if dock else false
 	state["paint_mirror_x"] = dock.get_paint_mirror_x_enabled() if dock else false
 	state["paint_mirror_z"] = dock.get_paint_mirror_z_enabled() if dock else false
+	state["draw_on_face"] = dock.is_draw_on_face_enabled() if (dock and dock.has_method("is_draw_on_face_enabled")) else false
 	state["vertex_mode"] = plugin._vertex_mode
 	var blend_tool = plugin.get("_blend_paint_tool")
 	var blend_on: bool = blend_tool != null and bool(blend_tool.get("active"))
@@ -98,6 +99,45 @@ static func build_command_state(plugin: Object, root: Node, tool_id: int) -> Dic
 		state["blend_paint_radius"] = float(blend_tool.radius)
 		state["blend_paint_strength"] = float(blend_tool.strength)
 		state["blend_paint_weight_preview"] = bool(blend_tool.weight_preview)
+		state["blend_paint_lock_single"] = bool(blend_tool.get("lock_single_brush"))
+		if blend_on and blend_tool.has_method("get_active_blend_material"):
+			var bmat = blend_tool.get_active_blend_material(root)
+			if bmat is ShaderMaterial:
+				const _BlendHelper := preload("systems/hf_blend_material_helper.gd")
+				var slot_texs: Array = []
+				var slot_names: Array = []
+				for si in range(4):
+					var sinfo: Dictionary = _BlendHelper.get_slot_info(bmat as ShaderMaterial, si)
+					var stex: Variant = sinfo.get("texture", null)
+					slot_texs.append(stex if stex is Texture2D else null)
+					slot_names.append(str(sinfo.get("name", "")))
+				state["blend_paint_slot_textures"] = slot_texs
+				state["blend_paint_slot_names"] = slot_names
+	var arr_tool = plugin.get("_array_modal_tool")
+	var arr_on: bool = arr_tool != null and bool(arr_tool.get("active"))
+	state["array_modal_active"] = arr_on
+	if arr_on:
+		state["array_modal_mode"] = int(arr_tool.get("mode"))
+		state["array_modal_axis"] = int(arr_tool.get("axis"))
+		state["array_modal_relative"] = bool(arr_tool.get("relative_offset"))
+		state["array_modal_count"] = int(arr_tool.get("count"))
+		state["array_modal_summary"] = str(arr_tool.hud_summary_text())
+		state["array_modal_numeric_open"] = bool(arr_tool.get("numeric_popup_open"))
+	var cut_on: bool = plugin.has_method("is_cut_mode_active") and bool(plugin.is_cut_mode_active())
+	state["cut_mode"] = cut_on
+	state["cut_submode"] = str(plugin.get_cut_submode()) if (cut_on and plugin.has_method("get_cut_submode")) else ""
+	var kn = plugin.get("_knife_tool")
+	if kn != null:
+		state["knife_cross_brush"] = bool(kn.get("allow_cross_brush"))
+		state["knife_through"] = true
+		state["knife_keep"] = int(kn.get("keep_mode")) if "keep_mode" in kn else 0
+		state["knife_points"] = (kn.get("points") as Array).size() if kn.get("points") is Array else 0
+		state["knife_angle_snap"] = int(kn.angle_snap_deg) if "angle_snap_deg" in kn else 15
+		state["knife_live_angle"] = float(kn.live_angle_deg) if "live_angle_deg" in kn else -1.0
+	if registry != null and registry.has_active_external_tool():
+		var ext = registry.get_active_tool()
+		if ext != null and ext.tool_id() == 104 and ext.has_method("keep"):
+			state["clip_keep"] = int(ext.keep())
 	var inset_tool = plugin.get("_inset_tool")
 	state["inset_active"] = inset_tool != null and bool(inset_tool.active)
 	state["inset_hud_text"] = inset_tool.get_hud_text() if state["inset_active"] else ""
@@ -136,8 +176,20 @@ static func build_command_state(plugin: Object, root: Node, tool_id: int) -> Dic
 		var dims = root.input_state.get_drag_display_dimensions()
 		state["dimensions"] = HFInputStateType.format_dimensions(dims, root.grid_snap)
 	state["input_mode"] = input_mode
+	state["grid_snap_size"] = float(root.grid_snap) if root else 0.5
+	state["grid_snap_enabled"] = (float(root.grid_snap) > 0.0) if root else true
 	if root and root.get("vertex_system"):
-		state["vertex_sub_mode"] = int(root.vertex_system.sub_mode)
+		var vs = root.vertex_system
+		state["vertex_sub_mode"] = int(vs.sub_mode)
+		state["vertex_auto_merge"] = bool(vs.get("auto_merge_enabled"))
+		var v_count := 0
+		for bid in vs.selected_vertices:
+			v_count += (vs.selected_vertices[bid] as PackedInt32Array).size()
+		var e_count := 0
+		for bid in vs.selected_edges:
+			e_count += (vs.selected_edges[bid] as Array).size()
+		state["vertex_sel_count"] = v_count
+		state["edge_sel_count"] = e_count
 
 	# Count from the authoritative editor selection. Mixed native/HammerForge
 	# selections must remain visible to every action surface so none of them can
@@ -207,6 +259,7 @@ static func build_command_state(plugin: Object, root: Node, tool_id: int) -> Dic
 		)
 		state["repick_trim_run"] = target != null and HFGeneratorSystem.follows_run(target.type)
 	state["texture_gizmo"] = dock.is_texture_gizmo_enabled() if dock else false
+	state["face_outline_only"] = bool(plugin.get("_face_outline_only"))
 
 	# Pending cut count for "Apply Cuts" button visibility
 	var pending_cut_count := 0
@@ -221,7 +274,7 @@ static func build_command_state(plugin: Object, root: Node, tool_id: int) -> Dic
 	state["draw_shape_uses_sides"] = (
 		(dock.wheel_sides() > 0) if (dock and dock.has_method("wheel_sides")) else false
 	)
-	if root and root.get("paint_tool"):
+	if root and root.get("paint_tool") != null and root.paint_tool.get("_pending_connector_defs") is Array:
 		state["paint_connector_pending"] = root.paint_tool._pending_connector_defs.size()
 
 	# Prefab instance info for context toolbar badge
@@ -325,6 +378,9 @@ static func execute(
 		"quick_play":
 			if dock:
 				dock._on_quick_play()
+		"quick_play_from_camera":
+			if dock:
+				dock._on_quick_play_from_camera()
 		"validate_level":
 			if dock:
 				dock._on_validate_level()
@@ -384,6 +440,8 @@ static func execute(
 			if plugin.has_method("cancel_inset_tool"):
 				plugin.cancel_inset_tool()
 		"quick_array":
+			if plugin.has_method("start_array_modal") and plugin.start_array_modal(root):
+				return
 			if dock and dock.has_method("_on_create_duplicate_array"):
 				dock._on_create_duplicate_array()
 			elif dock:
@@ -646,6 +704,29 @@ static func execute(
 		"vertex_merge":
 			if root and root.vertex_system:
 				plugin._vertex_merge_selected(root)
+		"vertex_merge_mode":
+			if root and root.vertex_system:
+				HFPluginVertexOps.merge_selected_with_mode(
+					plugin, root, str(args[0]) if not args.is_empty() else "center"
+				)
+		"toggle_vertex_auto_merge":
+			if root and root.vertex_system:
+				var next_am := not bool(root.vertex_system.auto_merge_enabled)
+				root.vertex_system.auto_merge_enabled = next_am
+				var up = plugin.get("_user_prefs")
+				if up != null and up.has_method("set_pref"):
+					up.set_pref("vertex_auto_merge", next_am)
+				plugin._update_hud_context()
+		"align_objects":
+			if root and args.size() >= 3:
+				const HFAlignOpsP = preload("hf_align_ops.gd")
+				HFAlignOpsP.apply_object_align(
+					plugin, root, plugin._hammerforge_selection_nodes(root, false),
+					int(args[0]), str(args[1]), str(args[2])
+				)
+		"flatten_vertices":
+			if root and root.vertex_system and args.size() >= 2:
+				HFPluginVertexOps.flatten_selected(plugin, root, int(args[0]), str(args[1]))
 		"vertex_split", "vertex_split_edge":
 			if root and root.vertex_system:
 				plugin._vertex_split_selected_edge(root)
@@ -659,14 +740,24 @@ static func execute(
 			if root and root.vertex_system:
 				HFPluginVertexOps.force_slice_selected(plugin, root, plugin.get("last_3d_camera"))
 		"bevel_edge":
-			if dock and dock.has_method("_on_bevel_edge"):
+			if Engine.is_editor_hint() and plugin.has_method("start_bevel_tool"):
+				plugin.start_bevel_tool(root)
+			elif dock and dock.has_method("_on_bevel_edge"):
 				dock._on_bevel_edge()
+		"knife_tool":
+			if plugin.has_method("enter_cut_submode"):
+				plugin.enter_cut_submode("through", root)
+			elif plugin.has_method("start_knife_tool"):
+				plugin.start_knife_tool(root)
 		"vertex_clip_convex":
 			if root and root.vertex_system:
 				plugin._vertex_clip_to_convex(root)
 		"vertex_snap_to_grid":
 			if root:
 				HFPluginVertexOps.snap_selected_to_grid(plugin, root)
+		"snap_brush_vertices_to_grid":
+			if root:
+				HFPluginEditActions.snap_selected_brush_vertices_to_grid(plugin, root)
 		"vertex_scale":
 			if root:
 				HFPluginVertexOps.open_scale_dialog(plugin, root)
@@ -728,6 +819,18 @@ static func execute(
 			HFPluginSelectionCommands.shrink_selection(plugin, root)
 		"toggle_face_xray":
 			HFPluginSelectionCommands.toggle_face_xray(plugin)
+		"toggle_viewport_xray":
+			if plugin.has_method("toggle_viewport_xray"):
+				plugin.toggle_viewport_xray(root)
+		"toggle_viewport_wireframe":
+			if plugin.has_method("toggle_viewport_wireframe"):
+				plugin.toggle_viewport_wireframe()
+		"toggle_viewport_wireframe_overlay":
+			if plugin.has_method("toggle_viewport_wireframe_overlay"):
+				plugin.toggle_viewport_wireframe_overlay(root)
+		"toggle_shortcut_hud":
+			if plugin.has_method("toggle_shortcut_hud"):
+				plugin.toggle_shortcut_hud()
 		"toggle_selection_size":
 			if dock:
 				dock.toggle_show_selection_size()
@@ -833,8 +936,14 @@ static func execute(
 			if history:
 				history.redo()
 		"set_grid_snap":
-			if dock and not args.is_empty():
-				dock._apply_grid_snap(float(args[0]))
+			if not args.is_empty():
+				var val := float(args[0])
+				if dock:
+					dock._apply_grid_snap(val)
+				elif root:
+					root.grid_snap = val
+				if plugin.has_method("_update_hud_context"):
+					plugin._update_hud_context()
 		"measure", "tool_clip", "tool_polygon", "tool_path", "tool_decal", "tool_hull", "tool_shear":
 			if plugin._tool_registry and plugin.active_root:
 				var tool_id: int = plugin._tool_registry.tool_id_for_action(action)
@@ -1040,6 +1149,13 @@ static func _run_loop_cut(plugin: Object, root: Node) -> void:
 	var dock = plugin.get("dock")
 	if not (root is Node3D):
 		return
+	if (
+		Engine.is_editor_hint()
+		and plugin.has_method("start_loop_cut_tool")
+		and plugin.get("last_3d_camera") != null
+	):
+		plugin.start_loop_cut_tool(root as Node3D)
+		return
 	var selected: Array = plugin._hammerforge_selection_nodes(root, true)
 	var vp := EditorInterface.get_editor_viewport_3d(0) if Engine.is_editor_hint() else null
 	var cam := vp.get_camera_3d() if vp else null
@@ -1063,6 +1179,10 @@ static func _run_merge_faces(plugin: Object, root: Node) -> void:
 		HFUndoHelper.commit_completed(
 			plugin._get_undo_redo(), root, "Merge Coplanar Faces", before, Callable(plugin, "_record_history")
 		)
+		if plugin.has_method("_update_hud_context"):
+			plugin._update_hud_context()
+		if plugin.is_inside_tree():
+			plugin.update_overlays()
 	if dock:
 		dock.show_toast(HFTranslationType.t(str(res.get("message", ""))), 0 if bool(res.get("ok", false)) else 1)
 

@@ -31,7 +31,6 @@ const _ID_SELECTION_FILTER := 115
 const _ID_PLACE_PREFAB := 116
 const _ID_CONVERT_TO_BRUSHES := 119
 const _ID_APPLY_TO_BRUSH := 121
-const _ID_MERGE_FACES := 124
 const _ID_RUN_TRIM := 122
 const _ID_REPICK_TRIM := 123
 const _ID_JUSTIFY_FIT := 130
@@ -209,7 +208,6 @@ func _build_context_items(ctx: Context) -> void:
 		Context.FACE_SELECTED:
 			add_item("Apply Last Texture", _ID_APPLY_LAST_TEX)
 			add_item("Apply to Whole Brush", _ID_APPLY_TO_BRUSH)
-			add_item("Merge Faces", _ID_MERGE_FACES)
 			if int(_state.get("face_material", -1)) >= 0:
 				add_item("Show Material in Browser", _ID_SHOW_MATERIAL)
 			add_separator()
@@ -426,8 +424,6 @@ func _on_id_pressed(id: int) -> void:
 			action = "convert_to_brushes"
 		_ID_APPLY_TO_BRUSH:
 			action = "apply_to_brush"
-		_ID_MERGE_FACES:
-			action = "merge_faces"
 		_ID_RUN_TRIM:
 			action = "run_trim_along_faces"
 		_ID_REPICK_TRIM:

@@ -44,8 +44,13 @@ static func handle(plugin: Object, event: InputEventKey, root: Node) -> int:
 		plugin.numeric_buffer += ","
 		update_preview(plugin, root)
 		return STOP
+	var is_pushing_face: bool = (
+		root.input_state.is_extruding()
+		and root.get("extrude_tool") != null
+		and bool(root.extrude_tool.get("pushing"))
+	)
 	if (
-		base
+		(base or is_pushing_face)
 		and keycode in [KEY_MINUS, KEY_KP_SUBTRACT]
 		and _typing_part(plugin.numeric_buffer) == ""
 	):
@@ -132,8 +137,15 @@ static func update_preview(plugin: Object, root: Node) -> void:
 		_preview_separate_base(plugin, root)
 		return
 	var value := float(plugin.numeric_buffer) if plugin.numeric_buffer.is_valid_float() else 0.0
+	var is_pushing_face: bool = (
+		root.input_state.is_extruding()
+		and root.get("extrude_tool") != null
+		and bool(root.extrude_tool.get("pushing"))
+	)
 	# A minus before a base's one number flips both its sides (#1693).
 	var length := absf(value) if root.input_state.is_drag_base() else value
+	if is_pushing_face and plugin.numeric_buffer == "-":
+		return
 	if _refusal(root, length) != "":
 		return
 	# Set the override before the redraw. `update_drag()` and `update_extrude()`
@@ -197,6 +209,15 @@ static func apply_value(plugin: Object, root: Node) -> void:
 ## can: a size has to be more than 0, and an extrusion is held to the depth the
 ## Extrude tool goes to, as `LevelRoot.extrude_face_info()` holds it.
 static func _refusal(root: Node, value: float) -> String:
+	var is_pushing_face: bool = (
+		root.input_state.is_extruding()
+		and root.get("extrude_tool") != null
+		and bool(root.extrude_tool.get("pushing"))
+	)
+	if is_pushing_face:
+		if absf(value) > HFExtrudeToolType.MAX_EXTRUDE_HEIGHT:
+			return "An extrusion goes at most %d deep" % int(HFExtrudeToolType.MAX_EXTRUDE_HEIGHT)
+		return ""
 	if value <= 0.0:
 		return "Type a size greater than 0"
 	if root.input_state.is_extruding() and value > HFExtrudeToolType.MAX_EXTRUDE_HEIGHT:

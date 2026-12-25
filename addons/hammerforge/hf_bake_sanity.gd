@@ -18,7 +18,18 @@ const DraftBrush = preload("brush_instance.gd")
 const DraftEntity = preload("draft_entity.gd")
 const HFBrushEntity = preload("hf_brush_entity.gd")
 const HFLog = preload("hf_log.gd")
+const HFConsoleLogType = preload("hf_console_log.gd")
 @warning_ignore_restore("shadowed_global_identifier")
+
+const EDITOR_HELPER_NAMES := [
+	"EditorGrid",
+	"SubtractPreview",
+	"HoverOutline",
+	"CordonWireframe",
+	"DraftBrushes",
+	"PendingCuts",
+	"CommittedCuts",
+]
 
 const MAX_WORLD_EXTENT := 1000.0
 const MIN_WALL_THICKNESS := 0.2
@@ -130,10 +141,23 @@ static func run_checks(root: Node3D) -> Array[Dictionary]:
 	return issues
 
 
-static func _scan_scene_bake_checks(node: Node, issues: Array[Dictionary]) -> void:
+static func _is_editor_helper(node: Node) -> bool:
 	if node == null or not is_instance_valid(node):
-		return
+		return true
+	if bool(node.get_meta(&"_hf_editor_only", false)):
+		return true
 	if node is DraftBrush:
+		return true
+	var n := String(node.name)
+	if EDITOR_HELPER_NAMES.has(n):
+		return true
+	if n.begins_with("Carved_") or n.begins_with("_HF"):
+		return true
+	return false
+
+
+static func _scan_scene_bake_checks(node: Node, issues: Array[Dictionary]) -> void:
+	if _is_editor_helper(node):
 		return
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
@@ -192,11 +216,16 @@ static func log_report(issues: Array[Dictionary]) -> void:
 	if issues.is_empty():
 		print("[HammerForge] Sanity Check passed: 0 issues.")
 		return
+	var console_log = HFConsoleLogType.shared()
 	for it in issues:
 		var msg := "[%s] %s" % [str(it.get("code", "")), str(it.get("message", ""))]
-		if str(it.get("severity", "warn")) == "error":
-			push_error(msg)
-			HFLog.warn(msg)
+		var lvl := (
+			HFConsoleLogType.Level.ERROR
+			if str(it.get("severity", "warn")) == "error"
+			else HFConsoleLogType.Level.WARN
+		)
+		if console_log != null:
+			console_log.append(lvl, msg, "sanity")
 		else:
 			HFLog.warn(msg)
 
@@ -217,13 +246,22 @@ static func _collect_brushes(root: Node3D) -> Array:
 
 static func _collect_entities(root: Node3D) -> Array:
 	var out: Array = []
+	var seen: Dictionary = {}
+	var containers: Array = []
+	if "entities_node" in root and root.entities_node != null and is_instance_valid(root.entities_node):
+		containers.append(root.entities_node)
+	var named_entities := root.get_node_or_null("Entities")
+	if named_entities != null and not containers.has(named_entities):
+		containers.append(named_entities)
 	var parent: Node = root.get_parent() if root.get_parent() else root
-	for ch in parent.get_children():
-		if ch is DraftEntity and is_instance_valid(ch):
-			out.append(ch)
-	if root != parent:
-		for ch in root.get_children():
-			if ch is DraftEntity and is_instance_valid(ch):
+	if not containers.has(parent):
+		containers.append(parent)
+	if root != parent and not containers.has(root):
+		containers.append(root)
+	for c in containers:
+		for ch in c.get_children():
+			if ch is DraftEntity and is_instance_valid(ch) and not seen.has(ch.get_instance_id()):
+				seen[ch.get_instance_id()] = true
 				out.append(ch)
 	return out
 
@@ -231,8 +269,13 @@ static func _collect_entities(root: Node3D) -> Array:
 static func _tree_has_spawn(node: Node) -> bool:
 	if node == null or not is_instance_valid(node):
 		return false
-	if node.is_in_group("player_spawn") or node.name.to_lower().contains("playerspawn"):
+	var nl := node.name.to_lower()
+	if node.is_in_group("player_spawn") or nl.contains("playerspawn") or nl.contains("player_start"):
 		return true
+	if node is DraftEntity:
+		var ecls := str((node as DraftEntity).entity_class).to_lower()
+		if ecls.begins_with("info_player") or ecls.contains("player_start"):
+			return true
 	for ch in node.get_children():
 		if _tree_has_spawn(ch):
 			return true

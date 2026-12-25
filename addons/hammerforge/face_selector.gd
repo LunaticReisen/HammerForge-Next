@@ -24,13 +24,67 @@ static func _intersect_brush(
 	var faces: Array = brush.call("get_faces") if brush.has_method("get_faces") else []
 	if faces.is_empty():
 		return {}
-	var inv = brush.global_transform.affine_inverse()
-	var local_origin = inv * ray_origin
-	var local_dir = (inv.basis * ray_dir).normalized()
-	var face_index = 0
+	var xform := brush.global_transform
+	var inv := xform.affine_inverse()
+	var n_basis := FaceData.normal_basis(xform.basis)
+	var local_origin := inv * ray_origin
+	var local_dir := (inv.basis * ray_dir).normalized()
+	var face_index := 0
 	var best_hit: Dictionary = {}
+	var best_planar_face = null
+	var best_planar_idx := -1
+	var best_planar_local := Vector3.ZERO
+	var best_planar_world := Vector3.ZERO
+	var best_planar_a := Vector3.ZERO
+	var best_planar_b := Vector3.ZERO
+	var best_planar_c := Vector3.ZERO
+	var best_planar_i := -1
+
 	for face in faces:
-		if face == null or not face.has_method("triangulate"):
+		if face == null:
+			face_index += 1
+			continue
+		if face.has_method("ensure_geometry"):
+			face.ensure_geometry()
+		var has_disp: bool = face.get("displacement") != null
+		if not has_disp:
+			var lv: PackedVector3Array = face.local_verts
+			var cnt := lv.size()
+			if cnt < 3:
+				face_index += 1
+				continue
+			# Backface culling prevents grazing rays from piercing front/top faces
+			# and hitting back or bottom inner walls.
+			var fn: Vector3 = face.normal
+			if fn.length_squared() > 0.0001 and fn.dot(local_dir) >= 0.001:
+				face_index += 1
+				continue
+			var v0: Vector3 = lv[0]
+			for i in range(1, cnt - 1):
+				var v1: Vector3 = lv[i]
+				var v2: Vector3 = lv[i + 1]
+				var t_hit := _ray_triangle(local_origin, local_dir, v0, v1, v2)
+				if t_hit < 0.0:
+					continue
+				var hit_local := local_origin + local_dir * t_hit
+				var hit_world := xform * hit_local
+				var distance := ray_origin.distance_to(hit_world)
+				if distance >= best_distance:
+					continue
+				best_distance = distance
+				best_hit = {}
+				best_planar_face = face
+				best_planar_idx = face_index
+				best_planar_local = hit_local
+				best_planar_world = hit_world
+				best_planar_a = v0
+				best_planar_b = v1
+				best_planar_c = v2
+				best_planar_i = i
+			face_index += 1
+			continue
+
+		if not face.has_method("triangulate"):
 			face_index += 1
 			continue
 		var tri = face.triangulate()
@@ -47,7 +101,7 @@ static func _intersect_brush(
 			if t_hit < 0.0:
 				continue
 			var hit_local = local_origin + local_dir * t_hit
-			var hit_world = brush.global_transform * hit_local
+			var hit_world = xform * hit_local
 			var distance = ray_origin.distance_to(hit_world)
 			if distance >= best_distance:
 				continue
@@ -55,15 +109,53 @@ static func _intersect_brush(
 			var uv = Vector2.ZERO
 			if uvs.size() >= idx + 3:
 				uv = _bary_uv(uvs[idx], uvs[idx + 1], uvs[idx + 2], bary)
+			var tri_n: Vector3 = n_basis * (c - a).cross(b - a)
+			if tri_n.length_squared() < 0.0001:
+				tri_n = n_basis * face.normal
+			if tri_n.length_squared() > 0.0001:
+				tri_n = tri_n.normalized()
+				if tri_n.dot(ray_dir) > 0.0:
+					tri_n = -tri_n
+			else:
+				tri_n = Vector3.UP
 			best_distance = distance
+			best_planar_face = null
 			best_hit = {
 				"brush": brush,
 				"face_idx": face_index,
 				"position": hit_world,
+				"normal": tri_n,
 				"uv": uv,
 				"distance": distance
 			}
 		face_index += 1
+
+	if best_planar_face != null:
+		var source_uvs: PackedVector2Array = best_planar_face.custom_uvs
+		var lv_win: PackedVector3Array = best_planar_face.local_verts
+		if source_uvs.size() != lv_win.size() and best_planar_face.has_method("_project_uvs_for_vertices"):
+			source_uvs = best_planar_face._project_uvs_for_vertices(lv_win)
+		var uv_win := Vector2.ZERO
+		if source_uvs.size() > best_planar_i + 1 and best_planar_i >= 1:
+			var bary_win := _barycentric(best_planar_local, best_planar_a, best_planar_b, best_planar_c)
+			uv_win = _bary_uv(source_uvs[0], source_uvs[best_planar_i], source_uvs[best_planar_i + 1], bary_win)
+		var wn_planar: Vector3 = n_basis * best_planar_face.normal
+		if wn_planar.length_squared() < 0.0001:
+			wn_planar = n_basis * (best_planar_c - best_planar_a).cross(best_planar_b - best_planar_a)
+		if wn_planar.length_squared() > 0.0001:
+			wn_planar = wn_planar.normalized()
+			if wn_planar.dot(ray_dir) > 0.0:
+				wn_planar = -wn_planar
+		else:
+			wn_planar = Vector3.UP
+		best_hit = {
+			"brush": brush,
+			"face_idx": best_planar_idx,
+			"position": best_planar_world,
+			"normal": wn_planar,
+			"uv": uv_win,
+			"distance": best_distance
+		}
 	return best_hit
 
 

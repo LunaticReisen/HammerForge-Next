@@ -10,11 +10,7 @@ extends RefCounted
 ## through. All three land here, because the alternative is a stroke that stays
 ## "active" forever and blocks every gesture after it.
 
-# Preloaded under its global name so the script parses before Godot has
-# registered the global classes, as on a fresh clone.
-@warning_ignore_start("shadowed_global_identifier")
-const HFPluginPaintInput = preload("plugin_paint_input.gd")
-@warning_ignore_restore("shadowed_global_identifier")
+# Surface/displacement paint cleanup stays on plugin; 2D Floor Paint input was removed.
 const STOP := EditorPlugin.AFTER_GUI_INPUT_STOP
 const PASS := EditorPlugin.AFTER_GUI_INPUT_PASS
 
@@ -86,12 +82,20 @@ static func finish_stale_paint_strokes(
 		finished = true
 	if input_state != null and input_state.is_surface_painting():
 		input_state.end_surface_paint()
-		HFPluginPaintInput.commit_surface_paint_undo(plugin, root)
+		if plugin.has_method("_commit_surface_paint_undo"):
+			plugin._commit_surface_paint_undo(root)
 		finished = true
 	if plugin._disp_paint_active:
 		if not plugin._disp_paint_pre_state.is_empty():
 			plugin._commit_disp_paint_undo(root)
-		HFPluginPaintInput.clear_displacement_stroke(plugin)
+		if plugin.has_method("_clear_displacement_stroke"):
+			plugin._clear_displacement_stroke()
+		else:
+			plugin._disp_paint_active = false
+			plugin._disp_paint_brush_id = ""
+			plugin._disp_paint_face_idx = -1
+			plugin._disp_paint_pre_state = {}
+			plugin._disp_paint_scope_ids = []
 		finished = true
 	return finished
 
@@ -112,9 +116,13 @@ static func recover_stale_lmb_gestures(plugin: Object, root: Node) -> void:
 	if finish_stale_paint_strokes(plugin, root, input_state, paint_tool):
 		recovered = true
 	if plugin._vertex_drag_active and root.vertex_system:
-		root.vertex_system.cancel_drag()
-		plugin._vertex_drag_active = false
-		recovered = true
+		if not bool(plugin.get("_vertex_modal_grab")):
+			root.vertex_system.cancel_drag()
+			plugin._vertex_drag_active = false
+			plugin._vertex_modal_grab = false
+			plugin._vertex_drag_axis_lock = 0
+			plugin._vertex_numeric_buffer = ""
+			recovered = true
 	var modal_et = root.get("extrude_tool")
 	var is_modal_extrude: bool = (
 		modal_et != null

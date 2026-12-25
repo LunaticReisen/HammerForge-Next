@@ -29,7 +29,6 @@ const HFGeneratorSystem = preload("../systems/hf_generator_system.gd")
 const HFGeneratorSchema = preload("../hf_generator_schema.gd")
 const HFPrefab = preload("../hf_prefab.gd")
 const HFPrefabSystem = preload("../systems/hf_prefab_system.gd")
-const HFPaintSystem = preload("../systems/hf_paint_system.gd")
 const HFOpResult = preload("../hf_op_result.gd")
 const DraftBrush = preload("../brush_instance.gd")
 const DraftEntity = preload("../draft_entity.gd")
@@ -279,7 +278,7 @@ func _read_field(field_def: Dictionary, given: Dictionary) -> Dictionary:
 				return HFMcpProtocol.invalid(key, "%s must be an object" % key)
 			return {"ok": true, "value": given[key]}
 		"cell":
-			return HFMcpProtocol.read_cell(given, key, true, HFPaintSystem.CELL_LIMIT)
+			return HFMcpProtocol.read_cell(given, key, true, 10000)
 		"layer":
 			# An index from 0 or a name; the form resolves it against the level.
 			var raw = given[key]
@@ -1354,7 +1353,7 @@ func _paint_answer(root: Node, target: Dictionary) -> Dictionary:
 		{
 			"index": target["index"],
 			"id": str(layer.layer_id),
-			"name": HFPaintSystem.paint_layer_name(layer),
+			"name": str(layer.display_name) if str(layer.display_name) != "" else str(layer.layer_id),
 		},
 		"from": [from.x, from.y],
 		"to": [to.x, to.y],

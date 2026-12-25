@@ -111,15 +111,16 @@ static func _local_basis(root: Node, targets: Dictionary) -> Variant:
 ## with nothing shown, during a draw or an extrude, and with nothing to move,
 ## which is said.
 static func open_offset(plugin: Object, root: Node) -> bool:
-	if root == null or plugin._quick_property == null:
+	if root == null:
 		return false
-	if not is_instance_valid(plugin._quick_property) or _gesture_under_way(plugin, root):
+	var qp = plugin._ensure_quick_property() if plugin.has_method("_ensure_quick_property") else plugin.get("_quick_property")
+	if qp == null or not is_instance_valid(qp) or _gesture_under_way(plugin, root):
 		return false
 	var targets := offset_targets(plugin, root)
 	if targets["kind"] == "":
 		root.user_message.emit(targets["refusal"], 1)
 		return false
-	plugin._quick_property.show_offset(
+	qp.show_offset(
 		plugin._get_current_overlay_mouse_pos(),
 		plugin._offset_last,
 		plugin._offset_local,
@@ -193,6 +194,40 @@ static func _face_counts(root: Node, brush_ids: Array) -> Array:
 		var brush = root.find_brush_by_id(str(brush_id))
 		counts.append(brush.faces.size() if brush is DraftBrush else -1)
 	return counts
+
+
+## Nudge the faces picked in Face Select by `world_delta` as one undo step,
+## without touching the Offset popup's remembered value.
+static func nudge_selected_faces(plugin: Object, root: Node, world_delta: Vector3) -> bool:
+	if root == null or not is_instance_valid(root) or _gesture_under_way(plugin, root):
+		return false
+	if not world_delta.is_finite() or world_delta.is_zero_approx():
+		return false
+	var faces = root.get("face_selection")
+	if not (faces is Dictionary) or (faces as Dictionary).is_empty():
+		return false
+	var corners := {}
+	for key in faces:
+		var brush = root.call("_find_brush_by_key", str(key)) as DraftBrush
+		if brush == null or brush.brush_id == "":
+			continue
+		var picked: PackedVector3Array = corners.get(brush.brush_id, PackedVector3Array())
+		for index in faces[key]:
+			var face_idx := int(index)
+			if face_idx >= 0 and face_idx < brush.faces.size() and brush.faces[face_idx]:
+				picked.append_array(brush.faces[face_idx].local_verts)
+		if not picked.is_empty():
+			corners[brush.brush_id] = picked
+	if corners.is_empty():
+		return false
+	var face_counts := _face_counts(root, corners.keys())
+	var moved: Dictionary = root.vertex_system.offset_corners(corners, world_delta)
+	if moved.is_empty():
+		return false
+	HFPluginVertexOps.commit_op(plugin, root, moved, "Nudge Faces")
+	if _face_counts(root, corners.keys()) != face_counts:
+		root.clear_face_selection()
+	return true
 
 
 # ---------------------------------------------------------------------------

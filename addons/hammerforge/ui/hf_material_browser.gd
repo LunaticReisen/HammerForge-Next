@@ -24,14 +24,22 @@ signal blend_material_create_requested
 signal blend_paint_requested(material: Material)
 signal blend_inspect_requested(material: Material)
 signal blend_slot_changed(material: Material, slot_idx: int)
+signal blend_rename_requested(material: Material, new_name: String)
+signal blend_delete_requested(material: Material)
+signal blend_drawer_closed(prev_material: Material)
+signal material_rename_requested(palette_index: int, new_name: String)
+signal material_delete_requested(palette_index: int)
+signal material_rename_refused(reason: String)
 
 const HFUIFactoryType = preload("hf_ui_factory.gd")
 const HFHiddenFaces = preload("../hf_hidden_faces.gd")
 const HFProjectMaterials = preload("../systems/hf_project_materials.gd")
 const HFBlendMaterialHelperType = preload("../systems/hf_blend_material_helper.gd")
 const HFBlendRecipeDrawerType = preload("hf_blend_recipe_drawer.gd")
+const HFMaterialTagsType = preload("../hf_material_tags.gd")
 const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
 const HFEditorTheme = preload("res://addons/hammerforge/ui/hf_editor_theme.gd")
+const HFShapeIconsType = preload("res://addons/hammerforge/ui/hf_shape_icons.gd")
 
 const THUMB_SIZE := 64
 ## The thumbnail sizes the size slider goes between, in pixels (#1725).
@@ -145,6 +153,14 @@ var _search_row: HBoxContainer = null
 var _body_split: HBoxContainer = null
 var _blend_drawer: Control = null
 var _new_blend_btn: Button = null
+var _type_filter_btn: Button = null
+var _type_filter_popup: PopupPanel = null
+var _type_popup_body: VBoxContainer = null
+var _new_tag_line: LineEdit = null
+var _material_tags: HFMaterialTagsType = null
+var _multi_selected_slots: Dictionary = {}
+var _tag_submenu: PopupMenu = null
+var _tag_submenu_paths: Array = []
 var _wide_spacer: Control = null
 var _wide_mode_active: bool = false
 var _footer_info_label: Label = null
@@ -152,6 +168,7 @@ var _footer_attached: bool = false
 var _grid_box: VBoxContainer = null
 var _grip: Control = null
 var _saved_scroll_min_h: float = 0.0
+var _applying_theme: bool = false
 
 
 func _ready() -> void:
@@ -189,10 +206,15 @@ func _ready() -> void:
 	_blend_drawer.close_requested.connect(hide_blend_drawer)
 	_blend_drawer.paint_requested.connect(func(mat: ShaderMaterial): blend_paint_requested.emit(mat))
 	_blend_drawer.inspect_requested.connect(func(mat: ShaderMaterial): blend_inspect_requested.emit(mat))
+	_blend_drawer.rename_requested.connect(func(mat: ShaderMaterial, new_name: String): blend_rename_requested.emit(mat, new_name))
+	_blend_drawer.delete_requested.connect(func(mat: ShaderMaterial): blend_delete_requested.emit(mat))
 	_blend_drawer.slot_changed.connect(func(mat: ShaderMaterial, slot_idx: int):
-		var k := mat.resource_path if mat.resource_path != "" else "id:%d" % mat.get_instance_id()
-		_thumb_cache.erase(k)
+		if mat != null:
+			if mat.resource_path != "":
+				_thumb_cache.erase(mat.resource_path)
+			_thumb_cache.erase("id:%d" % mat.get_instance_id())
 		rebuild()
+		refresh_recent()
 		blend_slot_changed.emit(mat, slot_idx)
 	)
 	_body_split.add_child(_blend_drawer)
@@ -211,7 +233,7 @@ func _ready() -> void:
 	_search_row = search_row
 
 	_search_line = LineEdit.new()
-	_search_line.placeholder_text = "Search textures..."
+	_search_line.placeholder_text = HFTranslationType.t("Search textures...")
 	_search_line.clear_button_enabled = true
 	_search_line.custom_minimum_size.x = SEARCH_MIN_WIDTH
 	_search_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -227,22 +249,36 @@ func _ready() -> void:
 	_size_slider.value = _thumb_size
 	_size_slider.custom_minimum_size = Vector2(64, 20)
 	_size_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_size_slider.tooltip_text = "Thumbnail size"
+	_size_slider.tooltip_text = HFTranslationType.t("Thumbnail size")
 	_size_slider.value_changed.connect(_on_thumb_size_changed)
 	search_row.add_child(_size_slider)
 
 	_new_blend_btn = Button.new()
 	_new_blend_btn.name = "NewBlendBtn"
 	_new_blend_btn.text = HFTranslationType.t("+ Blend")
-	_new_blend_btn.flat = true
+	_new_blend_btn.flat = false
 	_new_blend_btn.focus_mode = Control.FOCUS_NONE
-	_new_blend_btn.custom_minimum_size.y = 24
+	_new_blend_btn.custom_minimum_size.y = 26
 	_new_blend_btn.add_theme_font_size_override("font_size", 11)
 	_new_blend_btn.tooltip_text = HFTranslationType.t(
 		"Create a 4-layer vertex-color Blend ShaderMaterial (.tres)"
 	)
+	HFEditorTheme.style_hud_button(_new_blend_btn, null, self, "active")
 	_new_blend_btn.pressed.connect(func(): blend_material_create_requested.emit())
 	search_row.add_child(_new_blend_btn)
+
+	_ensure_material_tags()
+	_type_filter_btn = Button.new()
+	_type_filter_btn.name = "TypeFilterBtn"
+	_type_filter_btn.focus_mode = Control.FOCUS_NONE
+	_type_filter_btn.custom_minimum_size.y = 24
+	_type_filter_btn.add_theme_font_size_override("font_size", 11)
+	_type_filter_btn.tooltip_text = HFTranslationType.t(
+		"Filter by built-in material types and custom tags"
+	)
+	_type_filter_btn.pressed.connect(_on_type_filter_btn_pressed)
+	_update_type_filter_btn()
+	_build_type_filter_popup()
 
 	_footer_info_label = Label.new()
 	_footer_info_label.name = "FooterInfoLabel"
@@ -308,13 +344,15 @@ func _ready() -> void:
 	# Lives permanently in the footer bar when attached (supports click + drag-drop).
 	hidden_swatch = Button.new()
 	hidden_swatch.name = "HiddenSwatch"
-	hidden_swatch.text = HFTranslationType.t("NoDraw")
-	hidden_swatch.icon = _make_hidden_icon(16)
-	hidden_swatch.flat = true
+	hidden_swatch.text = "NoDraw"
+	var nd_icon := HFShapeIconsType.get_hud_icon("nodraw_cube")
+	hidden_swatch.icon = nd_icon if nd_icon != null else _make_hidden_icon(16)
+	hidden_swatch.flat = false
 	hidden_swatch.focus_mode = Control.FOCUS_NONE
-	hidden_swatch.custom_minimum_size = Vector2(0, 24)
+	hidden_swatch.custom_minimum_size = Vector2(0, 26)
 	hidden_swatch.add_theme_font_size_override("font_size", 11)
-	hidden_swatch.add_theme_constant_override("h_separation", 4)
+	hidden_swatch.add_theme_constant_override("icon_max_width", 14)
+	hidden_swatch.add_theme_constant_override("h_separation", 5)
 	hidden_swatch.tooltip_text = (
 		"Hidden (NoDraw): for a face nobody will see, such as the underside of a floor or the"
 		+ " back of a wall against another. It keeps its collision, and the bake leaves"
@@ -325,21 +363,34 @@ func _ready() -> void:
 	)
 	hidden_swatch.pressed.connect(func(): hidden_swatch_applied.emit())
 	hidden_swatch.set_drag_forwarding(_hidden_drag_data, Callable(), Callable())
-	_color_filter_row.add_child(hidden_swatch)
+	HFEditorTheme.style_hud_button(hidden_swatch, null, self, "normal")
+	search_row.add_child(hidden_swatch)
+	search_row.move_child(hidden_swatch, _new_blend_btn.get_index())
 
 	# --- Recent materials, newest first, hidden while there are none ---
 	_recent_row = HBoxContainer.new()
 	_recent_row.name = "RecentRow"
 	_recent_row.visible = false
+	_recent_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_recent_row.add_theme_constant_override("separation", 6)
 	_controls_box.add_child(_recent_row)
+	var recent_sep := VSeparator.new()
+	recent_sep.name = "RecentSep"
+	recent_sep.custom_minimum_size = Vector2(4, 16)
+	recent_sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	recent_sep.visible = false
+	_recent_row.add_child(recent_sep)
 	var recent_label := Label.new()
+	recent_label.name = "RecentLabel"
 	recent_label.text = "Recent"
-	recent_label.add_theme_font_size_override("font_size", 10)
+	recent_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	recent_label.add_theme_font_size_override("font_size", 11)
 	recent_label.add_theme_color_override("font_color", HFThemeUtils.muted_text())
 	_recent_row.add_child(recent_label)
 	_recent_cells = HBoxContainer.new()
 	_recent_cells.name = "RecentCells"
-	_recent_cells.add_theme_constant_override("separation", 2)
+	_recent_cells.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_recent_cells.add_theme_constant_override("separation", 4)
 	_recent_row.add_child(_recent_cells)
 
 	# --- Scroll + Grid ---
@@ -377,7 +428,12 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_THEME_CHANGED:
+		if _applying_theme:
+			return
+		_applying_theme = true
 		_apply_scroll_theme()
+		_update_selection_visual()
+		_applying_theme = false
 
 
 func _exit_tree() -> void:
@@ -393,6 +449,12 @@ func _apply_scroll_theme() -> void:
 		return
 	var base: Control = EditorInterface.get_base_control() if Engine.is_editor_hint() else self
 	_scroll.add_theme_stylebox_override("panel", HFEditorTheme.make_l2_inner_card_stylebox(base, self, 5, 5, 4))
+	if hidden_swatch and is_instance_valid(hidden_swatch):
+		hidden_swatch.remove_meta("hf_hud_style_key")
+		HFEditorTheme.style_hud_button(hidden_swatch, base, self, "normal")
+	if _new_blend_btn and is_instance_valid(_new_blend_btn):
+		_new_blend_btn.remove_meta("hf_hud_style_key")
+		HFEditorTheme.style_hud_button(_new_blend_btn, base, self, "active")
 
 
 func _update_responsive_layout() -> void:
@@ -415,6 +477,13 @@ func _update_responsive_layout() -> void:
 			_scroll.custom_minimum_size.y = maxf(140.0, _saved_scroll_min_h)
 		if _grip:
 			_grip.visible = true
+	if hidden_swatch and is_instance_valid(hidden_swatch):
+		var compact_nd := (not want_horiz) and size.x > 0.0 and size.x < 340.0
+		hidden_swatch.text = "" if compact_nd else "NoDraw"
+		hidden_swatch.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if compact_nd else HORIZONTAL_ALIGNMENT_LEFT
+		hidden_swatch.remove_meta("hf_hud_style_key")
+		var base_nd: Control = EditorInterface.get_base_control() if Engine.is_editor_hint() else self
+		HFEditorTheme.style_hud_button(hidden_swatch, base_nd, self, "normal")
 	_fit_grid_columns()
 	if _footer_info_label:
 		_footer_info_label.visible = size.x >= 380.0
@@ -434,7 +503,7 @@ static func _make_hidden_icon(px: int = 16) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
-## Move NoDraw, + Blend, hover path label, and thumbnail size slider into the Materials footer bar.
+## Move hover path label, type filter, and thumbnail size slider into the Materials footer bar.
 func attach_footer_controls(bar: HBoxContainer, insert_before: Control = null) -> void:
 	if bar == null or not is_instance_valid(bar):
 		return
@@ -442,12 +511,10 @@ func attach_footer_controls(bar: HBoxContainer, insert_before: Control = null) -
 	var sep := VSeparator.new()
 	sep.name = "FooterToolsSep"
 	controls.append(sep)
-	if hidden_swatch and is_instance_valid(hidden_swatch):
-		controls.append(hidden_swatch)
-	if _new_blend_btn and is_instance_valid(_new_blend_btn):
-		controls.append(_new_blend_btn)
 	if _footer_info_label and is_instance_valid(_footer_info_label):
 		controls.append(_footer_info_label)
+	if _type_filter_btn and is_instance_valid(_type_filter_btn):
+		controls.append(_type_filter_btn)
 	if _size_slider and is_instance_valid(_size_slider):
 		_size_slider.custom_minimum_size = Vector2(64, 20)
 		controls.append(_size_slider)
@@ -475,10 +542,10 @@ func is_wide_layout() -> bool:
 func _reparent_controls_for_layout(wide: bool) -> void:
 	if not _wide_top_row or not _search_row or not _filter_row or not _color_filter_row or not _recent_row:
 		return
-	var move_list: Array = [_search_line, _view_toggle, _recent_row, _wide_spacer]
+	var move_list: Array = [_search_line, _view_toggle, _recent_row, _wide_spacer, hidden_swatch, _new_blend_btn]
 	if not _footer_attached:
+		move_list.append(_type_filter_btn)
 		move_list.append(_size_slider)
-		move_list.append(_new_blend_btn)
 	for c in move_list:
 		if c and c.get_parent():
 			c.get_parent().remove_child(c)
@@ -486,33 +553,53 @@ func _reparent_controls_for_layout(wide: bool) -> void:
 		_wide_top_row.visible = true
 		_search_row.visible = false
 		_filter_row.visible = false
-		_search_line.custom_minimum_size.x = 136.0
+		_search_line.custom_minimum_size = Vector2(220.0, 26.0)
 		_search_line.size_flags_horizontal = Control.SIZE_FILL
-		_view_toggle.custom_minimum_size.x = 122.0
+		_view_toggle.custom_minimum_size = Vector2(118.0, 26.0)
 		_view_toggle.size_flags_horizontal = Control.SIZE_FILL
 		_wide_top_row.add_child(_search_line)
 		_wide_top_row.add_child(_view_toggle)
 		_wide_top_row.add_child(_recent_row)
 		_wide_top_row.add_child(_wide_spacer)
 		if not _footer_attached:
+			_type_filter_btn.custom_minimum_size.y = 26.0
+			_wide_top_row.add_child(_type_filter_btn)
 			_size_slider.custom_minimum_size.x = 64.0
 			_wide_top_row.add_child(_size_slider)
-			_wide_top_row.add_child(_new_blend_btn)
+		hidden_swatch.text = "NoDraw"
+		hidden_swatch.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		hidden_swatch.remove_meta("hf_hud_style_key")
+		var base_w: Control = EditorInterface.get_base_control() if Engine.is_editor_hint() else self
+		HFEditorTheme.style_hud_button(hidden_swatch, base_w, self, "normal")
+		_wide_top_row.add_child(hidden_swatch)
+		_wide_top_row.add_child(_new_blend_btn)
 	else:
 		_wide_top_row.visible = false
 		_search_row.visible = true
 		_filter_row.visible = true
-		_search_line.custom_minimum_size.x = SEARCH_MIN_WIDTH
+		_search_line.custom_minimum_size = Vector2(SEARCH_MIN_WIDTH, 26.0)
 		_search_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_view_toggle.custom_minimum_size.x = 104.0
+		_view_toggle.custom_minimum_size = Vector2(104.0, 26.0)
 		_view_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_search_row.add_child(_search_line)
 		if not _footer_attached:
+			_type_filter_btn.custom_minimum_size.y = 24.0
+			_search_row.add_child(_type_filter_btn)
 			_size_slider.custom_minimum_size.x = 52.0
 			_search_row.add_child(_size_slider)
-			_search_row.add_child(_new_blend_btn)
+		var compact_nd := size.x > 0.0 and size.x < 340.0
+		hidden_swatch.text = "" if compact_nd else "NoDraw"
+		hidden_swatch.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if compact_nd else HORIZONTAL_ALIGNMENT_LEFT
+		hidden_swatch.remove_meta("hf_hud_style_key")
+		var base_n: Control = EditorInterface.get_base_control() if Engine.is_editor_hint() else self
+		HFEditorTheme.style_hud_button(hidden_swatch, base_n, self, "normal")
+		_search_row.add_child(hidden_swatch)
+		_search_row.add_child(_new_blend_btn)
 		_filter_row.add_child(_view_toggle)
 		_controls_box.add_child(_recent_row)
+	var rsep := _recent_row.get_node_or_null("RecentSep") as Control
+	if rsep:
+		rsep.visible = wide
 	refresh_recent()
 
 
@@ -530,18 +617,24 @@ func show_blend_drawer_for(mat: Material) -> void:
 	if not _blend_drawer:
 		return
 	if mat is ShaderMaterial and HFBlendMaterialHelperType.is_blend_material(mat):
+		var prev_mat: Material = _blend_drawer.get_blend_material() if _blend_drawer.visible else null
 		_blend_drawer.set_blend_material(mat as ShaderMaterial)
 		_fit_grid_columns()
 		call_deferred("_fit_grid_columns")
+		if prev_mat != null and prev_mat != mat:
+			blend_drawer_closed.emit(prev_mat)
 	else:
 		hide_blend_drawer()
 
 
 func hide_blend_drawer() -> void:
 	if _blend_drawer and _blend_drawer.visible:
+		var prev_mat: Material = _blend_drawer.get_blend_material()
 		_blend_drawer.visible = false
 		_fit_grid_columns()
 		call_deferred("_fit_grid_columns")
+		if prev_mat != null:
+			blend_drawer_closed.emit(prev_mat)
 
 
 func is_blend_drawer_visible() -> bool:
@@ -551,6 +644,19 @@ func is_blend_drawer_visible() -> bool:
 func refresh_blend_drawer() -> void:
 	if _blend_drawer and _blend_drawer.visible:
 		_blend_drawer.refresh()
+
+
+func set_blend_recipe_undo_callback(cb: Callable) -> void:
+	if _blend_drawer and _blend_drawer.has_method("set_undo_commit_callback"):
+		_blend_drawer.set_undo_commit_callback(cb)
+
+
+func invalidate_material_thumbnail(mat: Material) -> void:
+	if mat == null:
+		return
+	if mat.resource_path != "":
+		_thumb_cache.erase(mat.resource_path)
+	_thumb_cache.erase("id:%d" % mat.get_instance_id())
 
 
 func set_material_manager(manager: MaterialManager) -> void:
@@ -807,15 +913,19 @@ static func _folder_leaf(dir: String) -> String:
 	return leaf if leaf != "" else dir.trim_prefix("res://")
 
 
-func set_selected_index(index: int) -> void:
+func set_selected_index(index: int, open_blend_drawer: bool = false) -> void:
 	_selected_index = index
 	_update_selection_visual()
+	if not open_blend_drawer:
+		return
 	if _material_manager and index >= 0 and index < _material_manager.materials.size():
 		var mat := _material_manager.get_material(index)
 		if mat != null and HFBlendMaterialHelperType.is_blend_material(mat):
 			show_blend_drawer_for(mat)
 		else:
 			hide_blend_drawer()
+	else:
+		hide_blend_drawer()
 
 
 ## Star a material. False when it cannot be starred, so the caller can say why.
@@ -894,8 +1004,51 @@ func rebuild() -> void:
 	elif _view_mode == ViewMode.IMPORTED:
 		_build_imported_grid()
 
+	_disambiguate_duplicate_labels()
 	_update_status()
 	_update_selection_visual()
+
+
+func _disambiguate_duplicate_labels() -> void:
+	if _grid == null:
+		return
+	var counts: Dictionary = {}
+	var cells: Array = []
+	for ch in _grid.get_children():
+		if not (ch is Control) or not ch.has_meta("hf_short_label"):
+			continue
+		var lbl := str(ch.get_meta("hf_short_label", ""))
+		if lbl == "":
+			continue
+		counts[lbl] = int(counts.get(lbl, 0)) + 1
+		cells.append(ch)
+	if cells.is_empty():
+		return
+	# Collect leaf collision counts per duplicate label.
+	var leaf_counts: Dictionary = {}
+	for ch in cells:
+		var lbl := str(ch.get_meta("hf_short_label", ""))
+		if int(counts.get(lbl, 0)) <= 1:
+			continue
+		var mpath := str(ch.get_meta("hf_mat_path", ""))
+		var leaf := folder_of_path(mpath).get_file()
+		var k := lbl + "\n" + leaf
+		leaf_counts[k] = int(leaf_counts.get(k, 0)) + 1
+	for ch in cells:
+		var lbl := str(ch.get_meta("hf_short_label", ""))
+		if int(counts.get(lbl, 0)) <= 1:
+			continue
+		var mpath := str(ch.get_meta("hf_mat_path", ""))
+		if mpath == "":
+			continue
+		var dir_path := folder_of_path(mpath)
+		var leaf := dir_path.get_file()
+		var hint := leaf
+		if int(leaf_counts.get(lbl + "\n" + leaf, 0)) > 1:
+			hint = dir_path.trim_prefix("res://").trim_prefix("materials/")
+		var tile_lbl := ch.find_child("TileLabel", true, false) as Label
+		if tile_lbl != null and hint != "":
+			tile_lbl.text = "%s (%s)" % [lbl, hint]
 
 
 # ---------------------------------------------------------------------------
@@ -941,37 +1094,104 @@ func _build_in_use_grid() -> void:
 
 func _build_imported_grid() -> void:
 	var seen_paths: Dictionary = {}
+	var seen_ids: Dictionary = {}
+	# Section 1: Ephemeral (unsaved) blend material drafts first when showing all folders.
+	if _material_manager and _selected_folders.is_empty():
+		var drafts: Array = []
+		for i in range(_material_manager.materials.size()):
+			var draft_mat = _material_manager.materials[i]
+			if not (draft_mat is ShaderMaterial and HFBlendMaterialHelperType.is_ephemeral(draft_mat as ShaderMaterial)):
+				continue
+			var draft_id: int = draft_mat.get_instance_id()
+			var draft_path: String = draft_mat.resource_path
+			if seen_ids.has(draft_id):
+				continue
+			if draft_path != "" and seen_paths.has(draft_path):
+				continue
+			if not _passes_filters(draft_path, draft_mat):
+				continue
+			seen_ids[draft_id] = true
+			if draft_path != "":
+				seen_paths[draft_path] = true
+			drafts.append({
+				"slot": i,
+				"mat": draft_mat,
+				"path": draft_path,
+				"label": MaterialManager.material_label(draft_mat).to_lower(),
+				"id": draft_id,
+			})
+		drafts.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			if a["label"] != b["label"]:
+				return str(a["label"]) < str(b["label"])
+			return int(a["id"]) < int(b["id"])
+		)
+		for d in drafts:
+			_add_thumb_cell(int(d["slot"]), d["mat"], str(d["path"]))
+
+	# Section 2: Unified, deterministically sorted persisted imported materials
+	# (regardless of whether currently bound to the scene palette).
+	var path_to_slot: Dictionary = {}
 	if _material_manager:
 		for i in range(_material_manager.materials.size()):
 			var mat = _material_manager.materials[i]
 			if mat == null:
 				continue
+			if mat is ShaderMaterial and HFBlendMaterialHelperType.is_ephemeral(mat as ShaderMaterial):
+				continue
+			if seen_ids.has(mat.get_instance_id()):
+				continue
 			var mat_path: String = mat.resource_path
-			if not is_imported_path(mat_path):
-				continue
-			if mat_path != "":
-				seen_paths[mat_path] = true
-			if not _passes_folder_filter(mat_path):
-				continue
-			if not _passes_filters(mat_path, mat):
-				continue
-			_add_thumb_cell(i, mat, mat_path)
+			if mat_path != "" and is_imported_path(mat_path) and not path_to_slot.has(mat_path):
+				path_to_slot[mat_path] = i
+
+	var candidate_paths: Array[String] = []
+	for p_key in path_to_slot.keys():
+		var p_str := str(p_key)
+		if p_str != "" and not seen_paths.has(p_str):
+			seen_paths[p_str] = true
+			candidate_paths.append(p_str)
 	if _user_prefs != null:
 		for mat_path in _project_paths:
-			if seen_paths.has(mat_path):
-				continue
-			if not is_imported_path(mat_path):
-				continue
-			if not _passes_folder_filter(mat_path):
-				continue
-			var mat := _load_project_material(mat_path)
-			if mat == null:
-				continue
-			if not _passes_filters(mat_path, mat):
-				continue
+			if mat_path != "" and not seen_paths.has(mat_path):
+				seen_paths[mat_path] = true
+				candidate_paths.append(mat_path)
+
+	var entries: Array = []
+	for p in candidate_paths:
+		if not is_imported_path(p):
+			continue
+		if not _passes_folder_filter(p):
+			continue
+		var slot: int = int(path_to_slot.get(p, -1))
+		var mat: Material = _material_manager.materials[slot] if (slot >= 0 and _material_manager != null) else _load_project_material(p)
+		if mat == null:
+			continue
+		if not _passes_filters(p, mat):
+			continue
+		entries.append({
+			"slot": slot,
+			"mat": mat,
+			"path": p,
+			"base": p.get_file().get_basename().to_lower(),
+			"full": p.to_lower(),
+		})
+
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a["base"] != b["base"]:
+			return str(a["base"]) < str(b["base"])
+		return str(a["full"]) < str(b["full"])
+	)
+
+	for e in entries:
+		var slot: int = int(e["slot"])
+		var mat: Material = e["mat"]
+		var p: String = str(e["path"])
+		if slot >= 0:
+			_add_thumb_cell(slot, mat, p)
+		else:
 			var cell_idx: int = _cell_to_palette_index.size()
-			_add_thumb_cell(-1, mat, mat_path)
-			_cell_to_project_path[cell_idx] = mat_path
+			_add_thumb_cell(-1, mat, p)
+			_cell_to_project_path[cell_idx] = p
 
 
 func _load_project_material(path: String) -> Material:
@@ -1068,8 +1288,25 @@ func _filters_active() -> bool:
 	return _search_text != "" or _active_pattern_filter != "" or _active_color_filter != ""
 
 
+func evict_deleted_project_path(path: String) -> void:
+	if path == "":
+		return
+	var next_paths := PackedStringArray()
+	for p in _project_paths:
+		if p != path:
+			next_paths.append(p)
+	_project_paths = next_paths
+	_project_mat_cache.erase(path)
+	_thumb_cache.erase(path)
+	_refresh_view_toggle_folders(true)
+	rebuild()
+	refresh_recent()
+
+
 ## How many faces of the open level use `slot`.
 func use_count(slot: int) -> int:
+	if slot < 0:
+		return 0
 	return int(_use_counts.get(slot, 0))
 
 
@@ -1107,9 +1344,13 @@ func _passes_filters(mat_path: String, mat: Material) -> bool:
 				pass
 			else:
 				return false
-	# Search text: every word, in the name or the path.
+	_ensure_material_tags()
+	if not _material_tags.passes_filter(mat_path, mat):
+		return false
+	# Search text: every word, in the name, path, or custom tag names.
 	if _search_text != "":
-		if not matches_words(_search_text, MaterialManager.material_label(mat) + " " + mat_path):
+		var tag_str := " ".join(_material_tags.get_tag_names_for(mat_path))
+		if not matches_words(_search_text, MaterialManager.material_label(mat) + " " + mat_path + " " + tag_str):
 			return false
 	return true
 
@@ -1146,8 +1387,349 @@ func _add_thumb_cell(
 	var used := use_count(palette_index)
 	if used > 0:
 		cell.add_child(_make_use_marker(used))
+	_ensure_material_tags()
+	var tag_ids: Array = _material_tags.get_tags_for(mat_path)
+	if not tag_ids.is_empty():
+		cell.add_child(_make_tag_dots(tag_ids))
+		var tnames := _material_tags.get_tag_names_for(mat_path)
+		if cell.tooltip_text != "":
+			cell.tooltip_text += "\n"
+		cell.tooltip_text += HFTranslationType.t("Types") + ": " + ", ".join(tnames)
 	_grid.add_child(cell)
 	_cell_to_palette_index.append(palette_index)
+
+
+func _make_tag_dots(tag_ids: Array) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "TagDots"
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 2)
+	row.position = Vector2(maxf(4.0, _thumb_size - 26.0), maxf(4.0, _thumb_size - 11.0))
+	var shown := 0
+	for tid in tag_ids:
+		if shown >= 3:
+			break
+		var entry := _material_tags.get_custom_tag(str(tid))
+		if entry.is_empty():
+			continue
+		var dot := ColorRect.new()
+		dot.custom_minimum_size = Vector2(6, 6)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.color = Color.html(str(entry.get("color", "#3B82F6")))
+		row.add_child(dot)
+		shown += 1
+	return row
+
+
+func _ensure_material_tags() -> void:
+	if _material_tags == null:
+		_material_tags = HFMaterialTagsType.load_tags()
+
+
+func get_material_tags() -> HFMaterialTagsType:
+	_ensure_material_tags()
+	return _material_tags
+
+
+func _update_type_filter_btn() -> void:
+	if _type_filter_btn == null or not is_instance_valid(_type_filter_btn):
+		return
+	_ensure_material_tags()
+	var lbl := _material_tags.button_label(func(s: String): return HFTranslationType.t(s))
+	_type_filter_btn.text = "%s ▾" % lbl
+	var is_default := _material_tags.is_default_filter()
+	HFEditorTheme.style_hud_button(_type_filter_btn, null, self, "normal" if is_default else "active")
+
+
+func _build_type_filter_popup() -> void:
+	if _type_filter_popup and is_instance_valid(_type_filter_popup):
+		return
+	_type_filter_popup = PopupPanel.new()
+	_type_filter_popup.name = "MaterialTypeFilterPopup"
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_right", 8)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	_type_filter_popup.add_child(margin)
+	_type_popup_body = VBoxContainer.new()
+	_type_popup_body.custom_minimum_size = Vector2(236, 0)
+	_type_popup_body.add_theme_constant_override("separation", 4)
+	margin.add_child(_type_popup_body)
+	add_child(_type_filter_popup)
+
+
+func _on_type_filter_btn_pressed() -> void:
+	_ensure_material_tags()
+	_build_type_filter_popup()
+	_rebuild_type_filter_popup()
+	_type_filter_popup.reset_size()
+	var btn_rect := _type_filter_btn.get_global_rect()
+	var pop_size := _type_filter_popup.get_contents_minimum_size()
+	var x := btn_rect.end.x - maxf(pop_size.x, 252.0)
+	var y := btn_rect.position.y - maxf(pop_size.y, 220.0) - 6.0
+	_type_filter_popup.position = Vector2i(int(maxf(8.0, x)), int(maxf(8.0, y)))
+	_type_filter_popup.popup()
+
+
+func _count_materials_by_type() -> Dictionary:
+	var counts := {"standard": 0, "blend": 0, "tool": 0, "shd": 0, "tags": {}}
+	if _material_manager == null:
+		return counts
+	for mat in _material_manager.materials:
+		if mat == null:
+			continue
+		var mp := mat.resource_path
+		var b := HFMaterialTagsType.classify_builtin(mp, mat)
+		counts[b] = int(counts.get(b, 0)) + 1
+		for tid in _material_tags.get_tags_for(mp):
+			var td: Dictionary = counts["tags"]
+			td[tid] = int(td.get(tid, 0)) + 1
+	return counts
+
+
+func _rebuild_type_filter_popup() -> void:
+	if _type_popup_body == null:
+		return
+	for ch in _type_popup_body.get_children():
+		_type_popup_body.remove_child(ch)
+		ch.queue_free()
+	var counts := _count_materials_by_type()
+	var hdr := HBoxContainer.new()
+	var hlbl := Label.new()
+	hlbl.text = HFTranslationType.t("Material Types")
+	hlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hlbl.add_theme_font_size_override("font_size", 12)
+	hdr.add_child(hlbl)
+	var all_btn := Button.new()
+	all_btn.text = HFTranslationType.t("All")
+	all_btn.flat = true
+	all_btn.add_theme_font_size_override("font_size", 11)
+	all_btn.pressed.connect(func():
+		_material_tags.set_all_visible()
+		_on_material_tags_changed()
+	)
+	hdr.add_child(all_btn)
+	var def_btn := Button.new()
+	def_btn.text = HFTranslationType.t("Default")
+	def_btn.flat = true
+	def_btn.add_theme_font_size_override("font_size", 11)
+	def_btn.pressed.connect(func():
+		_material_tags.reset_default_filters()
+		_on_material_tags_changed()
+	)
+	hdr.add_child(def_btn)
+	_type_popup_body.add_child(hdr)
+	_type_popup_body.add_child(HSeparator.new())
+
+	for bkey in HFMaterialTagsType.BUILTIN_KEYS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		var chk := CheckBox.new()
+		chk.button_pressed = bool(_material_tags.builtin_visible.get(bkey, true))
+		chk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chk.text = "%s (%d)" % [HFTranslationType.t(str(HFMaterialTagsType.BUILTIN_LABELS[bkey])), int(counts.get(bkey, 0))]
+		chk.toggled.connect(func(on: bool, k: String = bkey):
+			_material_tags.set_builtin_visible(k, on)
+			_on_material_tags_changed()
+		)
+		row.add_child(chk)
+		var is_solo: bool = _material_tags.solo_key == "builtin:" + str(bkey)
+		var solo_btn := Button.new()
+		solo_btn.text = HFTranslationType.t("Restore" if is_solo else "Only")
+		solo_btn.flat = true
+		solo_btn.add_theme_font_size_override("font_size", 10)
+		solo_btn.pressed.connect(func(k: String = bkey):
+			_material_tags.toggle_solo_builtin(k)
+			_on_material_tags_changed()
+		)
+		row.add_child(solo_btn)
+		_type_popup_body.add_child(row)
+
+	_type_popup_body.add_child(HSeparator.new())
+	var tag_counts: Dictionary = counts["tags"]
+	if _material_tags.custom_tags.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = HFTranslationType.t("Right-click a material to assign types")
+		empty_lbl.add_theme_font_size_override("font_size", 11)
+		empty_lbl.add_theme_color_override("font_color", HFThemeUtils.muted_text())
+		_type_popup_body.add_child(empty_lbl)
+	else:
+		for t in _material_tags.custom_tags:
+			var tid := str(t["id"])
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 4)
+			var dot := ColorRect.new()
+			dot.custom_minimum_size = Vector2(8, 8)
+			dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			dot.color = Color.html(str(t.get("color", "#3B82F6")))
+			row.add_child(dot)
+			var chk := CheckBox.new()
+			chk.button_pressed = bool(t.get("visible", true))
+			chk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			chk.text = "%s (%d)" % [str(t["name"]), int(tag_counts.get(tid, 0))]
+			chk.toggled.connect(func(on: bool, id_v: String = tid):
+				_material_tags.set_custom_visible(id_v, on)
+				_on_material_tags_changed()
+			)
+			row.add_child(chk)
+			var is_solo: bool = _material_tags.solo_key == "tag:" + tid
+			var solo_btn := Button.new()
+			solo_btn.text = HFTranslationType.t("Restore" if is_solo else "Only")
+			solo_btn.flat = true
+			solo_btn.add_theme_font_size_override("font_size", 10)
+			solo_btn.pressed.connect(func(id_v: String = tid):
+				_material_tags.toggle_solo_custom(id_v)
+				_on_material_tags_changed()
+			)
+			row.add_child(solo_btn)
+			var del_btn := Button.new()
+			del_btn.text = "×"
+			del_btn.flat = true
+			del_btn.pressed.connect(func(id_v: String = tid):
+				_material_tags.delete_tag(id_v)
+				_on_material_tags_changed()
+			)
+			row.add_child(del_btn)
+			_type_popup_body.add_child(row)
+
+	var add_row := HBoxContainer.new()
+	add_row.add_theme_constant_override("separation", 4)
+	_new_tag_line = LineEdit.new()
+	_new_tag_line.placeholder_text = HFTranslationType.t("+ New type...")
+	_new_tag_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_new_tag_line.text_submitted.connect(func(txt: String):
+		if not _material_tags.create_tag(txt).is_empty():
+			_on_material_tags_changed()
+	)
+	add_row.add_child(_new_tag_line)
+	var add_btn := Button.new()
+	add_btn.text = "+"
+	add_btn.pressed.connect(func():
+		if _new_tag_line and not _material_tags.create_tag(_new_tag_line.text).is_empty():
+			_on_material_tags_changed()
+	)
+	add_row.add_child(add_btn)
+	_type_popup_body.add_child(add_row)
+
+
+func _on_material_tags_changed() -> void:
+	_update_type_filter_btn()
+	rebuild()
+	if _type_filter_popup and _type_filter_popup.visible:
+		_rebuild_type_filter_popup()
+
+
+func get_context_target_paths(clicked_palette_idx: int) -> Array:
+	var out: Array = []
+	if _material_manager == null:
+		return out
+	var indices: Array = []
+	if _multi_selected_slots.has(clicked_palette_idx) and _multi_selected_slots.size() > 1:
+		for k in _multi_selected_slots.keys():
+			indices.append(int(k))
+	else:
+		indices.append(clicked_palette_idx)
+	for idx in indices:
+		var m := _material_manager.get_material(idx)
+		if m != null and m.resource_path != "" and not out.has(m.resource_path):
+			out.append(m.resource_path)
+	return out
+
+
+func populate_tag_submenu(parent_popup: PopupMenu, target_paths: Array) -> void:
+	if parent_popup == null:
+		return
+	_ensure_material_tags()
+	_tag_submenu_paths = target_paths.duplicate()
+	var old_sub := parent_popup.get_node_or_null("MaterialTagsSubmenu") as PopupMenu
+	if old_sub:
+		var sub_pos := parent_popup.get_item_index(120)
+		if sub_pos >= 0:
+			parent_popup.remove_item(sub_pos)
+		parent_popup.remove_child(old_sub)
+		old_sub.queue_free()
+	var old_sep := parent_popup.get_item_index(119)
+	if old_sep >= 0:
+		parent_popup.remove_item(old_sep)
+	if target_paths.is_empty():
+		return
+	_tag_submenu = PopupMenu.new()
+	_tag_submenu.name = "MaterialTagsSubmenu"
+	var idx := 0
+	for t in _material_tags.custom_tags:
+		var tid := str(t["id"])
+		var has_cnt := 0
+		for p in target_paths:
+			if _material_tags.get_tags_for(str(p)).has(tid):
+				has_cnt += 1
+		_tag_submenu.add_check_item(str(t["name"]), idx)
+		_tag_submenu.set_item_checked(idx, has_cnt == target_paths.size())
+		_tag_submenu.set_item_metadata(idx, tid)
+		idx += 1
+	if idx > 0:
+		_tag_submenu.add_separator()
+	_tag_submenu.add_item(HFTranslationType.t("+ New type and assign..."), 900)
+	_tag_submenu.id_pressed.connect(_on_tag_submenu_id_pressed)
+	parent_popup.add_child(_tag_submenu)
+	parent_popup.add_separator("", 119)
+	parent_popup.add_submenu_node_item(HFTranslationType.t("Material Types"), _tag_submenu, 120)
+
+
+func _on_tag_submenu_id_pressed(id: int) -> void:
+	if id == 900:
+		_open_new_tag_assign_dialog(_tag_submenu_paths)
+		return
+	if _tag_submenu == null:
+		return
+	var pos := _tag_submenu.get_item_index(id)
+	if pos < 0:
+		return
+	var tid := str(_tag_submenu.get_item_metadata(pos))
+	var next_checked := not _tag_submenu.is_item_checked(pos)
+	_material_tags.set_tag_on_paths(_tag_submenu_paths, tid, next_checked)
+	_on_material_tags_changed()
+
+
+func _open_new_tag_assign_dialog(target_paths: Array) -> void:
+	var dlg := ConfirmationDialog.new()
+	dlg.title = HFTranslationType.t("New Material Type")
+	var edit := LineEdit.new()
+	edit.placeholder_text = HFTranslationType.t("Type name...")
+	edit.custom_minimum_size = Vector2(220, 0)
+	dlg.add_child(edit)
+	dlg.confirmed.connect(func():
+		var created := _material_tags.create_tag(edit.text)
+		if not created.is_empty():
+			_material_tags.set_tag_on_paths(target_paths, str(created["id"]), true)
+			_on_material_tags_changed()
+		dlg.queue_free()
+	)
+	dlg.canceled.connect(func(): dlg.queue_free())
+	add_child(dlg)
+	dlg.popup_centered()
+	edit.grab_focus()
+
+
+func _make_small_tag_badge(text: String) -> Label:
+	var badge := Label.new()
+	badge.name = "TypeBadge"
+	badge.text = text
+	badge.position = Vector2(4, 3)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_theme_font_size_override("font_size", 9)
+	badge.add_theme_color_override("font_color", Color(0.92, 0.93, 0.95, 0.95))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.14, 0.15, 0.18, 0.78)
+	sb.border_color = Color(1.0, 1.0, 1.0, 0.16)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(2)
+	sb.content_margin_left = 4
+	sb.content_margin_right = 4
+	sb.content_margin_top = 1
+	sb.content_margin_bottom = 1
+	badge.add_theme_stylebox_override("normal", sb)
+	return badge
 
 
 func _make_blend_badge() -> Label:
@@ -1269,22 +1851,26 @@ func _create_thumb_button(_palette_index: int, mat: Material, mat_path: String) 
 	var container = VBoxContainer.new()
 	container.custom_minimum_size = Vector2(_thumb_size + 8, _thumb_size + 22)
 	container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	# Thumbnail
 	var tex_rect = TextureRect.new()
 	tex_rect.custom_minimum_size = Vector2(_thumb_size, _thumb_size)
 	tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tex_rect.expand_mode = TextureRect.EXPAND_FIT_WIDTH
-	tex_rect.texture = _get_thumbnail(mat, mat_path)
+	tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tex_rect.texture = thumbnail_of(mat)
 	container.add_child(tex_rect)
 
 	# Label
 	var label = Label.new()
+	label.name = "TileLabel"
 	label.text = _get_short_label(mat, mat_path)
 	label.add_theme_font_size_override("font_size", 10)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.custom_minimum_size.x = _thumb_size
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	container.add_child(label)
 
 	# Tooltip
@@ -1294,7 +1880,7 @@ func _create_thumb_button(_palette_index: int, mat: Material, mat_path: String) 
 	var used := use_count(_palette_index)
 	if used > 0:
 		tip += "\nUsed on %d face%s" % [used, "" if used == 1 else "s"]
-	var texture := _get_thumbnail(mat, mat_path)
+	var texture := thumbnail_of(mat)
 	if texture != null:
 		tip += "\n%d x %d px" % [texture.get_width(), texture.get_height()]
 	if mat_path != "":
@@ -1307,12 +1893,20 @@ func _create_thumb_button(_palette_index: int, mat: Material, mat_path: String) 
 	)
 	container.tooltip_text = tip
 
-	# Wrap in a button-like panel for click/hover
+	# Wrap in a native flat-styled Button (never CLIP_CHILDREN_AND_DRAW with translucent bg).
 	var btn = Button.new()
-	btn.flat = true
+	btn.flat = false
+	btn.focus_mode = Control.FOCUS_NONE
 	btn.custom_minimum_size = Vector2(_thumb_size + 8, _thumb_size + 22)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	btn.clip_contents = true
+	btn.tooltip_text = tip
+	btn.set_meta("hf_short_label", _get_short_label(mat, mat_path))
+	btn.set_meta("hf_mat_path", mat_path)
+	btn.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	btn.add_theme_stylebox_override("hover", _make_hover_tile_stylebox(0.08))
+	btn.add_theme_stylebox_override("pressed", _make_hover_tile_stylebox(0.14))
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	btn.add_child(container)
 	var cell_idx: int = _cell_to_palette_index.size()
 	btn.pressed.connect(_on_cell_pressed.bind(cell_idx))
@@ -1334,8 +1928,9 @@ func thumbnail_of(mat: Material) -> Texture2D:
 
 
 func _get_thumbnail(mat: Material, mat_path: String) -> Texture2D:
-	if _thumb_cache.has(mat_path):
-		return _thumb_cache[mat_path]
+	var cache_key := mat_path if mat_path != "" else ("id:%d" % mat.get_instance_id())
+	if _thumb_cache.has(cache_key):
+		return _thumb_cache[cache_key]
 
 	var tex: Texture2D = null
 	# For prototype materials, load the matching SVG.
@@ -1350,8 +1945,55 @@ func _get_thumbnail(mat: Material, mat_path: String) -> Texture2D:
 	# For 4-layer vertex-color Blend ShaderMaterials, preview the first assigned layer.
 	if tex == null and HFBlendMaterialHelperType.is_blend_material(mat):
 		tex = HFBlendMaterialHelperType.get_thumbnail_texture(mat as ShaderMaterial)
-	_thumb_cache[mat_path] = tex
+	# For generic ShaderMaterials, try common texture uniforms before falling back to swatch.
+	if tex == null and mat is ShaderMaterial:
+		var sm := mat as ShaderMaterial
+		for tex_param in ["albedo_texture", "texture_albedo", "base_texture", "main_tex", "tex_a"]:
+			var tv: Variant = sm.get_shader_parameter(tex_param)
+			if tv is Texture2D:
+				tex = tv as Texture2D
+				break
+	# Fallback color swatch so solid-color StandardMaterial3D & ShaderMaterials are never invisible white boxes.
+	if tex == null:
+		var swatch_col: Variant = extract_material_preview_color(mat)
+		if swatch_col is Color:
+			tex = _make_color_swatch_texture(swatch_col as Color)
+	_thumb_cache[cache_key] = tex
 	return tex
+
+
+static func extract_material_preview_color(mat: Material) -> Variant:
+	if mat is BaseMaterial3D:
+		return (mat as BaseMaterial3D).albedo_color
+	if mat is ShaderMaterial:
+		var sm := mat as ShaderMaterial
+		for col_param in ["albedo", "albedo_color", "base_color", "tint_color", "color", "diffuse_color", "tint", "surface_color"]:
+			var cv: Variant = sm.get_shader_parameter(col_param)
+			if cv is Color:
+				return cv as Color
+		return Color(0.38, 0.42, 0.48, 1.0)
+	return null
+
+
+static func _make_color_swatch_texture(col: Color, px: int = 64) -> ImageTexture:
+	var img := Image.create(px, px, false, Image.FORMAT_RGBA8)
+	var lum := col.r * 0.299 + col.g * 0.587 + col.b * 0.114
+	var border_col := col.darkened(0.28) if lum > 0.5 else col.lightened(0.28)
+	border_col.a = 1.0
+	var solid := Color(col.r, col.g, col.b, 1.0)
+	var has_alpha := col.a < 0.99
+	for y in range(px):
+		for x in range(px):
+			if x == 0 or y == 0 or x == px - 1 or y == px - 1:
+				img.set_pixel(x, y, border_col)
+				continue
+			if has_alpha:
+				var checker := ((x / 8) + (y / 8)) % 2 == 0
+				var bg := Color(0.80, 0.80, 0.80, 1.0) if checker else Color(0.55, 0.55, 0.55, 1.0)
+				img.set_pixel(x, y, bg.lerp(solid, clampf(col.a, 0.0, 1.0)))
+			else:
+				img.set_pixel(x, y, solid)
+	return ImageTexture.create_from_image(img)
 
 
 func _get_short_label(mat: Material, _mat_path: String) -> String:
@@ -1380,6 +2022,7 @@ func _resolve_cell_palette_index(cell_index: int) -> int:
 			if bound >= 0:
 				_cell_to_palette_index[cell_index] = bound
 				_cell_to_project_path.erase(cell_index)
+				_update_selection_visual()
 				return bound
 		material_add_requested.emit.call_deferred(path)
 	return -1
@@ -1389,14 +2032,22 @@ func _on_cell_pressed(cell_index: int) -> void:
 	var palette_idx := _resolve_cell_palette_index(cell_index)
 	if palette_idx < 0:
 		return
+	if Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META):
+		if _multi_selected_slots.has(palette_idx):
+			_multi_selected_slots.erase(palette_idx)
+		else:
+			_multi_selected_slots[palette_idx] = true
+		_selected_index = palette_idx
+		_update_selection_visual()
+		return
+	_multi_selected_slots.clear()
+	_multi_selected_slots[palette_idx] = true
 	_selected_index = palette_idx
 	_update_selection_visual()
 	if _material_manager:
 		var mat := _material_manager.get_material(palette_idx)
 		if mat != null and HFBlendMaterialHelperType.is_blend_material(mat):
 			show_blend_drawer_for(mat)
-		else:
-			hide_blend_drawer()
 	material_selected.emit(_selected_index)
 
 
@@ -1431,40 +2082,192 @@ func _on_cell_gui_input(event: InputEvent, cell_index: int) -> void:
 			if mb.button_index == MOUSE_BUTTON_RIGHT:
 				_show_marker_menu(cell_index, mb.global_position)
 			return
-		var palette_idx := _resolve_cell_palette_index(cell_index)
-		if palette_idx < 0:
-			return
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
-			material_context_menu.emit(palette_idx, mb.global_position)
+			var r_palette_idx := _resolve_cell_palette_index(cell_index)
+			if r_palette_idx < 0:
+				return
+			material_context_menu.emit(r_palette_idx, mb.global_position)
+			var rbtn := _grid.get_child(cell_index) as Control if _grid and cell_index < _grid.get_child_count() else null
+			if rbtn:
+				rbtn.accept_event()
 		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.double_click:
-			# Double-click = select + apply immediately
-			_selected_index = palette_idx
+			var d_palette_idx := _resolve_cell_palette_index(cell_index)
+			if d_palette_idx < 0:
+				return
+			var cell_btn := _grid.get_child(cell_index) as Control if _grid and cell_index < _grid.get_child_count() else null
+			var tile_lbl := cell_btn.find_child("TileLabel", true, false) as Label if cell_btn else null
+			if tile_lbl != null and tile_lbl.visible and tile_lbl.get_global_rect().grow(3.0).has_point(mb.global_position):
+				begin_inline_rename_for_cell(cell_index)
+				if cell_btn:
+					cell_btn.accept_event()
+				return
+			# Thumbnail double-click = select + apply immediately
+			_selected_index = d_palette_idx
 			_update_selection_visual()
-			material_double_clicked.emit(palette_idx)
+			material_double_clicked.emit(d_palette_idx)
+
+
+static func is_writable_material(mat: Material) -> bool:
+	if mat == null:
+		return false
+	var path := mat.resource_path
+	if path == "" or not path.ends_with(".tres"):
+		return false
+	if path.begins_with("res://addons/hammerforge/"):
+		return false
+	return FileAccess.file_exists(ProjectSettings.globalize_path(path))
+
+
+func begin_inline_rename_for_palette(palette_index: int) -> bool:
+	for i in range(_cell_to_palette_index.size()):
+		if _cell_to_palette_index[i] == palette_index:
+			return begin_inline_rename_for_cell(i)
+	return false
+
+
+func begin_inline_rename_for_cell(cell_index: int) -> bool:
+	if _grid == null or cell_index < 0 or cell_index >= _grid.get_child_count():
+		return false
+	var palette_idx := _resolve_cell_palette_index(cell_index)
+	if palette_idx < 0 or _material_manager == null:
+		return false
+	var mat := _material_manager.get_material(palette_idx)
+	if not is_writable_material(mat):
+		material_rename_refused.emit(HFTranslationType.t("Built-in prototype material cannot be renamed"))
+		return false
+	var cell_btn := _grid.get_child(cell_index) as Control
+	var tile_lbl := cell_btn.find_child("TileLabel", true, false) as Label if cell_btn else null
+	if tile_lbl == null:
+		return false
+	var lbl_parent := tile_lbl.get_parent()
+	if lbl_parent == null:
+		return false
+	var existing_edit := lbl_parent.get_node_or_null("TileRenameEdit") as LineEdit
+	if existing_edit:
+		existing_edit.grab_focus()
+		existing_edit.select_all()
+		return true
+	var edit := LineEdit.new()
+	edit.name = "TileRenameEdit"
+	edit.text = mat.resource_path.get_file().get_basename()
+	edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	edit.custom_minimum_size = Vector2(_thumb_size, 20)
+	edit.add_theme_font_size_override("font_size", 10)
+	tile_lbl.visible = false
+	lbl_parent.add_child(edit)
+	lbl_parent.move_child(edit, tile_lbl.get_index() + 1)
+	edit.set_meta("hf_rename_active", true)
+	edit.text_submitted.connect(_commit_tile_rename.bind(edit, tile_lbl, palette_idx))
+	edit.focus_exited.connect(_on_tile_rename_focus_lost.bind(edit, tile_lbl, palette_idx))
+	edit.gui_input.connect(_on_tile_rename_key.bind(edit, tile_lbl))
+	edit.grab_focus()
+	edit.select_all()
+	return true
+
+
+func _commit_tile_rename(new_text: String, edit: LineEdit, tile_lbl: Label, palette_idx: int) -> void:
+	if not is_instance_valid(edit) or not bool(edit.get_meta("hf_rename_active", false)):
+		return
+	edit.set_meta("hf_rename_active", false)
+	var cleaned := new_text.strip_edges()
+	if is_instance_valid(tile_lbl):
+		tile_lbl.visible = true
+	edit.queue_free()
+	if cleaned != "":
+		material_rename_requested.emit(palette_idx, cleaned)
+
+
+func _on_tile_rename_focus_lost(edit: LineEdit, tile_lbl: Label, palette_idx: int) -> void:
+	if not is_instance_valid(edit) or not bool(edit.get_meta("hf_rename_active", false)):
+		return
+	_commit_tile_rename(edit.text, edit, tile_lbl, palette_idx)
+
+
+func _on_tile_rename_key(ev: InputEvent, edit: LineEdit, tile_lbl: Label) -> void:
+	if ev is InputEventKey and (ev as InputEventKey).pressed and (ev as InputEventKey).keycode == KEY_ESCAPE:
+		edit.set_meta("hf_rename_active", false)
+		if is_instance_valid(tile_lbl):
+			tile_lbl.visible = true
+		edit.accept_event()
+		edit.queue_free()
 
 
 func _update_selection_visual() -> void:
+	if _grid == null or not is_instance_valid(_grid):
+		return
+	var sel_sb := _make_selected_tile_stylebox()
+	var hov_sb := _make_hover_tile_stylebox(0.08)
+	var prs_sb := _make_hover_tile_stylebox(0.14)
+	var empty_sb := StyleBoxEmpty.new()
+	var sel_font_col := _resolve_selected_tile_font_color(sel_sb.bg_color)
 	for i in range(_grid.get_child_count()):
 		var btn = _grid.get_child(i) as Button
 		if not btn:
 			continue
-		if (
-			_selected_index >= 0
-			and i < _cell_to_palette_index.size()
-			and _cell_to_palette_index[i] == _selected_index
-		):
-			btn.add_theme_stylebox_override("normal", _make_selected_stylebox())
+		var cell_slot := _cell_to_palette_index[i] if i < _cell_to_palette_index.size() else -1
+		var is_sel: bool = (
+			cell_slot >= 0
+			and (cell_slot == _selected_index or _multi_selected_slots.has(cell_slot))
+		)
+		btn.flat = false
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.clip_children = CanvasItem.CLIP_CHILDREN_DISABLED
+		btn.clip_contents = true
+		var tile_lbl := btn.find_child("TileLabel", true, false) as Label
+		if is_sel:
+			btn.add_theme_stylebox_override("normal", sel_sb)
+			btn.add_theme_stylebox_override("hover", sel_sb)
+			btn.add_theme_stylebox_override("pressed", sel_sb)
+			btn.add_theme_stylebox_override("focus", empty_sb)
+			if tile_lbl != null:
+				tile_lbl.add_theme_color_override("font_color", sel_font_col)
 		else:
-			btn.remove_theme_stylebox_override("normal")
+			btn.add_theme_stylebox_override("normal", empty_sb)
+			btn.add_theme_stylebox_override("hover", hov_sb)
+			btn.add_theme_stylebox_override("pressed", prs_sb)
+			btn.add_theme_stylebox_override("focus", empty_sb)
+			if tile_lbl != null:
+				tile_lbl.remove_theme_color_override("font_color")
 
 
-func _make_selected_stylebox() -> StyleBox:
-	var sb = StyleBoxFlat.new()
-	sb.bg_color = Color(0.3, 0.5, 1.0, 0.3)
-	sb.border_color = Color(0.4, 0.6, 1.0, 0.8)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(3)
+func _make_selected_tile_stylebox() -> StyleBoxFlat:
+	var base: Control = EditorInterface.get_base_control() if Engine.is_editor_hint() else self
+	var pal := HFEditorTheme.get_palette(base, self)
+	var accent := HFEditorTheme.get_editor_color(base, self, "accent_color", Color(0.28, 0.56, 0.92))
+	var is_light := HFEditorTheme.is_light_editor(base, self)
+	var card_bg: Color = pal["card"]
+	var bg := card_bg.lerp(accent, 0.24 if is_light else 0.34)
+	bg.a = 1.0
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_border_width_all(0)
+	sb.set_corner_radius_all(4)
 	return sb
+
+
+func _make_hover_tile_stylebox(alpha: float) -> StyleBoxFlat:
+	var base: Control = EditorInterface.get_base_control() if Engine.is_editor_hint() else self
+	var font_col := HFEditorTheme.get_editor_color(base, self, "font_color", Color(0.85, 0.85, 0.85))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(font_col.r, font_col.g, font_col.b, alpha)
+	sb.set_border_width_all(0)
+	sb.set_corner_radius_all(4)
+	return sb
+
+
+func _resolve_selected_tile_font_color(bg: Color) -> Color:
+	var base: Control = EditorInterface.get_base_control() if Engine.is_editor_hint() else self
+	var fallback_col := HFEditorTheme.get_editor_color(
+		base, self, "font_color", Color(0.12, 0.12, 0.14) if bg.get_luminance() > 0.45 else Color(0.95, 0.95, 0.97)
+	)
+	var candidate := fallback_col
+	if base != null and base.has_theme_color("font_selected_color", "ItemList"):
+		candidate = base.get_theme_color("font_selected_color", "ItemList")
+	if absf(candidate.get_luminance() - bg.get_luminance()) < 0.25:
+		return fallback_col if absf(fallback_col.get_luminance() - bg.get_luminance()) >= 0.25 else (
+			Color(0.10, 0.11, 0.13) if bg.get_luminance() > 0.45 else Color(0.96, 0.97, 0.98)
+		)
+	return candidate
 
 
 # ---------------------------------------------------------------------------
@@ -1482,9 +2285,9 @@ func _get_drag_data_for_index(at_position: Vector2, cell_idx: int) -> Variant:
 	var preview = _build_drag_preview(mat)
 	if preview:
 		var used := false
-		if get_viewport() and get_viewport().gui_is_dragging():
-			var btn = _grid.get_child(cell_idx) as Control
-			if btn:
+		if _grid != null and cell_idx >= 0 and cell_idx < _grid.get_child_count():
+			var btn := _grid.get_child(cell_idx) as Control
+			if is_instance_valid(btn):
 				btn.set_drag_preview(preview)
 				used = true
 		if not used:
@@ -1582,7 +2385,7 @@ func _on_view_menu_id_pressed(id: int) -> void:
 		if Input.is_key_pressed(KEY_SHIFT):
 			_selected_folders.clear()
 			_selected_folders[folder] = true
-			if _view_mode == ViewMode.PROTOTYPES:
+			if _view_mode != ViewMode.IMPORTED:
 				_view_mode = ViewMode.IMPORTED
 			_sync_view_toggle_selection()
 			popup.hide()
@@ -1591,7 +2394,7 @@ func _on_view_menu_id_pressed(id: int) -> void:
 				_selected_folders.erase(folder)
 			else:
 				_selected_folders[folder] = true
-			if _view_mode == ViewMode.PROTOTYPES and not _selected_folders.is_empty():
+			if _view_mode != ViewMode.IMPORTED and not _selected_folders.is_empty():
 				_view_mode = ViewMode.IMPORTED
 			_sync_view_toggle_selection()
 		rebuild()
@@ -1817,16 +2620,26 @@ func _make_recent_button(path: String, mat: Material, slot: int) -> Button:
 	var btn := Button.new()
 	btn.flat = false
 	btn.focus_mode = Control.FOCUS_NONE
-	var btn_px := 24 if _wide_mode_active else RECENT_THUMB_SIZE
+	var btn_px := 26 if _wide_mode_active else 28
 	btn.custom_minimum_size = Vector2(btn_px, btn_px)
-	var empty_sb := StyleBoxEmpty.new()
-	empty_sb.set_content_margin_all(1)
-	btn.add_theme_stylebox_override("normal", empty_sb)
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn.clip_contents = true
+	var base: Control = EditorInterface.get_base_control() if Engine.is_editor_hint() else self
+	var accent := HFEditorTheme.get_editor_color(base, self, "accent_color", Color(0.28, 0.56, 0.92))
+	var font_col := HFEditorTheme.get_editor_color(base, self, "font_color", Color(0.85, 0.85, 0.85))
+	var normal_sb := StyleBoxFlat.new()
+	normal_sb.bg_color = Color(font_col.r, font_col.g, font_col.b, 0.04)
+	normal_sb.border_color = Color(font_col.r, font_col.g, font_col.b, 0.22)
+	normal_sb.set_border_width_all(1)
+	normal_sb.set_corner_radius_all(3)
+	normal_sb.set_content_margin_all(1)
+	btn.add_theme_stylebox_override("normal", normal_sb)
 	var hover_sb := StyleBoxFlat.new()
-	hover_sb.bg_color = Color(0.5, 0.5, 0.5, 0.18)
-	hover_sb.border_color = Color(0.5, 0.5, 0.5, 0.55)
+	hover_sb.bg_color = Color(font_col.r, font_col.g, font_col.b, 0.12)
+	hover_sb.border_color = Color(accent.r, accent.g, accent.b, 0.65)
 	hover_sb.set_border_width_all(1)
-	hover_sb.set_corner_radius_all(2)
+	hover_sb.set_corner_radius_all(3)
 	hover_sb.set_content_margin_all(1)
 	btn.add_theme_stylebox_override("hover", hover_sb)
 	btn.add_theme_stylebox_override("pressed", hover_sb)
@@ -1846,8 +2659,52 @@ func _make_recent_button(path: String, mat: Material, slot: int) -> Button:
 	else:
 		btn.text = _get_short_label(mat, path).left(3)
 		btn.add_theme_font_size_override("font_size", 9)
+	var is_blend := HFBlendMaterialHelperType.is_blend_material(mat)
+	if is_blend:
+		var accent_bar := ColorRect.new()
+		accent_bar.name = "BlendAccent"
+		accent_bar.color = accent
+		accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		accent_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		accent_bar.offset_left = 1
+		accent_bar.offset_right = -1
+		accent_bar.offset_top = -3
+		accent_bar.offset_bottom = -1
+		btn.add_child(accent_bar)
+		var badge := Label.new()
+		badge.name = "BlendBadge"
+		badge.text = "B"
+		badge.position = Vector2(2, 2)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.add_theme_font_size_override("font_size", 8)
+		badge.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.96))
+		if base != null and base.has_theme_font("bold", "EditorFonts"):
+			badge.add_theme_font_override("font", base.get_theme_font("bold", "EditorFonts"))
+		var badge_sb := StyleBoxFlat.new()
+		badge_sb.bg_color = Color(0.08, 0.10, 0.14, 0.86)
+		badge_sb.border_color = Color(accent.r, accent.g, accent.b, 0.75)
+		badge_sb.set_border_width_all(1)
+		badge_sb.set_corner_radius_all(2)
+		badge_sb.content_margin_left = 2
+		badge_sb.content_margin_right = 2
+		badge_sb.content_margin_top = 0
+		badge_sb.content_margin_bottom = 0
+		badge.add_theme_stylebox_override("normal", badge_sb)
+		btn.add_child(badge)
 	btn.set_meta("hf_recent_path", path)
 	var tip := "%s\n%s" % [MaterialManager.material_label(mat), path]
+	if is_blend:
+		var layer_parts := PackedStringArray()
+		for info in HFBlendMaterialHelperType.get_all_slot_infos(mat as ShaderMaterial):
+			if info.get("texture") != null:
+				layer_parts.append("%s: %s" % [str(info.get("label", "")), str(info.get("name", ""))])
+		tip = "%s %s\n%s" % [
+			MaterialManager.material_label(mat),
+			HFTranslationType.t("[Blend Material]"),
+			path,
+		]
+		if not layer_parts.is_empty():
+			tip += "\n" + ", ".join(layer_parts)
 	if slot >= 0:
 		tip += "\n\nClick: Select material"
 	else:

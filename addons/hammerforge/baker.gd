@@ -307,14 +307,243 @@ func collect_brush_face_groups(
 	collect_snapshot_groups(snapshot, use_atlas, groups)
 
 
+## Return true when a displacement resource represents a flat (unsculpted) surface,
+## i.e. distances is empty or every entry is within epsilon of zero.
+static func _is_flat_displacement(disp: Resource) -> bool:
+	if disp == null:
+		return false
+	var dists: Variant = disp.get("distances")
+	if dists is PackedFloat32Array:
+		for dval in dists:
+			if absf(float(dval)) > 0.0001:
+				return false
+	return true
+
+
+## Fan-triangulate a face's raw convex polygon without displacement subdivision,
+## avoiding T-junction cracks on CSG boolean operands.
+static func triangulate_face_flat(face: FaceData) -> Dictionary:
+	var tri_verts := PackedVector3Array()
+	var tri_uvs := PackedVector2Array()
+	var tri_normals := PackedVector3Array()
+	var empty_colors := PackedColorArray()
+	if face == null:
+		return {"verts": tri_verts, "uvs": tri_uvs, "normals": tri_normals, "colors": empty_colors}
+	var count: int = face.local_verts.size()
+	if count < 3:
+		return {"verts": tri_verts, "uvs": tri_uvs, "normals": tri_normals, "colors": empty_colors}
+	var source_uvs: PackedVector2Array = face.custom_uvs
+	if source_uvs.size() != count:
+		source_uvs = face._project_uvs_for_vertices(face.local_verts)
+	var tri_count: int = count - 2
+	tri_verts.resize(tri_count * 3)
+	tri_uvs.resize(tri_count * 3)
+	tri_normals.resize(tri_count * 3)
+	for i in range(1, count - 1):
+		var out_i: int = (i - 1) * 3
+		tri_verts[out_i] = face.local_verts[0]
+		tri_verts[out_i + 1] = face.local_verts[i]
+		tri_verts[out_i + 2] = face.local_verts[i + 1]
+		tri_uvs[out_i] = source_uvs[0] if source_uvs.size() > 0 else Vector2.ZERO
+		tri_uvs[out_i + 1] = source_uvs[i] if source_uvs.size() > i else Vector2.ZERO
+		tri_uvs[out_i + 2] = source_uvs[i + 1] if source_uvs.size() > i + 1 else Vector2.ZERO
+		tri_normals[out_i] = face.normal
+		tri_normals[out_i + 1] = face.normal
+		tri_normals[out_i + 2] = face.normal
+	return {"verts": tri_verts, "uvs": tri_uvs, "normals": tri_normals, "colors": empty_colors}
+
+
+## Weld near-coincident vertices across all surfaces of a triangle Mesh using a
+## 3D spatial hash grid (27-cell neighborhood query) and drop degenerate
+## triangles, so Godot 4.8's Manifold-based CSGMesh3D does not reject beveled
+## or custom brushes with micro-cracks (e.g. 1e-6 float drift from plane
+## intersection). Returns the original `mesh` unchanged when no vertex moved
+## and no degenerate triangle was dropped.
+static func weld_mesh_for_csg(mesh: Mesh, eps: float = 0.0005) -> Mesh:
+	if mesh == null or mesh.get_surface_count() == 0 or eps <= 0.0:
+		return mesh
+	var eps_sq := eps * eps
+	var inv_eps := 1.0 / eps
+	var canonical: Array[Vector3] = []
+	var grid: Dictionary = {}
+	var surf_arrays: Array[Array] = []
+	var surf_mats: Array[Material] = []
+	var changed := false
+
+	for s_idx in range(mesh.get_surface_count()):
+		if mesh is ArrayMesh and (mesh as ArrayMesh).surface_get_primitive_type(s_idx) != Mesh.PRIMITIVE_TRIANGLES:
+			return mesh
+		var arrays := mesh.surface_get_arrays(s_idx)
+		if arrays.is_empty():
+			continue
+		var verts_v: Variant = arrays[Mesh.ARRAY_VERTEX]
+		if not (verts_v is PackedVector3Array):
+			return mesh
+		var verts := verts_v as PackedVector3Array
+		if verts.is_empty():
+			continue
+
+		var idx_arr := PackedInt32Array()
+		var idx_v: Variant = arrays[Mesh.ARRAY_INDEX]
+		var has_idx := idx_v is PackedInt32Array and not (idx_v as PackedInt32Array).is_empty()
+		if has_idx:
+			idx_arr = idx_v as PackedInt32Array
+		var tri_index_count := idx_arr.size() if has_idx else verts.size()
+		if tri_index_count < 3:
+			continue
+
+		var normals: PackedVector3Array = (
+			arrays[Mesh.ARRAY_NORMAL]
+			if arrays[Mesh.ARRAY_NORMAL] is PackedVector3Array
+			else PackedVector3Array()
+		)
+		var uvs: PackedVector2Array = (
+			arrays[Mesh.ARRAY_TEX_UV]
+			if arrays[Mesh.ARRAY_TEX_UV] is PackedVector2Array
+			else PackedVector2Array()
+		)
+		var uv2s: PackedVector2Array = (
+			arrays[Mesh.ARRAY_TEX_UV2]
+			if arrays[Mesh.ARRAY_TEX_UV2] is PackedVector2Array
+			else PackedVector2Array()
+		)
+		var colors: PackedColorArray = (
+			arrays[Mesh.ARRAY_COLOR]
+			if arrays[Mesh.ARRAY_COLOR] is PackedColorArray
+			else PackedColorArray()
+		)
+		var tangents: PackedFloat32Array = (
+			arrays[Mesh.ARRAY_TANGENT]
+			if arrays[Mesh.ARRAY_TANGENT] is PackedFloat32Array
+			else PackedFloat32Array()
+		)
+		var has_normals := normals.size() == verts.size()
+		var has_uvs := uvs.size() == verts.size()
+		var has_uv2s := uv2s.size() == verts.size()
+		var has_colors := colors.size() == verts.size()
+		var has_tangents := tangents.size() == verts.size() * 4
+
+		var out_verts := PackedVector3Array()
+		var out_normals := PackedVector3Array()
+		var out_uvs := PackedVector2Array()
+		var out_uv2s := PackedVector2Array()
+		var out_colors := PackedColorArray()
+		var out_tangents := PackedFloat32Array()
+
+		for t in range(0, tri_index_count - 2, 3):
+			var i0: int = idx_arr[t] if has_idx else t
+			var i1: int = idx_arr[t + 1] if has_idx else t + 1
+			var i2: int = idx_arr[t + 2] if has_idx else t + 2
+			var v0 := verts[i0]
+			var v1 := verts[i1]
+			var v2 := verts[i2]
+			var w: Array[Vector3] = [v0, v1, v2]
+			for k in range(3):
+				var v: Vector3 = w[k]
+				var cx := int(floor(v.x * inv_eps))
+				var cy := int(floor(v.y * inv_eps))
+				var cz := int(floor(v.z * inv_eps))
+				var found := -1
+				for dx in range(-1, 2):
+					if found >= 0:
+						break
+					for dy in range(-1, 2):
+						if found >= 0:
+							break
+						for dz in range(-1, 2):
+							var bucket: Variant = grid.get(Vector3i(cx + dx, cy + dy, cz + dz))
+							if bucket == null:
+								continue
+							for ci in (bucket as Array):
+								if canonical[int(ci)].distance_squared_to(v) <= eps_sq:
+									found = int(ci)
+									break
+							if found >= 0:
+								break
+				if found >= 0:
+					var cw := canonical[found]
+					if cw != v:
+						changed = true
+					w[k] = cw
+				else:
+					var new_i := canonical.size()
+					canonical.append(v)
+					var cell := Vector3i(cx, cy, cz)
+					if not grid.has(cell):
+						grid[cell] = []
+					(grid[cell] as Array).append(new_i)
+					w[k] = v
+
+			var a := w[0]
+			var b := w[1]
+			var c := w[2]
+			if a == b or b == c or a == c or (b - a).cross(c - a).length_squared() <= 1e-12:
+				changed = true
+				continue
+
+			out_verts.append(a)
+			out_verts.append(b)
+			out_verts.append(c)
+			var src_ids: Array[int] = [i0, i1, i2]
+			if has_normals:
+				for si in src_ids:
+					out_normals.append(normals[si])
+			if has_uvs:
+				for si in src_ids:
+					out_uvs.append(uvs[si])
+			if has_uv2s:
+				for si in src_ids:
+					out_uv2s.append(uv2s[si])
+			if has_colors:
+				for si in src_ids:
+					out_colors.append(colors[si])
+			if has_tangents:
+				for si in src_ids:
+					var base := si * 4
+					out_tangents.append(tangents[base])
+					out_tangents.append(tangents[base + 1])
+					out_tangents.append(tangents[base + 2])
+					out_tangents.append(tangents[base + 3])
+
+		if out_verts.is_empty():
+			continue
+		var new_arr: Array = []
+		new_arr.resize(Mesh.ARRAY_MAX)
+		new_arr[Mesh.ARRAY_VERTEX] = out_verts
+		if has_normals:
+			new_arr[Mesh.ARRAY_NORMAL] = out_normals
+		if has_uvs:
+			new_arr[Mesh.ARRAY_TEX_UV] = out_uvs
+		if has_uv2s:
+			new_arr[Mesh.ARRAY_TEX_UV2] = out_uv2s
+		if has_colors:
+			new_arr[Mesh.ARRAY_COLOR] = out_colors
+		if has_tangents:
+			new_arr[Mesh.ARRAY_TANGENT] = out_tangents
+		surf_arrays.append(new_arr)
+		surf_mats.append(mesh.surface_get_material(s_idx))
+
+	if not changed:
+		return mesh
+	var out := ArrayMesh.new()
+	for i in range(surf_arrays.size()):
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surf_arrays[i])
+		if surf_mats[i] != null:
+			out.surface_set_material(out.get_surface_count() - 1, surf_mats[i])
+	return out if out.get_surface_count() > 0 else mesh
+
+
 ## Synchronously capture a brush's face geometry and resolved materials into plain
 ## data (PackedArrays and Materials) that is fully independent of live nodes.
 ## Returns a dictionary with "records" (per-face tri results), "basis", and "origin".
+## When [param skip_flat_displacement] is true, faces with flat displacements are
+## fan-triangulated directly from `face.local_verts` to avoid T-junctions in CSG operands.
 func snapshot_brush_faces(
 	brush: DraftBrush,
 	material_manager: MaterialManager,
 	material_override: Material,
-	use_atlas: bool
+	use_atlas: bool,
+	skip_flat_displacement: bool = false
 ) -> Dictionary:
 	var faces: Array = brush.get_faces()
 	var records: Array = []
@@ -323,7 +552,11 @@ func snapshot_brush_faces(
 		if face == null:
 			continue
 		face.ensure_geometry()
-		var tri = face.triangulate()
+		var tri: Dictionary
+		if skip_flat_displacement and face.displacement != null and _is_flat_displacement(face.displacement):
+			tri = triangulate_face_flat(face)
+		else:
+			tri = face.triangulate()
 		var verts: PackedVector3Array = tri.get("verts", PackedVector3Array())
 		var uvs: PackedVector2Array = tri.get("uvs", PackedVector2Array())
 		if verts.is_empty():

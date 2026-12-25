@@ -200,7 +200,8 @@ func _run() -> void:
 		and manual_bypass
 		and disabled_auto
 		and not idle_txt.begins_with("↑")
-		and update_txt == "↑ v0.3.2"
+		and update_txt == "v0.3.2"
+		and cp._version_btn.icon != null
 	)
 	_check("T8_github_update_check_and_header_btn", t8_ok, "rel=%s idle=%s upd=%s" % [rel.get("version"), idle_txt, update_txt])
 	cp.free()

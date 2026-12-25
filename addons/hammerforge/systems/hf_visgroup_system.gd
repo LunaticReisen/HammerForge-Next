@@ -407,6 +407,13 @@ func refresh_visibility(only: Variant = null) -> void:
 		apply_fade(node)
 	if root and root.get("subtract_preview") and root.subtract_preview.has_method("sync_visibility"):
 		root.subtract_preview.sync_visibility()
+	if root and root.has_meta(&"_hf_live_bake_sync_cb"):
+		if not bool(root.get_meta(&"_hf_vis_sync_guard", false)):
+			root.set_meta(&"_hf_vis_sync_guard", true)
+			var cb: Variant = root.get_meta(&"_hf_live_bake_sync_cb")
+			if cb is Callable and (cb as Callable).is_valid():
+				(cb as Callable).call()
+			root.remove_meta(&"_hf_vis_sync_guard")
 
 
 ## Draw `node` faded when it is locked or outside the open group (#1723). Its own

@@ -17,6 +17,7 @@ const HFMaterialBrowserType = preload("ui/hf_material_browser.gd")
 const HFPluginSnapFeedbackType = preload("plugin_snap_feedback.gd")
 const HFPluginTextureKeysType = preload("plugin_texture_keys.gd")
 const HFPluginToolModesType = preload("plugin_tool_modes.gd")
+const HFViewAxesType = preload("hf_view_axes.gd")
 const HFTranslationType = preload("hf_translation.gd")
 const STOP := EditorPlugin.AFTER_GUI_INPUT_STOP
 const PASS := EditorPlugin.AFTER_GUI_INPUT_PASS
@@ -145,7 +146,7 @@ static func _handle_keyboard(
 		if nr != PASS:
 			return nr
 	if root.input_state.is_dragging() and root.input_state.drag_operation == CSGShape3D.OPERATION_SUBTRACTION:
-		if event.keycode == KEY_Z and event.shift_pressed and not event.ctrl_pressed and not event.alt_pressed:
+		if event.keycode == KEY_T and not event.shift_pressed and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 			root.drag_system.toggle_drag_cut_through()
 			plugin._update_hud_context()
 			return STOP
@@ -154,6 +155,21 @@ static func _handle_keyboard(
 		if event.keycode == KEY_R and not event.ctrl_pressed and not event.alt_pressed and not event.shift_pressed:
 			plugin.rotate_object_stamp(90.0)
 			return STOP
+
+	# Array 2.0 modal owns Tab and F9 ahead of toggle_edit_mode / Adjust Last.
+	if (
+		plugin.has_method("is_array_modal_active")
+		and plugin.is_array_modal_active()
+		and (event.keycode == KEY_TAB or event.keycode == KEY_F9)
+		and not event.ctrl_pressed
+		and not event.alt_pressed
+		and not event.shift_pressed
+		and not event.meta_pressed
+	):
+		var atool = plugin.get("_array_modal_tool")
+		if atool != null and atool.has_method("toggle_numeric_popup"):
+			atool.toggle_numeric_popup()
+		return STOP
 
 	# The palette's chords, Escape and the nudge keys are taken ahead of every
 	# binding, so the keymap reports a binding on one as taken (#1614).
@@ -169,7 +185,7 @@ static func _handle_keyboard(
 	if yields_to_godot(plugin, event, root, paint_mode):
 		return PASS
 	# Hotkey palette toggle (? = Shift+/ or F1 or Ctrl+K)
-	if plugin._hotkey_palette and fixed == "command_palette":
+	if fixed == "command_palette":
 		plugin._on_toggle_hotkey_palette()
 		return STOP
 	# High-level workflow shortcuts stay together so they remain predictable
@@ -183,6 +199,10 @@ static func _handle_keyboard(
 		if dock:
 			dock._on_quick_play()
 		return STOP
+	if keymap.matches("quick_play_from_camera", event):
+		if dock:
+			dock._on_quick_play_from_camera()
+		return STOP
 	if keymap.matches("validate_level", event):
 		if dock:
 			dock._on_validate_level()
@@ -191,6 +211,18 @@ static func _handle_keyboard(
 	if keymap.matches("toggle_selection_size", event):
 		if dock:
 			dock.toggle_show_selection_size()
+		return STOP
+	if keymap.matches("toggle_viewport_xray", event):
+		HFPluginCommands.execute(plugin, "toggle_viewport_xray")
+		return STOP
+	if keymap.matches("toggle_viewport_wireframe", event):
+		HFPluginCommands.execute(plugin, "toggle_viewport_wireframe")
+		return STOP
+	if keymap.matches("toggle_viewport_wireframe_overlay", event):
+		HFPluginCommands.execute(plugin, "toggle_viewport_wireframe_overlay")
+		return STOP
+	if keymap.matches("toggle_shortcut_hud", event):
+		HFPluginCommands.execute(plugin, "toggle_shortcut_hud")
 		return STOP
 	# The Operation Replay timeline, also in every tool and mode. A binding, so it
 	# can be moved and a clash with it is reported (#1608).
@@ -463,6 +495,14 @@ static func _handle_keyboard(
 		and HFPluginTextureKeysType.handle(plugin, root, event)
 	):
 		return STOP
+	if face_mode and fixed == "nudge" and not event.ctrl_pressed and event.keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
+		if root.face_selection is Dictionary and not root.face_selection.is_empty():
+			var face_step: float = (root.grid_snap if root.grid_snap > 0.0 else 1.0) * (FINE_NUDGE if event.alt_pressed else 1.0)
+			var face_offset := (Vector3.UP if event.keycode == KEY_PAGEUP else Vector3.DOWN) * face_step
+			if HFPluginTransformToolsType.nudge_selected_faces(plugin, root, face_offset):
+				if plugin.has_method("read_out_move"):
+					plugin.read_out_move(HFViewAxesType.describe(face_offset))
+		return STOP
 	if fixed == "nudge" and event.shift_pressed and not event.ctrl_pressed:
 		if event.keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
 			var copy_guard = plugin._guard_hammerforge_shortcut(
@@ -504,7 +544,7 @@ static func _handle_keyboard(
 		HFPluginToolModesType.switch_to_tool(plugin, 0)
 		return STOP
 	if keymap.matches("quick_place", event):
-		var qp = plugin.get("_quick_place_popup")
+		var qp = plugin._ensure_quick_place_popup() if plugin.has_method("_ensure_quick_place_popup") else plugin.get("_quick_place_popup")
 		if qp and is_instance_valid(qp) and qp.has_method("show_popup"):
 			qp.show_popup()
 		return STOP
@@ -548,6 +588,12 @@ static func _handle_keyboard(
 	if plugin._vertex_mode and keymap.matches("vertex_dissolve", event):
 		HFPluginCommands.execute(plugin, "vertex_dissolve")
 		return STOP
+	if keymap.matches("bevel_edge", event):
+		HFPluginCommands.execute(plugin, "bevel_edge")
+		return STOP
+	if keymap.matches("knife_tool", event):
+		HFPluginCommands.execute(plugin, "knife_tool")
+		return STOP
 	if keymap.matches("toggle_edit_mode", event):
 		if plugin.has_method("set_edit_submode"):
 			if face_mode or plugin._vertex_mode:
@@ -566,9 +612,6 @@ static func _handle_keyboard(
 		return STOP
 	# Face-mode modal actions (Blender convention: I=Inset, F=Bridge, E=Extrude in-place, G=Push/Pull)
 	if face_mode:
-		if keymap.matches("vertex_dissolve", event):
-			HFPluginCommands.execute(plugin, "merge_faces")
-			return STOP
 		if keymap.matches("inset_face_quick", event):
 			HFPluginCommands.execute(plugin, "inset_face_quick")
 			return STOP
@@ -807,4 +850,13 @@ static func _handle_keyboard(
 				return bound_guard
 		HFPluginCommands.execute(plugin, bound, [], keymap.args_for(bound))
 		return STOP
+	if (
+		event.keycode == KEY_F
+		and not event.ctrl_pressed
+		and not event.alt_pressed
+		and not event.shift_pressed
+		and not event.meta_pressed
+	):
+		if plugin.has_method("prepare_brush_focus_proxies"):
+			plugin.prepare_brush_focus_proxies()
 	return PASS

@@ -31,14 +31,32 @@ const REACH := 0.05
 ## The brush entities that draw like world brushes. A mover is left out: what is
 ## behind a door shows when it opens.
 const DRAWN_CLASSES := ["func_detail", "func_wall"]
+## Lowercase tool/non-opaque material tags that never visually occlude neighbor faces.
+const NON_OCCLUDING_TOOL_TAGS := [
+	"clip",
+	"playerclip",
+	"monsterclip",
+	"trigger",
+	"skip",
+	"nodraw",
+	"null",
+	"caulk",
+	"sky",
+	"hint",
+	"origin",
+	"water",
+]
 
 
 ## The faces of `brushes` lying flat against a solid brush, brush key -> face
 ## indices, the shape `LevelRoot.face_selection` has. Faces already Hidden are
 ## left out.
 static func against_solids(root: Node, brushes: Array) -> Dictionary:
-	var solids := solid_brushes(root)
 	var mat_mgr = root.get("material_manager") if root != null else null
+	var solids: Array = []
+	for s in solid_brushes(root):
+		if _brush_can_occlude(s, mat_mgr):
+			solids.append(s)
 	var out: Dictionary = {}
 	for brush in brushes:
 		if not is_solid(root, brush):
@@ -58,7 +76,7 @@ static func against_solids(root: Node, brushes: Array) -> Dictionary:
 			if _is_transparent_face(brush, face, mat_mgr):
 				continue
 			var placed := _world_face(brush, face)
-			if _covered(placed, others) or _fully_enclosed(placed, others):
+			if _covered(placed, others, mat_mgr) or _fully_enclosed(placed, others):
 				found.append(i)
 		if not found.is_empty():
 			out[_key_of(brush)] = found
@@ -125,6 +143,44 @@ static func _is_transparent_face(brush: DraftBrush, face: Object, mat_mgr: Objec
 	return false
 
 
+static func _is_non_occluding_face(brush: DraftBrush, face: Object, mat_mgr: Object) -> bool:
+	if face == null or face.is_hidden() or face.local_verts.size() < 3:
+		return true
+	if _is_transparent_face(brush, face, mat_mgr):
+		return true
+	var mat: Material = null
+	if face.has_method("resolved_material"):
+		mat = face.resolved_material(mat_mgr, brush.material_override, brush.editor_material, false)
+	if mat == null:
+		mat = brush.material_override
+	if mat != null:
+		if HFHiddenFaces.is_hidden_material(mat):
+			return true
+		for raw_tag in [mat.resource_name, mat.resource_path.get_file().get_basename()]:
+			var tag := str(raw_tag).strip_edges().to_lower()
+			if tag == "":
+				continue
+			if (
+				NON_OCCLUDING_TOOL_TAGS.has(tag)
+				or tag.begins_with("clip")
+				or tag.ends_with("_clip")
+				or tag.contains("nodraw")
+				or tag.contains("trigger")
+				or tag.contains("toolsclip")
+				or tag.contains("toolsnodraw")
+				or tag.contains("toolstrigger")
+			):
+				return true
+	return false
+
+
+static func _brush_can_occlude(brush: DraftBrush, mat_mgr: Object) -> bool:
+	for face in brush.faces:
+		if not _is_non_occluding_face(brush, face, mat_mgr):
+			return true
+	return false
+
+
 static func _fully_enclosed(placed: Dictionary, others: Array) -> bool:
 	var pts: PackedVector3Array = placed["points"]
 	if pts.size() < 3:
@@ -165,13 +221,13 @@ static func _world_face(brush: DraftBrush, face: Object) -> Dictionary:
 	return {"points": points, "normal": normal, "d": normal.dot(points[0])}
 
 
-static func _covered(placed: Dictionary, others: Array) -> bool:
+static func _covered(placed: Dictionary, others: Array, mat_mgr: Object = null) -> bool:
 	var area := HFHiddenFaces.polygon_area(Basis.IDENTITY, placed["points"])
 	if area <= UNCOVERED:
 		return false
 	for other in others:
 		for face in other.faces:
-			if face == null or face.local_verts.size() < 3:
+			if _is_non_occluding_face(other, face, mat_mgr):
 				continue
 			var against := _world_face(other, face)
 			if (placed["normal"] as Vector3).dot(against["normal"]) > FACING:

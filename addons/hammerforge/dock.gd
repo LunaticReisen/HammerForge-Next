@@ -46,62 +46,87 @@ signal command_ran(id: String, settings: Dictionary, recipe: Dictionary)
 signal group_selection_requested(group_name: String)
 @warning_ignore_restore("unused_signal")
 
-const LevelRootType = preload("level_root.gd")
 const HFTranslationType = preload("hf_translation.gd")
+
+static var _lazy_script_cache: Dictionary = {}
+
+const _BRUSH_SHAPE := {
+	"BOX": 0,
+	"CYLINDER": 1,
+	"SPHERE": 2,
+	"CONE": 3,
+	"WEDGE": 4,
+	"PYRAMID": 5,
+	"PRISM_TRI": 6,
+	"PRISM_PENT": 7,
+	"ELLIPSOID": 8,
+	"CAPSULE": 9,
+	"TORUS": 10,
+	"TETRAHEDRON": 11,
+	"OCTAHEDRON": 12,
+	"DODECAHEDRON": 13,
+	"ICOSAHEDRON": 14,
+	"CUSTOM": 15,
+}
+const _DEFAULT_ROUND_SIDES := 16
+const _MIN_ROUND_SIDES := 5
+const _ROUND_SHAPES := [1, 3, 2, 8, 9, 10]
+
+
+static func _lazy_script(path: String) -> Script:
+	if _lazy_script_cache.has(path):
+		return _lazy_script_cache[path]
+	var s := load(path) as Script
+	_lazy_script_cache[path] = s
+	return s
+
+
+static func _script_ends_with(obj: Variant, suffix: String) -> bool:
+	if obj == null or not is_instance_valid(obj) or not (obj is Object):
+		return false
+	var sc := (obj as Object).get_script() as Script
+	return sc != null and sc.resource_path.ends_with(suffix)
+
+
+static func _is_level_root(obj: Variant) -> bool:
+	return _script_ends_with(obj, "/level_root.gd")
+
+
+static func _is_draft_brush(obj: Variant) -> bool:
+	return _script_ends_with(obj, "/brush_instance.gd")
+
+
+static func _is_brush_preset(obj: Variant) -> bool:
+	return _script_ends_with(obj, "/brush_preset.gd")
+
+
+static func _round_sides(sides_value: int) -> int:
+	return sides_value if sides_value >= _MIN_ROUND_SIDES else _DEFAULT_ROUND_SIDES
 # Preloaded under their global names so the script parses before Godot has
 # registered the global classes, as on a fresh clone.
 @warning_ignore_start("shadowed_global_identifier")
-const BrushPreset = preload("brush_preset.gd")
 const DraftEntity = preload("draft_entity.gd")
-const DraftBrush = preload("brush_instance.gd")
 const FaceData = preload("face_data.gd")
 const HFUndoHelper = preload("undo_helper.gd")
 const HFCollapsibleSection = preload("ui/collapsible_section.gd")
 const HFUIFactory = preload("ui/hf_ui_factory.gd")
 const HFEditorTheme = preload("ui/hf_editor_theme.gd")
-const HFStroke = preload("paint/hf_stroke.gd")
-const HFLiveBakeSync = preload("hf_live_bake_sync.gd")
 const HFThemeUtils = preload("ui/hf_theme_utils.gd")
 const HFShapeIcons = preload("ui/hf_shape_icons.gd")
-const HFUndoNav = preload("ui/hf_undo_nav.gd")
 const HFAccessibility = preload("hf_accessibility.gd")
 const HFEntityPropUtils = preload("ui/hf_entity_prop_utils.gd")
 const HFTooltipText = preload("ui/hf_tooltip_text.gd")
-const HFSelectionInfo = preload("ui/hf_selection_info.gd")
 const HFToast = preload("ui/hf_toast.gd")
-const HFTutorialWizard = preload("ui/hf_tutorial_wizard.gd")
 const HFEntityDef = preload("hf_entity_def.gd")
-const HFMaterialUse = preload("hf_material_use.gd")
 const HFValidationChecks = preload("hf_validation_checks.gd")
 const HFFileNames = preload("hf_file_names.gd")
-const HFPrefabType = preload("hf_prefab.gd")
-const HFEntityCensus = preload("hf_entity_census.gd")
-const HFLevelPlan = preload("hf_level_plan.gd")
-const HFPluginPrefabCommands = preload("plugin_prefab_commands.gd")
-const HFReplaceMaterialDialog = preload("ui/hf_replace_material_dialog.gd")
 ## Where brush presets were saved before #930.
 const LEGACY_PRESETS_DIR := "res://addons/hammerforge/presets"
 ## The Pivot option's Pick: `HFTransformSystem.PivotMode.CUSTOM`, the index the
 ## option writes straight into `transform_pivot_mode`.
 const PIVOT_PICK := 3
 const UVEditorScene = preload("uv_editor.tscn")
-const PaintTabBuilder = preload("ui/paint_tab_builder.gd")
-const EntityTabBuilder = preload("ui/entity_tab_builder.gd")
-const ManageTabBuilder = preload("ui/manage_tab_builder.gd")
-const SelectionToolsBuilder = preload("ui/selection_tools_builder.gd")
-const HFDockPaintHandler = preload("dock_paint_handler.gd")
-const HFDockBrushHandler = preload("dock_brush_handler.gd")
-const HFDockEntityHandler = preload("dock_entity_handler.gd")
-const HFEntityMultiEdit = preload("ui/hf_entity_multi_edit.gd")
-const HFDockManageHandler = preload("dock_manage_handler.gd")
 const HFDockConnections = preload("dock_connections.gd")
-const HFDockVisgroupHandler = preload("dock_visgroup_handler.gd")
-const HFDockFileHandler = preload("dock_file_handler.gd")
-const HFDockToolMemory = preload("dock_tool_memory.gd")
-const HFViewFiltersType = preload("hf_view_filters.gd")
-const HFUVMulti = preload("hf_uv_multi.gd")
-const HFQuickSelectType = preload("hf_quick_select.gd")
-const HFTextureFolder = preload("hf_texture_folder.gd")
 @warning_ignore_restore("shadowed_global_identifier")
 
 const PRESET_MENU_RENAME := 0
@@ -477,9 +502,9 @@ var preset_grid: GridContainer = null
 	$Margin/VBox/MainTabs/Brush/BrushMargin/BrushVBox/QuickSnapGrid/Snap5,
 	$Margin/VBox/MainTabs/Brush/BrushMargin/BrushVBox/QuickSnapGrid/Snap6
 ]
-var snap_preset_values: Array = Array(HFSnapSystem.GRID_PRESETS)
+var snap_preset_values: Array = [0.1, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
 
-var level_root: LevelRootType = null
+var level_root = null
 var editor_interface: EditorInterface = null
 var _plugin: EditorPlugin = null
 var editor_base_control: Control = null
@@ -516,13 +541,12 @@ var _lock_baked_enabled := true
 var _live_sync_debounce := 0.0
 var _live_sync_running := false
 var _live_sync_was_active := false
+var _baked_override_last_reason := ""
 var _prefab_library = null  # HFPrefabLibrary
-const HFObjectBrowserType = preload("ui/hf_object_browser.gd")
-const HFObjectLogicInspectorType = preload("ui/hf_object_logic_inspector.gd")
 var _materials_module_section: Control = null
 var _split_workspace: Control = null
-var object_browser: HFObjectBrowserType = null
-var object_logic_inspector: HFObjectLogicInspectorType = null
+var object_browser: Control = null
+var object_logic_inspector: Control = null
 var _objects_module_container: SplitContainer = null
 var _objects_props_scroll: ScrollContainer = null
 var _objects_props_box: VBoxContainer = null
@@ -549,11 +573,11 @@ var _loaded_entity_defs_path := ""
 var preset_buttons: Array[Button] = []
 var entity_palette_buttons: Array[Button] = []
 var preset_context_button: Button = null
-var active_shape: int = LevelRootType.BrushShape.BOX
+var active_shape: int = _BRUSH_SHAPE["BOX"]
 ## The Sides a pyramid and a round shape each last had, since one spin box serves
 ## both: a pyramid's 4 is not a count a round shape is built from, and a sphere's
 ## 32 is not the pyramid anybody draws next (#1085).
-var _kept_sides := {"pyramid": 4, "round": DraftBrush.DEFAULT_ROUND_SIDES}
+var _kept_sides := {"pyramid": 4, "round": _DEFAULT_ROUND_SIDES}
 ## What each Build tab setting kept between sessions starts at, for Reset Tool
 ## Settings (#1406). Noted by `HFDockToolMemory.watch()` once the controls exist.
 var _build_defaults: Dictionary = {}
@@ -586,9 +610,9 @@ var _picked_look: FaceData = null
 var _replace_material_dialog: ConfirmationDialog = null
 ## Whether that face drew a layout of its own, which the look does not carry.
 var _picked_look_had_hand_layout := false
-var _uv_active_brush: DraftBrush = null
+var _uv_active_brush: Node3D = null
 var _uv_active_face: FaceData = null
-var _surface_active_brush: DraftBrush = null
+var _surface_active_brush: Node3D = null
 var _surface_active_face: FaceData = null
 var _pending_surface_texture_layer := -1
 var terrain_slot_buttons: Array[Button] = []
@@ -624,7 +648,7 @@ var _all_sections: Dictionary = {}
 var _selection_tools_section: HFCollapsibleSection = null
 ## Where the selection is and how big, above Selection Tools (#1404).
 var _selection_info_section: HFCollapsibleSection = null
-var selection_info: HFSelectionInfo = null
+var selection_info: Control = null
 var _build_sidebar: Control = null
 var _has_brush_selection: bool = false
 var _has_selection_info: bool = false
@@ -830,6 +854,10 @@ var _structure_preset_dialog: AcceptDialog = null
 ## The generator the selection belongs to, if any. Empty means the Arch
 ## section is creating rather than editing.
 var _active_generator_id: String = ""
+var _structure_custom_origin_set: bool = false
+var _structure_custom_origin: Vector3 = Vector3.ZERO
+var _structure_yaw_steps: int = 0
+var _structure_placing: bool = false
 
 ## The structure and settings the user has already been warned about, so a second
 ## press of Update goes ahead rather than warning again forever.
@@ -887,6 +915,8 @@ var _disp_radius_spin: Range = null
 var _disp_strength_spin: Range = null
 var _bevel_section: HFCollapsibleSection = null
 var _inset_section: HFCollapsibleSection = null
+var _lightmap_section: HFCollapsibleSection = null
+var _perf_summary_label: Label = null
 var _bevel_edge_btn: Button = null
 var _bevel_inset_btn: Button = null
 var _bevel_segments_spin: Range = null
@@ -899,7 +929,7 @@ func _find_level_root_in(scene: Node) -> Node:
 	if not scene:
 		return null
 	# Check scene root itself
-	if scene.get_script() == LevelRootType or scene is LevelRootType:
+	if _is_level_root(scene):
 		return scene
 	# Check direct child named "LevelRoot" (fast path)
 	var candidate = scene.get_node_or_null("LevelRoot")
@@ -914,7 +944,7 @@ func _find_level_root_in(scene: Node) -> Node:
 
 
 func _find_level_root_recursive(node: Node) -> Node:
-	if node.get_script() == LevelRootType or node is LevelRootType:
+	if _is_level_root(node):
 		return node
 	for child in node.get_children():
 		var found = _find_level_root_recursive(child)
@@ -1033,19 +1063,19 @@ func bake_options_held() -> bool:
 ## True when `prop` is a profile option an export is holding. The controls are
 ## set back from the level and the dock says why.
 func _bake_option_held(prop: String) -> bool:
-	if prop not in HFBakeSystem.profile_setting_names() or not bake_options_held():
+	if prop not in _lazy_script("res://addons/hammerforge/systems/hf_bake_system.gd").profile_setting_names() or not bake_options_held():
 		return false
-	HFDockManageHandler.say_bake_options_held(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").say_bake_options_held(self)
 	_sync_grid_settings_from_root()
 	return true
 
 
 func _tag_bake_setting_change(prop: String) -> void:
-	if level_root and HFBakeSystem.is_bake_setting(prop):
+	if level_root and _lazy_script("res://addons/hammerforge/systems/hf_bake_system.gd").is_bake_setting(prop):
 		level_root.tag_full_reconcile()
 	# A resync sets every control in turn, and lists the profiles once at its end.
 	if prop.begins_with("bake_") and not syncing_grid:
-		HFDockManageHandler.sync_bake_profile_ui(self)
+		_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").sync_bake_profile_ui(self)
 
 
 func _on_debug_toggled(pressed: bool) -> void:
@@ -1134,13 +1164,18 @@ func _apply_user_prefs() -> void:
 		lock_baked_check.set_pressed_no_signal(_lock_baked_enabled)
 	_refresh_lock_baked_button()
 	if level_root:
-		HFLiveBakeSync.sync_display(level_root, _live_sync_enabled)
-		HFLiveBakeSync.sync_baked_lock(level_root, _lock_baked_enabled)
+		level_root.set_meta(&"_hf_live_bake_sync_cb", Callable(self, "_resync_live_bake_display"))
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_display(level_root, _live_sync_enabled)
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_baked_lock(level_root, _lock_baked_enabled)
 		level_root.set(
 			"new_brush_default_nodraw", bool(_user_prefs.get_pref("new_brush_default_nodraw", false))
 		)
+		level_root.set(
+			"new_brush_fallback_grid",
+			bool(_user_prefs.get_pref("new_brush_fallback_grid", true))
+		)
 	# Each tool setting the mapper last used (#1406).
-	HFDockToolMemory.apply(self)
+	_lazy_script("res://addons/hammerforge/dock_tool_memory.gd").apply(self)
 	# Restore collapsed section state
 	for sec_name in _all_sections:
 		var collapsed = _user_prefs.get_section_collapsed(sec_name)
@@ -1225,6 +1260,7 @@ func _setup_simplified_workflow() -> void:
 		size_z.suffix = " Z m"
 		size_z.tooltip_text = "Brush depth (Z) in metres"
 	if grid_snap:
+		grid_snap.step = 0.001
 		grid_snap.suffix = " m"
 		grid_snap.tooltip_text = "Movement and drawing grid size, in metres"
 
@@ -1352,9 +1388,9 @@ func _show_welcome_panel() -> void:
 	if _user_prefs:
 		start_step = int(_user_prefs.get_pref("tutorial_step", 0))
 	# If tutorial was already completed, don't show again
-	if start_step >= HFTutorialWizard.get_step_count():
+	if start_step >= _lazy_script("res://addons/hammerforge/ui/hf_tutorial_wizard.gd").get_step_count():
 		return
-	_tutorial_wizard = HFTutorialWizard.new()
+	_tutorial_wizard = _lazy_script("res://addons/hammerforge/ui/hf_tutorial_wizard.gd").new()
 	_tutorial_wizard.set_user_prefs(_user_prefs)
 	_tutorial_wizard.dismissed.connect(_on_tutorial_dismissed)
 	_tutorial_wizard.completed.connect(_on_tutorial_completed)
@@ -1694,7 +1730,13 @@ func sync_build_mode_visibility() -> void:
 	if _advanced_build_section:
 		_advanced_build_section.visible = draw_mode
 	if _structure_section:
-		_structure_section.visible = draw_mode
+		var hosted_struct := (
+			_build_sidebar != null
+			and is_instance_valid(_build_sidebar)
+			and _build_sidebar.has_method("is_structure_section_hosted")
+			and bool(_build_sidebar.is_structure_section_hosted(_structure_section))
+		)
+		_structure_section.visible = false if hosted_struct else (draw_mode or str(_active_generator_id) != "")
 	var presets_sec := _all_sections.get("Presets") as CanvasItem
 	if presets_sec and presets_sec.get_parent() == brush_vbox:
 		presets_sec.visible = draw_mode
@@ -1728,8 +1770,8 @@ func _on_main_tab_changed(tab_index: int) -> void:
 	# The Build-tab ghosts leave with the tab. Ahead of the paint guards below,
 	# which return early for their own reasons and would otherwise leave a
 	# wireframe behind.
-	HFDockBrushHandler.refresh_structure_preview(self)
-	HFDockBrushHandler.refresh_array_preview(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").refresh_structure_preview(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").refresh_array_preview(self)
 	if _syncing_paint_tab or not main_tabs:
 		return
 	var mat_tab_active := main_tabs.get_tab_control(tab_index) == paint_tab
@@ -1756,13 +1798,13 @@ func _on_paint_mode_toggled(_enabled: bool) -> void:
 
 ## A Build tab setting the mapper changed, kept for the next session (#1406).
 func _on_build_setting_changed(_value: Variant, key: String) -> void:
-	HFDockToolMemory.remember(self, key)
+	_lazy_script("res://addons/hammerforge/dock_tool_memory.gd").remember(self, key)
 
 
 ## Test > Settings > Reset Tool Settings: every tool setting kept between
 ## sessions back to its default, the tools' own included (#1406).
 func _on_reset_tool_settings() -> void:
-	HFDockToolMemory.reset(self)
+	_lazy_script("res://addons/hammerforge/dock_tool_memory.gd").reset(self)
 	if _tool_settings_section and _tool_settings_section.visible and _tool_settings_tool:
 		show_tool_settings(_tool_settings_tool)
 	show_toast("Tool settings are back to their defaults", 0)
@@ -1787,8 +1829,8 @@ func _on_section_toggled(expanded: bool, section_name: String) -> void:
 		_user_prefs.save()
 	if section_name == "Structure":
 		# A pull may have changed the project's presets while it was shut.
-		HFDockBrushHandler.sync_structure_presets(self)
-		HFDockBrushHandler.refresh_structure_preview(self)
+		_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").sync_structure_presets(self)
+		_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").refresh_structure_preview(self)
 	if section_name == "Performance" and expanded:
 		# Opened, so the numbers in it are however old the last look left them.
 		_update_perf_panel()
@@ -2038,7 +2080,7 @@ func _apply_theme_roles_recursive(
 	if node is PanelContainer and node.has_meta("hf_check_pill"):
 		HFUIFactory.refresh_check_row(node as PanelContainer, editor_base_control)
 	if node is Button and node.has_meta("hf_svg_tint"):
-		PaintTabBuilder.apply_svg_tint(node as Button, editor_base_control)
+		_lazy_script("res://addons/hammerforge/ui/paint_tab_builder.gd").apply_svg_tint(node as Button, editor_base_control)
 	if node is Control and node.has_meta("hf_theme_role"):
 		match str(node.get_meta("hf_theme_role")):
 			"muted":
@@ -2232,7 +2274,7 @@ func _get_editor_color(color_name: String, fallback: Color) -> Color:
 
 
 func _get_scene_undo_redo() -> UndoRedo:
-	return HFUndoNav.get_scene_undo_redo(undo_redo, level_root)
+	return _lazy_script("res://addons/hammerforge/ui/hf_undo_nav.gd").get_scene_undo_redo(undo_redo, level_root)
 
 
 func _get_undo_version() -> int:
@@ -2288,7 +2330,7 @@ func _on_history_redo() -> void:
 
 
 func _on_history_navigate(version: int) -> void:
-	HFUndoNav.navigate_to_version(_get_scene_undo_redo(), version)
+	_lazy_script("res://addons/hammerforge/ui/hf_undo_nav.gd").navigate_to_version(_get_scene_undo_redo(), version)
 
 
 # ===========================================================================
@@ -2316,70 +2358,70 @@ func _build_paint_tab() -> void:
 	var root_vbox = paint_tab.get_node_or_null("PaintMargin/PaintVBox") if paint_tab else null
 	if not root_vbox:
 		return
-	var builder = PaintTabBuilder.new(self)
+	var builder = _lazy_script("res://addons/hammerforge/ui/paint_tab_builder.gd").new(self)
 	builder.build(root_vbox)
 
 
 func _rebuild_entity_props(entity: Node3D) -> void:
-	HFDockEntityHandler.rebuild_entity_props(self, entity)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").rebuild_entity_props(self, entity)
 
 
 func _on_entities_prop_changed(value: Variant, entities: Array, prop_name: String) -> void:
-	HFDockEntityHandler.on_entities_prop_changed(self, value, entities, prop_name)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_entities_prop_changed(self, value, entities, prop_name)
 
 
 func _on_entities_prop_enum_changed(
 	index: int, entities: Array, prop_name: String, enum_vals: Array
 ) -> void:
-	HFDockEntityHandler.on_entities_prop_enum_changed(self, index, entities, prop_name, enum_vals)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_entities_prop_enum_changed(self, index, entities, prop_name, enum_vals)
 
 
 func _on_entities_prop_vec3_changed(
 	value: float, entities: Array, prop_name: String, axis_index: int
 ) -> void:
-	HFDockEntityHandler.on_entities_prop_vec3_changed(self, value, entities, prop_name, axis_index)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_entities_prop_vec3_changed(self, value, entities, prop_name, axis_index)
 
 
 func _on_entity_prop_reset(entities: Array, prop_name: String) -> void:
-	HFDockEntityHandler.reset_to_default(self, entities, [prop_name])
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").reset_to_default(self, entities, [prop_name])
 
 
 func _on_entity_reset_all(entities: Array) -> void:
-	HFDockEntityHandler.reset_to_default(self, entities, [])
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").reset_to_default(self, entities, [])
 
 
 func _on_entity_write_defaults(entities: Array) -> void:
-	HFDockEntityHandler.write_defaults(self, entities)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").write_defaults(self, entities)
 
 
 func _on_entity_keep_toggled(keep: bool, entity: Node3D, prop_name: String) -> void:
-	HFDockEntityHandler.on_entity_keep_toggled(self, keep, entity, prop_name)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_entity_keep_toggled(self, keep, entity, prop_name)
 
 
 func _on_entity_keep_wiring_toggled(keep: bool, entity: Node3D) -> void:
-	HFDockEntityHandler.on_entity_keep_wiring_toggled(self, keep, entity)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_entity_keep_wiring_toggled(self, keep, entity)
 
 
 func _on_entity_clear_kept(entity: Node3D) -> void:
-	HFDockEntityHandler.on_entity_clear_kept(self, entity)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_entity_clear_kept(self, entity)
 
 
 func _clear_entity_props() -> void:
-	HFDockEntityHandler.clear_entity_props(self)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").clear_entity_props(self)
 
 
 func _on_entity_resource_pick(
 	entity: Node3D, prop_name: String, resource_type: String, field: LineEdit
 ) -> void:
-	HFDockEntityHandler.pick_entity_resource(self, entity, prop_name, resource_type, field)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").pick_entity_resource(self, entity, prop_name, resource_type, field)
 
 
 func _on_entity_resource_picked(path: String) -> void:
-	HFDockEntityHandler.on_entity_resource_picked(self, path)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_entity_resource_picked(self, path)
 
 
 func _on_entity_sound_preview(field: LineEdit) -> void:
-	HFDockEntityHandler.toggle_sound_preview(self, field.text)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").toggle_sound_preview(self, field.text)
 
 
 func _on_bake_issue_select(node: Node, other: Node = null) -> void:
@@ -2406,11 +2448,11 @@ func _on_bake_issue_select_all(nodes: Array) -> void:
 
 
 func _on_keep_first(later: Array) -> void:
-	HFDockManageHandler.keep_first(self, later)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").keep_first(self, later)
 
 
 func _on_bake_issue_fix(fix: String, node: Variant) -> void:
-	HFDockManageHandler.on_bake_issue_fix(self, fix, node)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_bake_issue_fix(self, fix, node)
 
 
 ## The read-only banner, under the one that says there is no level.
@@ -2472,15 +2514,15 @@ func _warn_about_a_newer_level() -> void:
 
 
 func _on_finding_accept(finding: Dictionary) -> void:
-	HFDockManageHandler.open_accept_dialog(self, finding)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").open_accept_dialog(self, finding)
 
 
 func _on_finding_unaccept(key: String) -> void:
-	HFDockManageHandler.unaccept_finding(self, key)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").unaccept_finding(self, key)
 
 
 func _on_show_accepted_toggled(_pressed: bool) -> void:
-	HFDockManageHandler.render_findings(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").render_findings(self)
 
 
 func _on_validate_check_toggled(index: int) -> void:
@@ -2489,7 +2531,7 @@ func _on_validate_check_toggled(index: int) -> void:
 	var popup := validate_checks_btn.get_popup()
 	var on := not popup.is_item_checked(index)
 	popup.set_item_checked(index, on)
-	HFDockManageHandler.set_check_runs(self, str(popup.get_item_metadata(index)), on)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").set_check_runs(self, str(popup.get_item_metadata(index)), on)
 
 
 ## Fill the Checks menu with each kind of check, ticked when the project runs it.
@@ -2507,50 +2549,50 @@ func _on_validate_checks_about_to_popup() -> void:
 
 ## An edit to the level, for the findings list to check again once it settles.
 func _on_root_brush_findings_changed(brush_id: String) -> void:
-	HFDockManageHandler.note_findings_change(self, brush_id, false)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").note_findings_change(self, brush_id, false)
 
 
 func _on_root_entity_findings_changed(_node: Node) -> void:
-	HFDockManageHandler.note_findings_change(self, "", true)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").note_findings_change(self, "", true)
 
 
 func _on_findings_settled() -> void:
-	HFDockManageHandler.settle_findings(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").settle_findings(self)
 
 
 ## Record a spawn the dock created or moved, as one undo step each.
 func _commit_spawn_create(before_state: Dictionary) -> void:
-	HFDockManageHandler.record_spawn_create_undo(self, before_state)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").record_spawn_create_undo(self, before_state)
 
 
 func _commit_spawn_move(before_state: Dictionary) -> void:
-	HFDockManageHandler.record_spawn_move_undo(self, before_state)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").record_spawn_move_undo(self, before_state)
 
 
 func _on_entity_preset_selected(
 	index: int, entity: Node3D, definition: Dictionary, presets: PackedStringArray
 ) -> void:
-	HFDockEntityHandler.on_entity_preset_selected(self, index, entity, definition, presets)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_entity_preset_selected(self, index, entity, definition, presets)
 
 
 func _on_entity_prop_changed(value: Variant, entity: Node3D, prop_name: String) -> void:
-	HFDockEntityHandler.on_entity_prop_changed(self, value, entity, prop_name)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_entity_prop_changed(self, value, entity, prop_name)
 
 
 func _on_entity_prop_enum_changed(
 	index: int, entity: Node3D, prop_name: String, enum_vals: Array
 ) -> void:
-	HFDockEntityHandler.on_entity_prop_enum_changed(self, index, entity, prop_name, enum_vals)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_entity_prop_enum_changed(self, index, entity, prop_name, enum_vals)
 
 
 func _on_entity_prop_vec3_changed(
 	value: float, entity: Node3D, prop_name: String, axis_index: int
 ) -> void:
-	HFDockEntityHandler.on_entity_prop_vec3_changed(self, value, entity, prop_name, axis_index)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_entity_prop_vec3_changed(self, value, entity, prop_name, axis_index)
 
 
 func _can_edit_selected_entity(entity: Node3D) -> bool:
-	return HFDockEntityHandler.can_edit_selected_entity(self, entity)
+	return _lazy_script("res://addons/hammerforge/dock_entity_handler.gd").can_edit_selected_entity(self, entity)
 
 
 # ---------------------------------------------------------------------------
@@ -2678,7 +2720,7 @@ func _build_entity_io_section() -> void:
 	var entities_vbox = entity_tab.get_node_or_null("EntitiesMargin/EntitiesVBox") if entity_tab else null
 	if not entities_vbox:
 		return
-	var builder = EntityTabBuilder.new(self)
+	var builder = _lazy_script("res://addons/hammerforge/ui/entity_tab_builder.gd").new(self)
 	builder.build(entities_vbox)
 
 
@@ -2686,7 +2728,7 @@ func _build_manage_tab() -> void:
 	var root_vbox = manage_tab.get_node_or_null("ManageMargin/ManageVBox") if manage_tab else null
 	if not root_vbox:
 		return
-	var builder = ManageTabBuilder.new(self)
+	var builder = _lazy_script("res://addons/hammerforge/ui/manage_tab_builder.gd").new(self)
 	builder.build(root_vbox)
 
 
@@ -2694,7 +2736,7 @@ func _build_selection_tools_section() -> void:
 	var brush_vbox = brush_tab.get_node_or_null("BrushMargin/BrushVBox") if brush_tab else null
 	if not brush_vbox:
 		return
-	var builder = SelectionToolsBuilder.new(self)
+	var builder = _lazy_script("res://addons/hammerforge/ui/selection_tools_builder.gd").new(self)
 	builder.build(brush_vbox)
 
 
@@ -2862,7 +2904,7 @@ func _build_structure_section(brush_vbox: VBoxContainer) -> void:
 	structure_preset_option = HFUIFactory.fit_option(HFUIFactory.make_option())
 	structure_preset_option.tooltip_text = "Fill the settings from a preset saved for this type"
 	structure_preset_option.item_selected.connect(_on_structure_preset_selected)
-	var preset_row := HFUIFactory.make_label_row("Preset:", structure_preset_option)
+	var preset_row := HFUIFactory.make_label_row(HFTranslationType.t("Preset:"), structure_preset_option)
 	structure_preset_save_btn = HFUIFactory.make_button(
 		"Save", "Keep these settings as a preset for this type, in the project"
 	)
@@ -2914,32 +2956,39 @@ func _build_structure_section(brush_vbox: VBoxContainer) -> void:
 	structure_repick_btn.pressed.connect(_on_repick_structure)
 	buttons.add_child(structure_repick_btn)
 	_register_section(_structure_section, "Structure")
-	HFDockBrushHandler.rebuild_structure_fields(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").rebuild_structure_fields(self)
 
 
 func _on_structure_type_changed(_index: int) -> void:
-	HFDockBrushHandler.on_structure_type_changed(self)
-	HFDockToolMemory.remember_structure_type(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_structure_type_changed(self)
+	_lazy_script("res://addons/hammerforge/dock_tool_memory.gd").remember_structure_type(self)
+	if _build_sidebar != null and is_instance_valid(_build_sidebar) and _build_sidebar.has_method("sync_structure_card_state"):
+		_build_sidebar.sync_structure_card_state()
+
+
+func _on_structure_advanced_toggled(_expanded: bool) -> void:
+	if _build_sidebar != null and is_instance_valid(_build_sidebar) and _build_sidebar.has_method("on_structure_layout_changed"):
+		_build_sidebar.on_structure_layout_changed()
 
 
 ## Any control in the Structure section, whatever its type. The ghost redraws
 ## from the whole section rather than from the one field that moved.
 func _on_structure_setting_changed(_value: Variant = null) -> void:
-	HFDockToolMemory.remember_structure_fields(self)
-	HFDockBrushHandler.sync_structure_presets(self)
-	HFDockBrushHandler.refresh_structure_preview(self)
+	_lazy_script("res://addons/hammerforge/dock_tool_memory.gd").remember_structure_fields(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").sync_structure_presets(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").refresh_structure_preview(self)
 
 
 func _on_structure_preset_selected(index: int) -> void:
-	HFDockBrushHandler.on_structure_preset_selected(self, index)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_structure_preset_selected(self, index)
 
 
 func _on_structure_preset_save() -> void:
-	HFDockBrushHandler.on_structure_preset_save(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_structure_preset_save(self)
 
 
 func _on_structure_preset_delete() -> void:
-	HFDockBrushHandler.on_structure_preset_delete(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_structure_preset_delete(self)
 
 
 ## Point the Structure section at whatever is selected.
@@ -2948,7 +2997,9 @@ func _on_structure_preset_delete() -> void:
 ## into an editor for that structure: its own type, its own settings, an Update
 ## button, and a way out.
 func refresh_structure_section() -> void:
-	HFDockBrushHandler.refresh_structure_section(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").refresh_structure_section(self)
+	if _build_sidebar != null and is_instance_valid(_build_sidebar) and _build_sidebar.has_method("sync_structure_card_state"):
+		_build_sidebar.sync_structure_card_state()
 
 
 func _make_label(text: String) -> Label:
@@ -3025,43 +3076,43 @@ func _try_undoable_action(
 
 
 func _on_disp_create() -> void:
-	HFDockBrushHandler.on_disp_create(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_disp_create(self)
 
 
 func _on_disp_set_power() -> void:
-	HFDockBrushHandler.on_disp_set_power(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_disp_set_power(self)
 
 
 func _on_disp_destroy() -> void:
-	HFDockBrushHandler.on_disp_destroy(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_disp_destroy(self)
 
 
 func _on_disp_elevation_changed(value: float) -> void:
-	HFDockBrushHandler.on_disp_elevation_changed(self, value)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_disp_elevation_changed(self, value)
 
 
 func _on_disp_smooth() -> void:
-	HFDockBrushHandler.on_disp_smooth(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_disp_smooth(self)
 
 
 func _on_disp_noise() -> void:
-	HFDockBrushHandler.on_disp_noise(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_disp_noise(self)
 
 
 func _on_disp_sew() -> void:
-	HFDockBrushHandler.on_disp_sew(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_disp_sew(self)
 
 
 func _on_disp_sew_group_changed(value: float) -> void:
-	HFDockBrushHandler.on_disp_sew_group_changed(self, value)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_disp_sew_group_changed(self, value)
 
 
 func _on_bevel_edge() -> void:
-	HFDockBrushHandler.on_bevel_edge(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_bevel_edge(self)
 
 
 func _on_bevel_inset() -> void:
-	HFDockBrushHandler.on_bevel_inset(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_bevel_inset(self)
 
 
 func _ready():
@@ -3317,10 +3368,10 @@ func _ready():
 	_setup_dock_search_bar()
 
 	# --- Connect builder signals ---
-	PaintTabBuilder.new(self).connect_signals()
-	ManageTabBuilder.new(self).connect_signals()
-	SelectionToolsBuilder.new(self).connect_signals()
-	EntityTabBuilder.new(self).connect_signals()
+	_lazy_script("res://addons/hammerforge/ui/paint_tab_builder.gd").new(self).connect_signals()
+	_lazy_script("res://addons/hammerforge/ui/manage_tab_builder.gd").new(self).connect_signals()
+	_lazy_script("res://addons/hammerforge/ui/selection_tools_builder.gd").new(self).connect_signals()
+	_lazy_script("res://addons/hammerforge/ui/entity_tab_builder.gd").new(self).connect_signals()
 
 	# --- Connect signals (brush tab — non-builder) ---
 	grid_snap.value_changed.connect(_on_grid_snap_value_changed)
@@ -3387,7 +3438,7 @@ func _ready():
 	_setup_cordon_ui()
 	_arrange_level_tab()
 	_connect_setting_signals()
-	HFDockToolMemory.watch(self)
+	_lazy_script("res://addons/hammerforge/dock_tool_memory.gd").watch(self)
 	_setup_toast_container()
 	_setup_clear_selection_button()
 	_setup_view_filter_chip()
@@ -3430,14 +3481,20 @@ func _process(delta: float):
 		_connect_root_signals()
 		_warn_about_a_newer_level()
 		# A level snaps to the grid alone until it is told otherwise.
-		HFDockToolMemory.push_snap_modes(self)
-		HFDockManageHandler.sync_bake_state_to_root(self)
-		HFLiveBakeSync.sync_display(level_root, _live_sync_enabled)
-		HFLiveBakeSync.sync_baked_lock(level_root, _lock_baked_enabled)
+		_lazy_script("res://addons/hammerforge/dock_tool_memory.gd").push_snap_modes(self)
+		_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").sync_bake_state_to_root(self)
+		if level_root:
+			level_root.set_meta(&"_hf_live_bake_sync_cb", Callable(self, "_resync_live_bake_display"))
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_display(level_root, _live_sync_enabled)
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_baked_lock(level_root, _lock_baked_enabled)
 		if level_root and _user_prefs:
 			level_root.set(
 				"new_brush_default_nodraw",
 				bool(_user_prefs.get_pref("new_brush_default_nodraw", false))
+			)
+			level_root.set(
+				"new_brush_fallback_grid",
+				bool(_user_prefs.get_pref("new_brush_fallback_grid", true))
 			)
 		# A root can point at its own definitions file, so rebuild both entity
 		# pickers when the one we loaded from is no longer the active one.
@@ -3468,8 +3525,8 @@ func _process(delta: float):
 			material_browser.refresh_use()
 		# A class row for each class the level holds now (#1720).
 		if level_root and view_filters_box and view_filters_box.is_visible_in_tree():
-			if HFViewFiltersType.classes_in(level_root) != _view_filter_classes:
-				HFDockVisgroupHandler.refresh_view_filters(self)
+			if _lazy_script("res://addons/hammerforge/hf_view_filters.gd").classes_in(level_root) != _view_filter_classes:
+				_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").refresh_view_filters(self)
 		if _is_perf_panel_visible():
 			_update_perf_panel()
 
@@ -3558,11 +3615,11 @@ func _primary_face() -> Dictionary:
 	var info: Dictionary = level_root.get_primary_selected_face()
 	var brush = info.get("brush", null)
 	var face_idx := int(info.get("face_idx", -1))
-	if brush is DraftBrush and face_idx >= 0 and face_idx < (brush as DraftBrush).faces.size():
-		return {"brush": brush, "face": (brush as DraftBrush).faces[face_idx], "whole_brush": false}
+	if _is_draft_brush(brush) and face_idx >= 0 and face_idx < brush.faces.size():
+		return {"brush": brush, "face": brush.faces[face_idx], "whole_brush": false}
 	for n in _selection_nodes:
-		if n is DraftBrush and is_instance_valid(n) and not (n as DraftBrush).faces.is_empty():
-			return {"brush": n, "face": (n as DraftBrush).faces[0], "whole_brush": true}
+		if _is_draft_brush(n) and is_instance_valid(n) and not n.faces.is_empty():
+			return {"brush": n, "face": n.faces[0], "whole_brush": true}
 	return none
 
 
@@ -3584,7 +3641,7 @@ func _on_builtin_tool_pressed(_button: BaseButton) -> void:
 
 
 func _on_shortcuts_help() -> void:
-	var HFShortcutDialog = preload("res://addons/hammerforge/ui/hf_shortcut_dialog.gd")
+	var HFShortcutDialog = _lazy_script("res://addons/hammerforge/ui/hf_shortcut_dialog.gd")
 	var dialog = HFShortcutDialog.new()
 	add_child(dialog)
 	dialog.populate(_keymap)
@@ -3635,21 +3692,11 @@ func has_active_terrain_brush() -> bool:
 
 
 func get_active_terrain_brush_tool() -> int:
-	if _sculpt_raise_btn and _sculpt_raise_btn.button_pressed:
-		return HFStroke.Tool.SCULPT_RAISE
-	if _sculpt_lower_btn and _sculpt_lower_btn.button_pressed:
-		return HFStroke.Tool.SCULPT_LOWER
-	if _sculpt_smooth_btn and _sculpt_smooth_btn.button_pressed:
-		return HFStroke.Tool.SCULPT_SMOOTH
-	if _sculpt_flatten_btn and _sculpt_flatten_btn.button_pressed:
-		return HFStroke.Tool.SCULPT_FLATTEN
-	if _terrain_blend_btn and _terrain_blend_btn.button_pressed:
-		return HFStroke.Tool.BLEND
 	return -1
 
 
 func clear_terrain_brush_mode() -> void:
-	HFDockPaintHandler.clear_terrain_brush_mode(self)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").clear_terrain_brush_mode(self)
 
 
 func is_paint_mode_enabled() -> bool:
@@ -3855,18 +3902,30 @@ func _update_mode_indicator_text(display_text: String, mode_key: String) -> void
 	if not _mode_indicator or not _mode_label:
 		return
 	_mode_label.text = display_text
-	var color := Color(0.25, 0.25, 0.25, 1.0)
+	var is_light := HFEditorTheme.is_light_editor(editor_base_control, self)
+	var pal := HFEditorTheme.get_palette(editor_base_control, self)
+	var sem_col := HFThemeUtils.muted_text(editor_base_control)
 	if mode_key.begins_with("Draw"):
-		color = Color(0.18, 0.35, 0.55, 1.0)
+		sem_col = HFThemeUtils.accent(editor_base_control)
 	elif mode_key.begins_with("Select"):
-		color = Color(0.2, 0.35, 0.2, 1.0)
+		sem_col = HFThemeUtils.success_color(editor_base_control)
 	elif mode_key.begins_with("Extrude"):
 		if "▲" in mode_key:
-			color = Color(0.15, 0.4, 0.25, 1.0)
+			sem_col = HFThemeUtils.success_color(editor_base_control)
 		else:
-			color = Color(0.45, 0.18, 0.18, 1.0)
+			sem_col = HFThemeUtils.error_color(editor_base_control)
 	elif mode_key.begins_with("Paint"):
-		color = Color(0.45, 0.3, 0.12, 1.0)
+		sem_col = HFThemeUtils.warning_color(editor_base_control)
+	var color: Color
+	if is_light:
+		var card_bg: Color = pal["card"]
+		color = card_bg.lerp(sem_col, 0.22)
+		color.a = 1.0
+	else:
+		color = sem_col.darkened(0.58)
+		color.a = 1.0
+	var text_col := HFThemeUtils.primary_text(editor_base_control)
+	_mode_label.add_theme_color_override("font_color", text_col)
 	# Reuse cached StyleBoxFlat — only update bg_color if changed
 	if not _mode_style:
 		_mode_style = StyleBoxFlat.new()
@@ -3953,7 +4012,7 @@ func _on_view_filters_show_all() -> void:
 
 
 func _on_root_view_filters_changed() -> void:
-	HFDockVisgroupHandler.refresh_view_filters(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").refresh_view_filters(self)
 
 
 ## Whether the footer chip is up, and what it says.
@@ -4023,7 +4082,7 @@ func _get_selection_counts(nodes: Array) -> Dictionary:
 	for node in nodes:
 		if not is_instance_valid(node):
 			continue
-		if node is DraftBrush:
+		if _is_draft_brush(node):
 			brushes += 1
 		elif node is DraftEntity or (level_root and level_root.is_entity_node(node)):
 			entities += 1
@@ -4127,8 +4186,17 @@ func _guard_selection_action(
 
 func set_selection_nodes(nodes: Array) -> void:
 	_selection_nodes = nodes
+	if not _live_sync_enabled and level_root != null and is_instance_valid(level_root):
+		for n in nodes:
+			if n is LightmapGI:
+				var b_node := level_root.get("baked_container") as Node3D
+				if b_node == null and level_root.has_method("get_node_or_null"):
+					b_node = level_root.get_node_or_null("BakedGeometry") as Node3D
+				if b_node != null and is_instance_valid(b_node) and not b_node.visible:
+					b_node.visible = true
+				break
 	if selection_info and level_root:
-		selection_info.set_kinds(HFQuickSelectType.kind_counts(level_root, nodes))
+		selection_info.set_kinds(_lazy_script("res://addons/hammerforge/hf_quick_select.gd").kind_counts(level_root, nodes))
 	var selection_scope := _current_selection_scope()
 	var managed_counts := _get_managed_selection_counts(_selection_nodes)
 	var has_brush_selection := (
@@ -4150,7 +4218,7 @@ func set_selection_nodes(nodes: Array) -> void:
 	if tool_vertex:
 		tool_vertex.visible = false
 	refresh_structure_section()
-	HFDockBrushHandler.refresh_bake_settings(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").refresh_bake_settings(self)
 	# Selecting part of an existing array turns the section into an editor for it;
 	# this also redraws the ghost, which follows the selection.
 	refresh_array_section()
@@ -4191,10 +4259,10 @@ func set_selection_nodes(nodes: Array) -> void:
 				plain_brush = true
 				break
 		if not plain_brush:
-			subjects = HFEntityMultiEdit.subjects(level_root, nodes)
+			subjects = _lazy_script("res://addons/hammerforge/ui/hf_entity_multi_edit.gd").subjects(level_root, nodes)
 	if subjects.size() > 1:
 		selected_entity = subjects[0]
-		HFDockEntityHandler.rebuild_multi_entity_props(self, subjects)
+		_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").rebuild_multi_entity_props(self, subjects)
 	elif selected_entity:
 		_rebuild_entity_props(selected_entity)
 	if selected_entity:
@@ -4726,10 +4794,10 @@ func _on_prefab_save_linked_requested(prefab_name: String) -> void:
 ## asks before replacing it, because the instances linked to that file follow
 ## whatever is saved there (#929).
 func _save_prefab_from_panel(prefab_name: String, nodes: Array, linked: bool) -> void:
-	var split: Dictionary = HFPrefabSystem.split_selection(level_root, nodes)
+	var split: Dictionary = _lazy_script("res://addons/hammerforge/systems/hf_prefab_system.gd").split_selection(level_root, nodes)
 	if split["brushes"].is_empty() and split["entities"].is_empty():
 		return
-	var path := HFPrefabSystem.prefab_path(prefab_name)
+	var path: String = _lazy_script("res://addons/hammerforge/systems/hf_prefab_system.gd").prefab_path(prefab_name)
 	if not FileAccess.file_exists(path):
 		_write_panel_prefab(prefab_name, nodes, linked)
 		return
@@ -4759,7 +4827,7 @@ func _save_prefab_from_panel(prefab_name: String, nodes: Array, linked: bool) ->
 ## The selection was taken before the question, and the save drops anything
 ## deleted since.
 func _write_panel_prefab(prefab_name: String, nodes: Array, linked: bool) -> void:
-	var path := HFPluginPrefabCommands.save_selection(
+	var path = _lazy_script("res://addons/hammerforge/plugin_prefab_commands.gd").save_selection(
 		undo_redo, level_root, nodes, prefab_name, linked, Callable(self, "record_history")
 	)
 	if path != "" and _prefab_library:
@@ -4783,7 +4851,7 @@ func _on_prefab_delete_requested(prefab_path: String) -> void:
 func _on_prefab_variant_remove_requested(prefab_path: String, variant_name: String) -> void:
 	if prefab_path == "" or variant_name == "":
 		return
-	var prefab = HFPrefabType.load_from_file(prefab_path)
+	var prefab = _lazy_script("res://addons/hammerforge/hf_prefab.gd").load_from_file(prefab_path)
 	if not prefab:
 		return
 	if not prefab.remove_variant(variant_name):
@@ -4800,10 +4868,10 @@ func _on_prefab_variant_add_requested(prefab_path: String, variant_name: String)
 		return
 	if not _guard_selection_action("Add Prefab Variant"):
 		return
-	var prefab = HFPrefabType.load_from_file(prefab_path)
+	var prefab = _lazy_script("res://addons/hammerforge/hf_prefab.gd").load_from_file(prefab_path)
 	if not prefab:
 		return
-	var split: Dictionary = HFPrefabSystem.split_selection(level_root, _selection_nodes)
+	var split: Dictionary = _lazy_script("res://addons/hammerforge/systems/hf_prefab_system.gd").split_selection(level_root, _selection_nodes)
 	if split["brushes"].is_empty() and split["entities"].is_empty():
 		return
 	prefab.add_variant_from_selection(
@@ -4880,7 +4948,7 @@ func _on_hf_menu_about_to_popup() -> void:
 		)
 	var ver_idx := popup.get_item_index(10)
 	if ver_idx >= 0:
-		var ver: String = preload("hf_version.gd").display()
+		var ver: String = str(_lazy_script("res://addons/hammerforge/hf_version.gd").display())
 		popup.set_item_text(ver_idx, "HammerForge Next v%s" % (ver if ver != "" else "?"))
 
 
@@ -4960,15 +5028,22 @@ func _arrange_level_tab() -> void:
 
 
 func _refresh_lightmap_targets() -> void:
-	HFDockManageHandler.refresh_lightmap_targets(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").refresh_lightmap_targets(self)
 
 
 func _on_lightmap_use_selected() -> void:
-	HFDockManageHandler.on_lightmap_use_selected(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_lightmap_use_selected(self)
 
 
 func _on_lightmap_bake(with_geometry: bool) -> void:
-	await HFDockManageHandler.on_lightmap_bake(self, with_geometry)
+	await _lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_lightmap_bake(self, with_geometry)
+
+
+## Auto-collapse the built-in LightmapGI section when an external lighting module
+## is registered in HammerForge workspaces; stays fully expandable with zero hidden links.
+func sync_external_lighting_collapse(has_external_lighting: bool) -> void:
+	if _lightmap_section != null and is_instance_valid(_lightmap_section):
+		_lightmap_section.set_expanded(not has_external_lighting)
 
 
 func _log(message: String, force: bool = false) -> void:
@@ -5047,7 +5122,7 @@ func _commit_full_state_action(action_name: String, method_name: String, args: A
 ## are settings, which a state action neither carries nor restores (#969). A
 ## merged step is the entry the history already shows, so it adds no other.
 func _commit_cordon_edit(action_name: String, before: Dictionary, merge: bool = false) -> void:
-	if not HFDockVisgroupHandler.record_cordon_edit(
+	if not _lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").record_cordon_edit(
 		undo_redo, level_root, action_name, before, merge
 	):
 		return
@@ -5059,28 +5134,28 @@ func _commit_cordon_edit(action_name: String, before: Dictionary, merge: bool = 
 ## Register a bake profile switch the dock has just made as one undo step. The
 ## bake options are settings, which a state action neither carries nor restores.
 func _commit_bake_profile(action_name: String, before: Dictionary) -> void:
-	if HFDockManageHandler.record_bake_profile(undo_redo, level_root, action_name, before):
+	if _lazy_script("res://addons/hammerforge/dock_manage_handler.gd").record_bake_profile(undo_redo, level_root, action_name, before):
 		record_history(action_name)
 
 
 func _on_bake_profile_selected(index: int) -> void:
-	HFDockManageHandler.on_bake_profile_selected(self, index)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_bake_profile_selected(self, index)
 
 
 func _on_bake_profile_name_changed(_text: String) -> void:
-	HFDockManageHandler.sync_bake_profile_buttons(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").sync_bake_profile_buttons(self)
 
 
 func _on_bake_profile_project_toggled(_pressed: bool) -> void:
-	HFDockManageHandler.sync_bake_profile_buttons(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").sync_bake_profile_buttons(self)
 
 
 func _on_bake_profile_save() -> void:
-	HFDockManageHandler.on_bake_profile_save(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_bake_profile_save(self)
 
 
 func _on_bake_profile_delete() -> void:
-	HFDockManageHandler.on_bake_profile_delete(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_bake_profile_delete(self)
 
 
 ## Register work that has already happened as one undo step.
@@ -5122,31 +5197,31 @@ func _commit_precomputed_state_action(
 
 
 func _on_bake():
-	await HFDockManageHandler.on_bake(self)
+	await _lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_bake(self)
 
 
 func _on_bake_dry_run() -> void:
-	HFDockManageHandler.on_bake_dry_run(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_bake_dry_run(self)
 
 
 func _on_bake_selected() -> void:
-	await HFDockManageHandler.on_bake_selected(self)
+	await _lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_bake_selected(self)
 
 
 func _on_bake_changed() -> void:
-	await HFDockManageHandler.on_bake_changed(self)
+	await _lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_bake_changed(self)
 
 
 func _on_bake_check_issues() -> void:
-	HFDockManageHandler.on_bake_check_issues(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_bake_check_issues(self)
 
 
 func _on_validate_level() -> void:
-	HFDockManageHandler.on_validate_level(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_validate_level(self)
 
 
 func _on_validate_fix() -> void:
-	HFDockManageHandler.on_validate_fix(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_validate_fix(self)
 
 
 func _on_clear():
@@ -5198,7 +5273,7 @@ func _on_floor():
 
 func _on_apply_cuts():
 	_log("Apply cuts requested")
-	HFDockManageHandler.apply_pending_cuts_as_a_step(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").apply_pending_cuts_as_a_step(self)
 
 
 func _on_clear_cuts():
@@ -5238,67 +5313,67 @@ func _on_restore_cuts():
 
 
 func _on_hollow() -> void:
-	HFDockBrushHandler.on_hollow(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_hollow(self)
 
 
 func _on_detach_hollow() -> void:
-	HFDockBrushHandler.on_detach_hollow(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_detach_hollow(self)
 
 
 ## Selecting a wall of a hollowed brush turns the Hollow row from a command into
 ## an editor for that hollow: its own thickness, a Re-hollow button, and Detach.
 func refresh_hollow_section() -> void:
-	HFDockBrushHandler.refresh_hollow_section(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").refresh_hollow_section(self)
 
 
 func _on_move_to_floor() -> void:
-	HFDockBrushHandler.on_move_to_floor(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_move_to_floor(self)
 
 
 func _on_move_to_ceiling() -> void:
-	HFDockBrushHandler.on_move_to_ceiling(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_move_to_ceiling(self)
 
 
 func _on_snap_to_grid() -> void:
-	HFDockBrushHandler.on_snap_to_grid(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_snap_to_grid(self)
 
 
 func _on_create_duplicate_array() -> void:
-	HFDockBrushHandler.on_create_duplicate_array(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_create_duplicate_array(self)
 
 
 func _on_detach_duplicate_array() -> void:
-	HFDockBrushHandler.on_detach_duplicate_array(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_detach_duplicate_array(self)
 
 
 ## Selecting a piece of an array turns the Duplicate Array section from a creator
 ## into an editor for that array: its own layout, its own numbers, an Update
 ## button and a Detach beside it.
 func refresh_array_section() -> void:
-	HFDockBrushHandler.refresh_array_section(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").refresh_array_section(self)
 
 
 func _on_duplicate_array_mode_changed(index: int) -> void:
-	HFDockBrushHandler.on_duplicate_array_mode_changed(self, index)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_duplicate_array_mode_changed(self, index)
 
 
 ## Any control in the Duplicate Array section, whatever its type. The ghost
 ## redraws from the whole section rather than from the one field that moved.
 func _on_array_setting_changed(_value: Variant = null) -> void:
 	_array_ghost_armed = true
-	HFDockBrushHandler.refresh_array_preview(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").refresh_array_preview(self)
 
 
 func _on_create_structure() -> void:
-	HFDockBrushHandler.on_create_structure(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_create_structure(self)
 
 
 func _on_update_structure() -> void:
-	HFDockBrushHandler.on_update_structure(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_update_structure(self)
 
 
 func _on_detach_structure() -> void:
-	HFDockBrushHandler.on_detach_generator(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_detach_generator(self)
 
 
 ## Re-pick reads the faces picked in Face Select and the piece selected on the
@@ -5312,23 +5387,23 @@ func _on_repick_structure() -> void:
 
 ## The settings Run Trim Along Faces builds with (#1414).
 func trim_run_settings() -> Dictionary:
-	return HFDockBrushHandler.trim_run_settings(self)
+	return _lazy_script("res://addons/hammerforge/dock_brush_handler.gd").trim_run_settings(self)
 
 
 func _on_rotate_selection(direction: int) -> void:
-	HFDockBrushHandler.on_rotate_selection(self, direction)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_rotate_selection(self, direction)
 
 
 func _on_flip_selection() -> void:
-	HFDockBrushHandler.on_flip_selection(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_flip_selection(self)
 
 
 func _on_reset_rotation() -> void:
-	HFDockBrushHandler.on_reset_rotation(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_reset_rotation(self)
 
 
 func _on_apply_rotation_scale() -> void:
-	HFDockBrushHandler.on_apply_rotation_scale(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_apply_rotation_scale(self)
 
 
 func _on_rotate_snap_changed(value: float) -> void:
@@ -5382,75 +5457,75 @@ func _on_mirror_copy() -> void:
 
 
 func _on_remove_duplicate_array() -> void:
-	HFDockBrushHandler.on_remove_duplicate_array(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_remove_duplicate_array(self)
 
 
 func _on_tie_entity() -> void:
-	HFDockBrushHandler.on_tie_entity(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_tie_entity(self)
 
 
 func _on_untie_entity() -> void:
-	HFDockBrushHandler.on_untie_entity(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_untie_entity(self)
 
 
 func _on_brush_cast_shadow_selected(index: int) -> void:
-	HFDockBrushHandler.on_brush_cast_shadow_selected(self, index)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_brush_cast_shadow_selected(self, index)
 
 
 func _on_brush_lightmap_scale_changed(value: float) -> void:
-	HFDockBrushHandler.on_brush_lightmap_scale_changed(self, value)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_brush_lightmap_scale_changed(self, value)
 
 
 func _on_visgroup_current_toggled(pressed: bool) -> void:
-	HFDockVisgroupHandler.on_visgroup_current_toggled(self, pressed)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_visgroup_current_toggled(self, pressed)
 
 
 func _on_visgroup_bake_toggled(left_out: bool) -> void:
-	HFDockVisgroupHandler.on_visgroup_bake_toggled(self, left_out)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_visgroup_bake_toggled(self, left_out)
 
 
 func _on_visgroup_lock_toggled(locked: bool) -> void:
-	HFDockVisgroupHandler.on_visgroup_lock_toggled(self, locked)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_visgroup_lock_toggled(self, locked)
 
 
 func _on_view_isolate() -> void:
-	HFDockVisgroupHandler.on_view_isolate(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_view_isolate(self)
 
 
 func _on_view_isolate_selection() -> void:
-	HFDockVisgroupHandler.on_view_isolate_selection(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_view_isolate_selection(self)
 
 
 func _on_view_end_isolate() -> void:
-	HFDockVisgroupHandler.on_view_end_isolate(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_view_end_isolate(self)
 
 
 func _on_view_hide_selection() -> void:
-	HFDockVisgroupHandler.on_view_hide_selection(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_view_hide_selection(self)
 
 
 func _on_view_show_hidden() -> void:
-	HFDockVisgroupHandler.on_view_show_hidden(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_view_show_hidden(self)
 
 
 func _on_view_previous() -> void:
-	HFDockVisgroupHandler.on_view_previous(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_view_previous(self)
 
 
 func _on_view_save() -> void:
-	HFDockVisgroupHandler.on_view_save(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_view_save(self)
 
 
 func _on_view_restore() -> void:
-	HFDockVisgroupHandler.on_view_restore(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_view_restore(self)
 
 
 func _on_view_delete() -> void:
-	HFDockVisgroupHandler.on_view_delete(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_view_delete(self)
 
 
 func _on_visgroup_cast_shadow_selected(index: int) -> void:
-	HFDockVisgroupHandler.on_visgroup_cast_shadow_selected(self, index)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_visgroup_cast_shadow_selected(self, index)
 
 
 func _on_justify(mode: String) -> void:
@@ -5640,19 +5715,20 @@ func _on_uv_edit(edit: String) -> void:
 
 
 func get_hollow_thickness() -> float:
-	return HFDockBrushHandler.get_hollow_thickness(self)
+	return _lazy_script("res://addons/hammerforge/dock_brush_handler.gd").get_hollow_thickness(self)
 
 
 func _on_create_entity() -> void:
-	HFDockEntityHandler.on_create_entity(self)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_create_entity(self)
 
 
 func _connect_root_signals() -> void:
 	HFDockConnections.connect_root(self)
 	_sync_io_wires()
 	if level_root:
-		HFLiveBakeSync.sync_display(level_root, _live_sync_enabled)
-		HFLiveBakeSync.sync_baked_lock(level_root, _lock_baked_enabled)
+		level_root.set_meta(&"_hf_live_bake_sync_cb", Callable(self, "_resync_live_bake_display"))
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_display(level_root, _live_sync_enabled)
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_baked_lock(level_root, _lock_baked_enabled)
 
 
 func _disconnect_root_signals() -> void:
@@ -5806,19 +5882,19 @@ func _sync_grid_settings_from_root() -> void:
 		_playtest_player_feet_check.set_pressed_no_signal(
 			bool(connected_root.get("playtest_player_feet_at_origin"))
 		)
-	HFDockVisgroupHandler.sync_cordon_ui(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").sync_cordon_ui(self)
 	refresh_visgroup_ui()
 	syncing_grid = false
 	_sync_bake_option_visibility()
-	HFDockManageHandler.sync_bake_profile_ui(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").sync_bake_profile_ui(self)
 
 
 func _on_bake_started() -> void:
-	HFDockManageHandler.on_bake_started(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_bake_started(self)
 
 
 func _on_bake_progress(value: float, label: String) -> void:
-	HFDockManageHandler.on_bake_progress(self, value, label)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_bake_progress(self, value, label)
 
 
 func _on_autosave_failed(error_message: String) -> void:
@@ -5875,10 +5951,30 @@ func _on_root_user_message(text: String, level: int) -> void:
 
 
 func _on_bake_finished(success: bool) -> void:
-	HFDockManageHandler.on_bake_finished(self, success)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_bake_finished(self, success)
 	if level_root:
-		HFLiveBakeSync.sync_display(level_root, _live_sync_enabled)
-		HFLiveBakeSync.sync_baked_lock(level_root, _lock_baked_enabled)
+		level_root.set_meta(&"_hf_live_bake_sync_cb", Callable(self, "_resync_live_bake_display"))
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_display(level_root, _live_sync_enabled)
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_baked_lock(level_root, _lock_baked_enabled)
+
+
+func _resync_live_bake_display() -> void:
+	if level_root and is_instance_valid(level_root):
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_display(level_root, _live_sync_enabled)
+		_notify_baked_override_if_needed()
+
+
+func _notify_baked_override_if_needed() -> void:
+	if not _live_sync_enabled or level_root == null or not is_instance_valid(level_root):
+		_baked_override_last_reason = ""
+		return
+	var reason = _lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").override_reason(level_root)
+	if reason in ["hide", "isolate", "visgroup"] and reason != _baked_override_last_reason:
+		show_toast(
+			HFTranslationType.t("Baked view paused while hiding/isolating — Alt+H or / restores Baked view"),
+			0
+		)
+	_baked_override_last_reason = reason
 
 
 func _on_live_sync_bake_toggled(pressed: bool) -> void:
@@ -5889,7 +5985,8 @@ func _on_live_sync_bake_toggled(pressed: bool) -> void:
 		live_sync_bake_check.set_pressed_no_signal(pressed)
 	_refresh_baked_view_button()
 	if level_root:
-		HFLiveBakeSync.sync_display(level_root, _live_sync_enabled)
+		level_root.set_meta(&"_hf_live_bake_sync_cb", Callable(self, "_resync_live_bake_display"))
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_display(level_root, _live_sync_enabled)
 
 
 func _refresh_baked_view_button() -> void:
@@ -5927,7 +6024,7 @@ func _on_lock_baked_toggled(pressed: bool) -> void:
 		lock_baked_check.set_pressed_no_signal(pressed)
 	_refresh_lock_baked_button()
 	if level_root:
-		HFLiveBakeSync.sync_baked_lock(level_root, _lock_baked_enabled)
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_baked_lock(level_root, _lock_baked_enabled)
 
 
 func _refresh_lock_baked_button() -> void:
@@ -5962,21 +6059,21 @@ func _tick_live_sync_bake(delta: float) -> void:
 	if baked == null or not is_instance_valid(baked):
 		return
 	if _lock_baked_enabled and not baked.has_meta("_edit_lock_"):
-		HFLiveBakeSync.sync_baked_lock(level_root, true)
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_baked_lock(level_root, true)
 	elif not _lock_baked_enabled and baked.has_meta("_edit_lock_"):
-		HFLiveBakeSync.sync_baked_lock(level_root, false)
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_baked_lock(level_root, false)
 	if not _live_sync_enabled:
-		if baked.visible:
-			HFLiveBakeSync.sync_display(level_root, false)
 		_live_sync_debounce = 0.28
 		return
-	var dirty := (
+	var dirty = (
 		not level_root._dirty_brush_ids.is_empty()
 		or bool(level_root._full_reconcile_needed)
 	)
 	var has_preview := level_root.get("preview_brush") != null
-	if dirty or has_preview or _live_sync_was_active or not baked.visible:
-		HFLiveBakeSync.sync_display(level_root, true)
+	var has_override = _lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").has_visibility_override(level_root)
+	if dirty or has_preview or _live_sync_was_active or (not baked.visible and not has_override) or (baked.visible and has_override):
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_display(level_root, true)
+	_notify_baked_override_if_needed()
 	_live_sync_was_active = dirty or has_preview
 	if _live_sync_running or _bake_disabled:
 		_live_sync_debounce = 0.28
@@ -5987,7 +6084,7 @@ func _tick_live_sync_bake(delta: float) -> void:
 	if not dirty:
 		_live_sync_debounce = 0.28
 		return
-	if HFLiveBakeSync.is_editor_interacting(self, level_root):
+	if _lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").is_editor_interacting(self, level_root):
 		_live_sync_debounce = 0.28
 		return
 	_live_sync_debounce -= delta
@@ -5999,9 +6096,9 @@ func _run_live_sync_bake() -> void:
 	if _live_sync_running or level_root == null or not is_instance_valid(level_root):
 		return
 	_live_sync_running = true
-	var root := level_root
+	var root = level_root
 	var mask := get_collision_layer_mask()
-	var preview_mode := HFDockManageHandler.get_bake_preview_mode(self)
+	var preview_mode = _lazy_script("res://addons/hammerforge/dock_manage_handler.gd").get_bake_preview_mode(self)
 	if not root._dirty_brush_ids.is_empty() and not root._full_reconcile_needed:
 		await root.bake_dirty(mask, preview_mode)
 	else:
@@ -6009,48 +6106,55 @@ func _run_live_sync_bake() -> void:
 	_live_sync_running = false
 	_live_sync_debounce = 0.28
 	if is_instance_valid(root):
-		HFLiveBakeSync.sync_display(root, _live_sync_enabled)
-		HFLiveBakeSync.sync_baked_lock(root, _lock_baked_enabled)
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_display(root, _live_sync_enabled)
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_baked_lock(root, _lock_baked_enabled)
+
+
+func record_sanity_issues(issues: Array) -> void:
+	if _plugin != null and is_instance_valid(_plugin):
+		var panel = _plugin.get("console_panel")
+		if panel != null and is_instance_valid(panel) and panel.has_method("record_sanity"):
+			panel.record_sanity(issues)
 
 
 func _set_bake_buttons_disabled(disabled: bool) -> void:
-	HFDockManageHandler.set_bake_buttons_disabled(self, disabled)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").set_bake_buttons_disabled(self, disabled)
 
 
 func _can_start_bake(action_label: String) -> bool:
-	return HFDockManageHandler.can_start_bake(self, action_label)
+	return _lazy_script("res://addons/hammerforge/dock_manage_handler.gd").can_start_bake(self, action_label)
 
 
 func _on_quick_play(show_start_hint := false) -> void:
-	await HFDockManageHandler.on_quick_play(self, show_start_hint)
+	await _lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_quick_play(self, show_start_hint)
 
 
 func _on_quick_play_from_camera() -> void:
-	await HFDockManageHandler.on_quick_play_from_camera(self)
+	await _lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_quick_play_from_camera(self)
 
 
 func _on_quick_play_selected_area() -> void:
-	await HFDockManageHandler.on_quick_play_selected_area(self)
+	await _lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_quick_play_selected_area(self)
 
 
 func _on_export_playtest() -> void:
-	await HFDockManageHandler.on_export_playtest(self)
+	await _lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_export_playtest(self)
 
 
 func _on_export_game_scene() -> void:
-	await HFDockManageHandler.on_export_game_scene(self)
+	await _lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_export_game_scene(self)
 
 
 func _on_spawn_validate() -> void:
-	await HFDockManageHandler.on_spawn_validate(self)
+	await _lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_spawn_validate(self)
 
 
 func _on_spawn_auto_create() -> void:
-	HFDockManageHandler.on_spawn_auto_create(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_spawn_auto_create(self)
 
 
 func _on_show_spawn_debug_toggled(enabled: bool) -> void:
-	await HFDockManageHandler.on_show_spawn_debug_toggled(self, enabled)
+	await _lazy_script("res://addons/hammerforge/dock_manage_handler.gd").on_show_spawn_debug_toggled(self, enabled)
 
 
 func _on_playtest_player_changed(resource: Resource) -> void:
@@ -6074,14 +6178,23 @@ func _on_playtest_player_feet_toggled(pressed: bool) -> void:
 
 
 func _warn_missing_dependencies() -> void:
-	HFDockManageHandler.warn_missing_dependencies(self)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").warn_missing_dependencies(self)
 
 
 func _run_validation(auto_fix: bool) -> void:
-	HFDockManageHandler.run_validation(self, auto_fix)
+	_lazy_script("res://addons/hammerforge/dock_manage_handler.gd").run_validation(self, auto_fix)
 
 
 func _update_perf_panel() -> void:
+	if _perf_summary_label and is_instance_valid(_perf_summary_label):
+		if not level_root:
+			_perf_summary_label.text = HFTranslationType.t("Brushes: 0 · Entities: 0 · Bake: -")
+		else:
+			var bc := int(level_root.get_live_brush_count())
+			var ec := int(level_root.get_entity_count())
+			var ms := int(level_root.get_last_bake_duration_ms())
+			var ms_txt := ("%d ms" % ms) if ms > 0 else "-"
+			_perf_summary_label.text = HFTranslationType.t("Brushes: %d · Entities: %d · Bake: %s") % [bc, ec, ms_txt]
 	if not perf_brushes_value or not perf_paint_mem_value or not perf_bake_chunks_value:
 		return
 	if not level_root:
@@ -6406,11 +6519,11 @@ func _populate_shape_palette() -> void:
 		return
 	shape_select.clear()
 	shape_id_to_key.clear()
-	for shape_key in LevelRootType.BrushShape.keys():
+	for shape_key in _BRUSH_SHAPE.keys():
 		# CUSTOM is generated by polygon/path tools, not a drawable primitive.
 		if shape_key == "CUSTOM":
 			continue
-		var shape_value = LevelRootType.BrushShape[shape_key]
+		var shape_value = _BRUSH_SHAPE[shape_key]
 		shape_id_to_key[shape_value] = shape_key
 		var label = _shape_label(shape_key)
 		var icon = _resolve_shape_icon(shape_key)
@@ -6504,7 +6617,7 @@ func _refresh_paint_layers() -> void:
 ## Scale and its Layer Y.
 func _refresh_paint_layer_values() -> void:
 	_refresh_terrain_slots()
-	HFDockPaintHandler.refresh_layer_spins(self)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").refresh_layer_spins(self)
 
 
 func _refresh_materials_list(names: Array) -> void:
@@ -6521,7 +6634,7 @@ func _refresh_materials_list(names: Array) -> void:
 		_selected_material_index = target
 
 
-func _set_uv_face(brush: DraftBrush, face: FaceData) -> void:
+func _set_uv_face(brush: Node3D, face: FaceData) -> void:
 	if _uv_active_face == face and _uv_active_brush == brush:
 		return
 	_uv_active_brush = brush
@@ -6589,7 +6702,7 @@ func _uv_solid_color_texture(col: Color) -> Texture2D:
 	return tex
 
 
-func _uv_face_texture(brush: DraftBrush, face: FaceData) -> Texture2D:
+func _uv_face_texture(brush: Node3D, face: FaceData) -> Texture2D:
 	if not is_instance_valid(brush) or face == null:
 		return null
 	var manager: MaterialManager = level_root.material_manager if level_root else null
@@ -6613,7 +6726,7 @@ func _uv_face_texture(brush: DraftBrush, face: FaceData) -> Texture2D:
 	return null
 
 
-func _set_surface_face(brush: DraftBrush, face: FaceData) -> void:
+func _set_surface_face(brush: Node3D, face: FaceData) -> void:
 	if _surface_active_face == face and _surface_active_brush == brush:
 		return
 	_surface_active_brush = brush
@@ -6655,135 +6768,135 @@ func _refresh_surface_paint_layers() -> void:
 
 
 func _on_paint_layer_selected(index: int) -> void:
-	HFDockPaintHandler.on_paint_layer_selected(self, index)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_paint_layer_selected(self, index)
 
 
 func _on_paint_layer_add() -> void:
-	HFDockPaintHandler.on_paint_layer_add(self)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_paint_layer_add(self)
 
 
 func _on_paint_layer_rename() -> void:
-	HFDockPaintHandler.on_paint_layer_rename(self)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_paint_layer_rename(self)
 
 
 func _on_paint_layer_remove() -> void:
-	HFDockPaintHandler.on_paint_layer_remove(self)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_paint_layer_remove(self)
 
 
 func _on_heightmap_import() -> void:
-	HFDockPaintHandler.on_heightmap_import(self)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_heightmap_import(self)
 
 
 func _on_heightmap_import_selected(path: String) -> void:
 	if level_root:
 		level_root.paint_system.prepare_heightmap_replacement()
-	HFDockPaintHandler.on_heightmap_import_selected(self, path)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_heightmap_import_selected(self, path)
 
 
 func _on_heightmap_generate() -> void:
 	if level_root:
 		level_root.paint_system.prepare_heightmap_replacement()
-	HFDockPaintHandler.on_heightmap_generate(self)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_heightmap_generate(self)
 
 
 func _on_heightmap_convert() -> void:
-	HFDockPaintHandler.on_heightmap_convert(self)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_heightmap_convert(self)
 
 
 func _on_scatter_mesh_pick() -> void:
-	HFDockPaintHandler.on_scatter_mesh_pick(self)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_scatter_mesh_pick(self)
 
 
-func _build_scatter_settings() -> HFScatterBrush.ScatterSettings:
-	return HFDockPaintHandler.build_scatter_settings(self)
+func _build_scatter_settings() -> Variant:
+	return _lazy_script("res://addons/hammerforge/dock_paint_handler.gd").build_scatter_settings(self)
 
 
-func _get_active_paint_layer() -> HFPaintLayer:
-	return HFDockPaintHandler.get_active_paint_layer(self)
+func _get_active_paint_layer() -> Node:
+	return _lazy_script("res://addons/hammerforge/dock_paint_handler.gd").get_active_paint_layer(self)
 
 
 func _on_scatter_preview() -> void:
-	HFDockPaintHandler.on_scatter_preview(self)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_scatter_preview(self)
 
 
 func _on_scatter_commit() -> void:
-	HFDockPaintHandler.on_scatter_commit(self)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_scatter_commit(self)
 
 
 func _on_scatter_clear() -> void:
-	HFDockPaintHandler.on_scatter_clear(self)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_scatter_clear(self)
 
 
 func _scatter_clear_preview() -> void:
-	HFDockPaintHandler.scatter_clear_preview(self)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").scatter_clear_preview(self)
 
 
 func _on_sculpt_tool_toggled(pressed: bool, tool_id: int) -> void:
-	HFDockPaintHandler.on_sculpt_tool_toggled(self, pressed, tool_id)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_sculpt_tool_toggled(self, pressed, tool_id)
 
 
 func _on_sculpt_strength_changed(value: float) -> void:
-	HFDockPaintHandler.on_sculpt_strength_changed(self, value)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_sculpt_strength_changed(self, value)
 
 
 func _on_sculpt_radius_changed(value: float) -> void:
-	HFDockPaintHandler.on_sculpt_radius_changed(self, value)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_sculpt_radius_changed(self, value)
 
 
 func _on_sculpt_falloff_changed(value: float) -> void:
-	HFDockPaintHandler.on_sculpt_falloff_changed(self, value)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_sculpt_falloff_changed(self, value)
 
 
 func _on_height_scale_changed(value: float) -> void:
-	HFDockPaintHandler.on_height_scale_changed(self, value)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_height_scale_changed(self, value)
 
 
 func _on_layer_y_changed(value: float) -> void:
-	HFDockPaintHandler.on_layer_y_changed(self, value)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_layer_y_changed(self, value)
 
 
 func _on_blend_strength_changed(value: float) -> void:
-	HFDockPaintHandler.on_blend_strength_changed(self, value)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_blend_strength_changed(self, value)
 
 
 func _on_region_enable_toggled(enabled: bool) -> void:
-	HFDockPaintHandler.on_region_enable_toggled(self, enabled)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_region_enable_toggled(self, enabled)
 
 
 func _on_region_size_changed(value: float) -> void:
-	HFDockPaintHandler.on_region_size_changed(self, value)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_region_size_changed(self, value)
 
 
 func _on_region_radius_changed(value: float) -> void:
-	HFDockPaintHandler.on_region_radius_changed(self, value)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_region_radius_changed(self, value)
 
 
 func _on_region_memory_changed(value: float) -> void:
-	HFDockPaintHandler.on_region_memory_changed(self, value)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_region_memory_changed(self, value)
 
 
 func _on_region_grid_toggled(enabled: bool) -> void:
-	HFDockPaintHandler.on_region_grid_toggled(self, enabled)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_region_grid_toggled(self, enabled)
 
 
 func _on_blend_slot_selected(index: int) -> void:
-	HFDockPaintHandler.on_blend_slot_selected(self, index)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_blend_slot_selected(self, index)
 
 
 func _on_terrain_slot_pressed(slot: int) -> void:
-	HFDockPaintHandler.on_terrain_slot_pressed(self, slot)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_terrain_slot_pressed(self, slot)
 
 
 func _on_terrain_slot_texture_selected(path: String) -> void:
-	HFDockPaintHandler.on_terrain_slot_texture_selected(self, path)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_terrain_slot_texture_selected(self, path)
 
 
 func _on_terrain_slot_scale_changed(value: float, slot: int) -> void:
-	HFDockPaintHandler.on_terrain_slot_scale_changed(self, value, slot)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").on_terrain_slot_scale_changed(self, value, slot)
 
 
 func _refresh_terrain_slots() -> void:
-	HFDockPaintHandler.refresh_terrain_slots(self)
+	_lazy_script("res://addons/hammerforge/dock_paint_handler.gd").refresh_terrain_slots(self)
 
 
 func _on_material_selected(index: int) -> void:
@@ -6815,7 +6928,7 @@ func _on_material_add_texture_folder() -> void:
 func add_texture_folder(folder: String) -> Dictionary:
 	if not level_root:
 		return {}
-	var built := HFTextureFolder.build(folder)
+	var built = _lazy_script("res://addons/hammerforge/hf_texture_folder.gd").build(folder)
 	if Engine.is_editor_hint() and int(built["made"]) > 0:
 		var file_system := EditorInterface.get_resource_filesystem()
 		if file_system:
@@ -6825,7 +6938,7 @@ func add_texture_folder(folder: String) -> Dictionary:
 	)
 	_sync_materials_from_root()
 	var trouble := str(built["error"]) != "" or not (built["unplaced"] as Array).is_empty()
-	show_toast(HFTextureFolder.report(built), 1 if trouble else 0)
+	show_toast(_lazy_script("res://addons/hammerforge/hf_texture_folder.gd").report(built), 1 if trouble else 0)
 	return built
 
 
@@ -6847,11 +6960,21 @@ func _on_material_remove() -> void:
 		return
 	if not level_root:
 		return
+	if material_browser != null and int(material_browser.get("_view_mode")) == HFMaterialBrowser.ViewMode.IMPORTED:
+		var mm = level_root.get("material_manager")
+		if mm != null:
+			var sel_mat: Material = mm.get_material(_selected_material_index)
+			var sel_path := sel_mat.resource_path if sel_mat != null else ""
+			if sel_path != "" and not sel_path.begins_with("res://addons/hammerforge/"):
+				if material_browser.has_signal("material_delete_requested"):
+					material_browser.material_delete_requested.emit(_selected_material_index)
+					return
 	_commit_state_action(
 		"Remove Material", "remove_material_from_palette", [_selected_material_index]
 	)
 	_selected_material_index = -1
 	_sync_materials_from_root()
+	show_toast(HFTranslationType.t("Removed material from scene palette"), 0)
 
 
 func _on_material_remove_unused() -> void:
@@ -6899,21 +7022,21 @@ func _on_material_load_prototypes() -> void:
 func _on_material_save_library() -> void:
 	if not level_root:
 		return
-	HFDockFileHandler.show_dialog(material_library_save_dialog)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").show_dialog(material_library_save_dialog)
 
 
 func _on_material_load_library() -> void:
 	if not level_root:
 		return
-	HFDockFileHandler.show_dialog(material_library_load_dialog)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").show_dialog(material_library_load_dialog)
 
 
 func _on_material_library_save_selected(path: String) -> void:
-	HFDockFileHandler.on_material_library_save_selected(self, path)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").on_material_library_save_selected(self, path)
 
 
 func _on_material_library_load_selected(path: String) -> void:
-	HFDockFileHandler.on_material_library_load_selected(self, path)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").on_material_library_load_selected(self, path)
 
 
 func _on_material_assign() -> void:
@@ -7040,9 +7163,25 @@ func _on_browser_material_selected(index: int) -> void:
 	_selected_material_index = index
 	if material_browser:
 		material_browser.set_selected_index(index)
+	if level_root:
+		if index >= 0 and level_root.material_manager != null:
+			var picked_mat: Material = level_root.material_manager.get_material(index)
+			if picked_mat != null:
+				level_root.active_material = picked_mat
+				_sync_active_material_from_root()
+		elif index < 0:
+			level_root.active_material = null
+			_sync_active_material_from_root()
 	if level_root and index >= 0:
 		var decision := resolve_material_assign_action(index)
 		if decision.action != "":
+			if level_root.material_manager != null:
+				var _BlendHelper = _lazy_script("res://addons/hammerforge/systems/hf_blend_material_helper.gd")
+				var assign_mat = level_root.material_manager.get_material(index)
+				if assign_mat is ShaderMaterial and _BlendHelper.is_ephemeral(assign_mat):
+					_BlendHelper.ensure_persisted(assign_mat as ShaderMaterial)
+					if material_browser and material_browser.has_method("refresh_blend_drawer"):
+						material_browser.refresh_blend_drawer()
 			_commit_state_action(decision.action, decision.method, decision.args)
 			_note_material_used(index)
 			_refresh_uv_canvas()
@@ -7055,16 +7194,30 @@ func _on_browser_material_double_clicked(index: int) -> void:
 		material_browser.set_selected_index(index)
 
 
-## A Recent material this level's palette does not hold: added as the Add button
-## adds one, as one undo step, then selected.
+## A Recent or Imported material this level's palette does not hold: added as
+## the Add button adds one, as one undo step, WITHOUT synchronously rebuilding
+## the browser grid (rebuilding mid-click or mid-drag destroys the active button).
 func _ensure_material_palette_slot(path: String) -> int:
 	if not level_root or path == "":
 		return -1
 	var existing: int = material_browser.palette_slot_of(path) if material_browser else -1
 	if existing >= 0:
 		return existing
-	_on_material_palette_selected(path)
-	return material_browser.palette_slot_of(path) if material_browser else -1
+	var resource = ResourceLoader.load(path)
+	if resource and resource is Material:
+		_commit_state_action("Add Material", "add_material_to_palette", [resource])
+		var mm = level_root.get("material_manager")
+		if mm != null and material_browser != null:
+			material_browser.set("_material_manager", mm)
+			if mm.has_method("find_material_index"):
+				return int(mm.find_material_index(resource))
+			for i in range(mm.materials.size()):
+				var m: Material = mm.materials[i]
+				if m == resource or (m != null and m.resource_path == path):
+					return i
+		return material_browser.palette_slot_of(path) if material_browser else -1
+	_log("Selected resource is not a material: %s" % path, true)
+	return -1
 
 
 func _on_browser_material_add_requested(path: String) -> void:
@@ -7124,6 +7277,29 @@ func _on_browser_context_menu(index: int, global_pos: Vector2) -> void:
 		)
 		add_child(_material_context_popup)
 		_material_context_popup.id_pressed.connect(_on_material_context_action)
+	# Refresh dynamic rename/delete entries for the clicked material.
+	for dyn_id in [9, 10, 11, 99]:
+		var dyn_pos := _material_context_popup.get_item_index(dyn_id)
+		if dyn_pos >= 0:
+			_material_context_popup.remove_item(dyn_pos)
+	if level_root and level_root.get("material_manager") != null:
+		var _CtxBlendHelper = _lazy_script("res://addons/hammerforge/systems/hf_blend_material_helper.gd")
+		var mat = level_root.material_manager.get_material(index)
+		var is_user_blend: bool = (
+			mat is ShaderMaterial
+			and _CtxBlendHelper.is_blend_material(mat)
+			and not mat.resource_path.begins_with("res://addons/hammerforge/")
+		)
+		if mat is Material and (HFMaterialBrowser.is_writable_material(mat) or is_user_blend):
+			_material_context_popup.add_separator("", 99)
+			_material_context_popup.add_item(HFTranslationType.t("Rename..."), 10)
+			if is_user_blend:
+				_material_context_popup.add_item(HFTranslationType.t("Delete Blend Material..."), 9)
+			else:
+				_material_context_popup.add_item(HFTranslationType.t("Delete Material File..."), 11)
+	if material_browser and material_browser.has_method("populate_tag_submenu"):
+		var target_paths: Array = material_browser.get_context_target_paths(index)
+		material_browser.populate_tag_submenu(_material_context_popup, target_paths)
 	_material_context_popup.position = Vector2i(int(global_pos.x), int(global_pos.y))
 	_material_context_popup.popup()
 
@@ -7132,7 +7308,7 @@ func _on_browser_context_menu(index: int, global_pos: Vector2) -> void:
 func material_use_counts() -> Dictionary:
 	if not level_root or not is_instance_valid(level_root):
 		return {}
-	return HFMaterialUse.counts(level_root)
+	return _lazy_script("res://addons/hammerforge/hf_material_use.gd").counts(level_root)
 
 
 ## Face Select on, with the visible, unlocked faces using `slot` picked. Returns
@@ -7140,7 +7316,7 @@ func material_use_counts() -> Dictionary:
 func select_faces_using(slot: int) -> int:
 	if not level_root:
 		return 0
-	var picked := HFMaterialUse.faces_using(level_root, slot)
+	var picked = _lazy_script("res://addons/hammerforge/hf_material_use.gd").faces_using(level_root, slot)
 	var total := 0
 	for key in picked:
 		total += (picked[key] as Array).size()
@@ -7163,7 +7339,7 @@ func select_faces_using(slot: int) -> int:
 func select_brushes_using(slot: int) -> Array:
 	if not level_root:
 		return []
-	var picked := HFMaterialUse.brushes_using(level_root, slot)
+	var picked = _lazy_script("res://addons/hammerforge/hf_material_use.gd").brushes_using(level_root, slot)
 	if picked.is_empty():
 		var no_brush := HFTranslationType.t("No visible brush uses {material}")
 		show_toast(no_brush.format({"material": _material_display_name(slot)}), 1)
@@ -7286,6 +7462,16 @@ func _on_material_context_action(id: int) -> void:
 				)
 		6:  # Replace Material, finding this one
 			open_replace_material(idx)
+		9:  # Delete Blend Material
+			var mat = level_root.material_manager.get_material(idx)
+			if mat is ShaderMaterial and material_browser != null and material_browser.has_signal("blend_delete_requested"):
+				material_browser.blend_delete_requested.emit(mat)
+		10:  # Rename material inline
+			if material_browser != null and material_browser.has_method("begin_inline_rename_for_palette"):
+				material_browser.begin_inline_rename_for_palette(idx)
+		11:  # Delete ordinary .tres material file safely
+			if material_browser != null and material_browser.has_signal("material_delete_requested"):
+				material_browser.material_delete_requested.emit(idx)
 
 
 ## Replace Material (#1726), from the palette, the Material Library and the
@@ -7296,7 +7482,7 @@ func open_replace_material(find_index := -1) -> void:
 		show_toast("Replace Material needs a level", 1)
 		return
 	if _replace_material_dialog == null:
-		_replace_material_dialog = HFReplaceMaterialDialog.new()
+		_replace_material_dialog = _lazy_script("res://addons/hammerforge/ui/hf_replace_material_dialog.gd").new()
 		add_child(_replace_material_dialog)
 		_replace_material_dialog.replace_requested.connect(_on_replace_material_requested)
 	var picked := _picked_look.material_idx if _picked_look else -1
@@ -7440,7 +7626,7 @@ func _get_selected_brush_ids() -> Array:
 		return []
 	if int(_get_managed_selection_counts(_selection_nodes)["entities"]) > 0:
 		return []
-	return Array(HFDockBrushHandler.selection_brush_ids(self))
+	return Array(_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").selection_brush_ids(self))
 
 
 func _on_browser_material_hovered(index: int) -> void:
@@ -7468,7 +7654,7 @@ func _apply_hover_preview(mat_idx: int) -> void:
 	if preview_mat == null:
 		return
 	for key in face_sel.keys():
-		var brush: DraftBrush = level_root.brush_system.find_brush_by_id(str(key))
+		var brush: Node3D = level_root.brush_system.find_brush_by_id(str(key))
 		if not brush or not is_instance_valid(brush):
 			continue
 		var indices: Array = face_sel.get(key, [])
@@ -7487,7 +7673,7 @@ func _apply_hover_preview(mat_idx: int) -> void:
 		_hover_preview_faces.append({"brush": brush, "overlay": overlay})
 
 
-func _build_face_overlay_mesh(brush: DraftBrush, face_indices: Array, mat: Material) -> ArrayMesh:
+func _build_face_overlay_mesh(brush: Node3D, face_indices: Array, mat: Material) -> ArrayMesh:
 	const NORMAL_OFFSET := 0.001
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -7520,7 +7706,7 @@ func _build_face_overlay_mesh(brush: DraftBrush, face_indices: Array, mat: Mater
 
 func _revert_hover_preview() -> void:
 	for entry in _hover_preview_faces:
-		var brush: DraftBrush = entry.get("brush")
+		var brush: Node3D = entry.get("brush")
 		var overlay: MeshInstance3D = entry.get("overlay")
 		if is_instance_valid(overlay):
 			if is_instance_valid(brush):
@@ -7570,7 +7756,7 @@ var _uv_param_updating := false
 func _on_uv_param_changed(value: float, param: String) -> void:
 	if _uv_param_updating:
 		return
-	if not level_root or not HFUVMulti.FIELDS.has(param):
+	if not level_root or not _lazy_script("res://addons/hammerforge/hf_uv_multi.gd").FIELDS.has(param):
 		return
 	if not _guard_selection_action("Edit UV", DockSelectionRequirement.BRUSHES_ONLY):
 		return
@@ -7579,7 +7765,7 @@ func _on_uv_param_changed(value: float, param: String) -> void:
 	# show alone, which still takes it with no face selected. Reading every box
 	# rounded the others to their steps: a scale of 0.125 that /2 made went back
 	# as 0.13 the moment the offset was touched.
-	var records := HFUVMulti.picked(level_root)
+	var records = _lazy_script("res://addons/hammerforge/hf_uv_multi.gd").picked(level_root)
 	if records.is_empty():
 		if _uv_active_face == null or _uv_active_brush == null:
 			return
@@ -7595,7 +7781,7 @@ func _on_uv_param_changed(value: float, param: String) -> void:
 				"face": _uv_active_face,
 			}
 		]
-	var changes := HFUVMulti.field_changes(records, param, value, _uv_scale_linked())
+	var changes = _lazy_script("res://addons/hammerforge/hf_uv_multi.gd").field_changes(records, param, value, _uv_scale_linked())
 	var keys := PackedStringArray()
 	for change in changes:
 		keys.append("%s:%d" % [change[0], change[1]])
@@ -7611,7 +7797,7 @@ func _on_uv_param_changed(value: float, param: String) -> void:
 		Callable(self, "record_history"),
 		"uv_param_%s_%s" % [param, ",".join(keys)],
 		true,
-		HFUVMulti.brush_ids_of(changes)
+		_lazy_script("res://addons/hammerforge/hf_uv_multi.gd").brush_ids_of(changes)
 	)
 	# A linked scale set the other box too, and the faces agree on the box now.
 	if _uv_active_face:
@@ -7658,8 +7844,8 @@ func make_selected_faces_hidden(make_hidden: bool) -> bool:
 		var seen := {}
 		var total_faces := 0
 		for n in _selection_nodes:
-			if n is DraftBrush and is_instance_valid(n):
-				var b := n as DraftBrush
+			if _is_draft_brush(n) and is_instance_valid(n):
+				var b: Node3D = n
 				var bid := str(b.brush_id)
 				if bid == "" or seen.has(bid):
 					continue
@@ -7816,13 +8002,13 @@ func _sync_uv_params_to_face(face: FaceData) -> void:
 ## show's number, which read as if they all matched (#1728). Typing in it sets
 ## all of them.
 func _show_mixed_uv_fields() -> void:
-	var records := HFUVMulti.picked(level_root) if level_root else []
+	var records = _lazy_script("res://addons/hammerforge/hf_uv_multi.gd").picked(level_root) if level_root else []
 	var boxes := [uv_scale_x, uv_scale_y, uv_offset_x, uv_offset_y, uv_rotation_spin]
 	for i in boxes.size():
 		var spin: Range = boxes[i] as Range
 		if spin == null:
 			continue
-		var is_mixed := HFUVMulti.mixed(records, HFUVMulti.FIELDS[i])
+		var is_mixed = _lazy_script("res://addons/hammerforge/hf_uv_multi.gd").mixed(records, _lazy_script("res://addons/hammerforge/hf_uv_multi.gd").FIELDS[i])
 		if spin is SpinBox:
 			var line := (spin as SpinBox).get_line_edit()
 			if is_mixed:
@@ -7859,9 +8045,9 @@ func mixed_uv_fields() -> Array:
 			continue
 		if spin is SpinBox:
 			if (spin as SpinBox).get_line_edit().placeholder_text == "mixed":
-				out.append(HFUVMulti.FIELDS[i])
+				out.append(_lazy_script("res://addons/hammerforge/hf_uv_multi.gd").FIELDS[i])
 		elif bool((spin as Object).get_meta("hf_mixed", false)):
-			out.append(HFUVMulti.FIELDS[i])
+			out.append(_lazy_script("res://addons/hammerforge/hf_uv_multi.gd").FIELDS[i])
 	return out
 
 
@@ -7869,14 +8055,14 @@ func _on_uv_changed(face: FaceData) -> void:
 	if level_root and _uv_active_brush:
 		if uv_editor and uv_editor.whole_brush_mode and face != null:
 			for n in _selection_nodes:
-				if n is DraftBrush and is_instance_valid(n):
-					for f in (n as DraftBrush).faces:
+				if _is_draft_brush(n) and is_instance_valid(n):
+					for f in n.faces:
 						if f != null and f != face:
 							f.custom_uvs = PackedVector2Array()
 							f.uv_offset = face.uv_offset
 							f.uv_scale = face.uv_scale
 							f.uv_rotation = face.uv_rotation
-					level_root.rebuild_brush_preview(n as DraftBrush)
+					level_root.rebuild_brush_preview(n)
 		else:
 			level_root.rebuild_brush_preview(_uv_active_brush)
 		if face:
@@ -7904,7 +8090,7 @@ func _on_uv_drag_started(face: FaceData) -> void:
 		show_toast("The face on show had changed; drag the corner again", 1)
 		return
 	if _live_sync_enabled and level_root:
-		HFLiveBakeSync.sync_display(level_root, false)
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_display(level_root, false)
 	if is_instance_valid(_uv_active_brush):
 		_uv_active_brush.visible = true
 	_uv_drag_before = HFUndoHelper.capture_scope_or_state(level_root, [brush_id])
@@ -7924,7 +8110,7 @@ func _on_uv_drag_finished(_face: FaceData) -> void:
 			before["scope_ids"]
 		)
 	if level_root and _live_sync_enabled:
-		HFLiveBakeSync.sync_display(level_root, true)
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_display(level_root, true)
 		_live_sync_debounce = 0.02
 		call_deferred("_run_live_sync_bake")
 
@@ -7934,7 +8120,7 @@ func _on_uv_drag_finished(_face: FaceData) -> void:
 func _on_uv_drag_canceled(_face: FaceData) -> void:
 	_uv_drag_before = {}
 	if level_root and _live_sync_enabled:
-		HFLiveBakeSync.sync_display(level_root, true)
+		_lazy_script("res://addons/hammerforge/hf_live_bake_sync.gd").sync_display(level_root, true)
 
 
 ## The id of the brush holding `face`, the face on show, or "" when it is not on
@@ -8084,7 +8270,7 @@ func _set_active_shape(shape_value: int) -> void:
 		if target_index >= 0 and shape_select.selected != target_index:
 			shape_select.select(target_index)
 	_update_sides_visibility()
-	HFDockToolMemory.remember(self, HFDockToolMemory.SHAPE)
+	_lazy_script("res://addons/hammerforge/dock_tool_memory.gd").remember(self, _lazy_script("res://addons/hammerforge/dock_tool_memory.gd").SHAPE)
 
 
 func _shape_requires_sides(shape_value: int) -> bool:
@@ -8094,9 +8280,9 @@ func _shape_requires_sides(shape_value: int) -> bool:
 ## Which Sides value a shape takes, or "" for none. Tri/Pent are intentionally
 ## fixed prism variants.
 func _sides_kind(shape_value: int) -> String:
-	if shape_value == LevelRootType.BrushShape.PYRAMID:
+	if shape_value == _BRUSH_SHAPE["PYRAMID"]:
 		return "pyramid"
-	if shape_value in DraftBrush.ROUND_SHAPES:
+	if shape_value in _ROUND_SHAPES:
 		return "round"
 	return ""
 
@@ -8106,8 +8292,8 @@ func _sides_kind(shape_value: int) -> String:
 ## row cannot go under 5 for one, and shows 16 for less (#1097).
 func _show_sides(kind: String, count: int) -> void:
 	var is_round := kind == "round"
-	sides_spin.min_value = DraftBrush.MIN_ROUND_SIDES if is_round else 3
-	sides_spin.set_value_no_signal(DraftBrush.round_sides(count) if is_round else count)
+	sides_spin.min_value = _MIN_ROUND_SIDES if is_round else 3
+	sides_spin.set_value_no_signal(_round_sides(count) if is_round else count)
 
 
 func _update_sides_visibility() -> void:
@@ -8183,15 +8369,15 @@ func _sync_active_material_from_root() -> void:
 
 
 func _setup_storage_dialogs() -> void:
-	HFDockFileHandler.setup_storage_dialogs(self)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").setup_storage_dialogs(self)
 
 
 func _on_save_hflevel() -> void:
-	HFDockFileHandler.show_dialog(hflevel_save_dialog)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").show_dialog(hflevel_save_dialog)
 
 
 func _on_load_hflevel() -> void:
-	HFDockFileHandler.show_dialog(hflevel_load_dialog)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").show_dialog(hflevel_load_dialog)
 
 
 ## Ask for a `.hflevel` to compare the open level with (#1701). Only looks: the
@@ -8209,7 +8395,7 @@ func open_compare_dialog() -> void:
 
 
 func _on_import_map() -> void:
-	HFDockFileHandler.show_dialog(map_import_dialog)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").show_dialog(map_import_dialog)
 
 
 ## Ask where to write the entity table, then write it (#1709).
@@ -8231,8 +8417,8 @@ func open_entity_export(scope: String = "") -> void:
 func export_entities_to(path: String, scope: String = "") -> int:
 	if not level_root:
 		return ERR_UNCONFIGURED
-	var count := HFEntityCensus.entities(level_root, scope).size()
-	var err := HFEntityCensus.write_csv(level_root, path, scope)
+	var count = _lazy_script("res://addons/hammerforge/hf_entity_census.gd").entities(level_root, scope).size()
+	var err = _lazy_script("res://addons/hammerforge/hf_entity_census.gd").write_csv(level_root, path, scope)
 	if err == OK:
 		var exported := HFTranslationType.tn(
 			"Exported {count} entity to {file}", "Exported {count} entities to {file}", count
@@ -8245,7 +8431,7 @@ func export_entities_to(path: String, scope: String = "") -> int:
 
 
 func _on_export_map() -> void:
-	HFDockFileHandler.show_dialog(map_export_dialog)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").show_dialog(map_export_dialog)
 
 
 ## Ask where to write the plan, then write it as an .svg and a .png (#1705).
@@ -8265,7 +8451,7 @@ func _on_export_plan() -> void:
 func export_plan_to(path: String) -> int:
 	if not level_root:
 		return ERR_UNCONFIGURED
-	var err := HFLevelPlan.write_files(level_root, path.get_basename())
+	var err = _lazy_script("res://addons/hammerforge/hf_level_plan.gd").write_files(level_root, path.get_basename())
 	if err == OK:
 		var base := path.get_basename().get_file()
 		show_toast(
@@ -8278,51 +8464,51 @@ func export_plan_to(path: String) -> int:
 
 
 func _on_export_glb() -> void:
-	HFDockFileHandler.show_dialog(glb_export_dialog)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").show_dialog(glb_export_dialog)
 
 
 func _on_set_autosave_path() -> void:
-	HFDockFileHandler.show_dialog(autosave_path_dialog)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").show_dialog(autosave_path_dialog)
 
 
 func _on_hflevel_save_selected(path: String) -> void:
-	HFDockFileHandler.on_hflevel_save_selected(self, path)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").on_hflevel_save_selected(self, path)
 
 
 func _on_hflevel_load_selected(path: String) -> void:
-	HFDockFileHandler.on_hflevel_load_selected(self, path)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").on_hflevel_load_selected(self, path)
 
 
 func _on_map_import_selected(path: String) -> void:
-	HFDockFileHandler.on_map_import_selected(self, path)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").on_map_import_selected(self, path)
 
 
 func _on_map_export_selected(path: String) -> void:
-	HFDockFileHandler.on_map_export_selected(self, path)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").on_map_export_selected(self, path)
 
 
 func _on_glb_export_selected(path: String) -> void:
-	HFDockFileHandler.on_glb_export_selected(self, path)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").on_glb_export_selected(self, path)
 
 
 func _on_autosave_path_selected(path: String) -> void:
-	HFDockFileHandler.on_autosave_path_selected(self, path)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").on_autosave_path_selected(self, path)
 
 
 func _on_export_settings() -> void:
-	HFDockFileHandler.show_dialog(settings_export_dialog)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").show_dialog(settings_export_dialog)
 
 
 func _on_import_settings() -> void:
-	HFDockFileHandler.show_dialog(settings_import_dialog)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").show_dialog(settings_import_dialog)
 
 
 func _on_settings_export_selected(path: String) -> void:
-	HFDockFileHandler.on_settings_export_selected(self, path)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").on_settings_export_selected(self, path)
 
 
 func _on_settings_import_selected(path: String) -> void:
-	HFDockFileHandler.on_settings_import_selected(self, path)
+	_lazy_script("res://addons/hammerforge/dock_file_handler.gd").on_settings_import_selected(self, path)
 
 
 func _collect_editor_settings() -> Dictionary:
@@ -8333,7 +8519,7 @@ func _collect_editor_settings() -> Dictionary:
 	var brush_size = {"x": size_x.value, "y": size_y.value, "z": size_z.value}
 	var bake_settings: Dictionary = {}
 	if level_root:
-		for setting_name in HFBakeSystem.profile_setting_names():
+		for setting_name in _lazy_script("res://addons/hammerforge/systems/hf_bake_system.gd").profile_setting_names():
 			bake_settings[setting_name] = level_root.get(setting_name)
 		if _root_has_property("bake_visible_only"):
 			bake_settings["bake_visible_only"] = level_root.get("bake_visible_only")
@@ -8409,7 +8595,7 @@ func _apply_editor_settings(data: Dictionary) -> void:
 	if data.has("bake") and data["bake"] is Dictionary:
 		var bake: Dictionary = data["bake"].duplicate()
 		var bake_options: Dictionary = {}
-		for setting_name in HFBakeSystem.profile_setting_names():
+		for setting_name in _lazy_script("res://addons/hammerforge/systems/hf_bake_system.gd").profile_setting_names():
 			if bake.has(setting_name):
 				bake_options[setting_name] = bake[setting_name]
 		var visible_only_applied := false
@@ -8553,7 +8739,7 @@ func _apply_snap_presets(values: Array) -> void:
 			continue
 		snap_preset_values.append(v)
 	if snap_preset_values.is_empty():
-		snap_preset_values = Array(HFSnapSystem.GRID_PRESETS)
+		snap_preset_values = Array(_lazy_script("res://addons/hammerforge/hf_snap_system.gd").GRID_PRESETS)
 	for index in range(snap_buttons.size()):
 		var button = snap_buttons[index]
 		if not button:
@@ -8708,7 +8894,7 @@ func _load_presets() -> void:
 	for file in files:
 		var path = "%s/%s" % [presets_dir, file]
 		var preset = load(path)
-		if preset and preset is BrushPreset:
+		if _is_brush_preset(preset):
 			_create_preset_button(preset, path)
 
 
@@ -8830,7 +9016,7 @@ func _setup_entity_palette_container() -> void:
 		if create_btn:
 			create_btn.visible = false
 	if object_browser == null or not is_instance_valid(object_browser):
-		object_browser = HFObjectBrowserType.new()
+		object_browser = _lazy_script("res://addons/hammerforge/ui/hf_object_browser.gd").new()
 		object_browser.name = "HFObjectBrowser"
 		object_browser.object_stamp_requested.connect(func(drag_data: Dictionary):
 			if is_instance_valid(_plugin) and _plugin.has_method("start_object_stamp"):
@@ -8842,7 +9028,7 @@ func _setup_entity_palette_container() -> void:
 		object_browser.setup(editor_base_control, _user_prefs)
 		object_browser.set_definitions(entity_defs)
 	if object_logic_inspector == null or not is_instance_valid(object_logic_inspector):
-		object_logic_inspector = HFObjectLogicInspectorType.new()
+		object_logic_inspector = _lazy_script("res://addons/hammerforge/ui/hf_object_logic_inspector.gd").new()
 		object_logic_inspector.setup(editor_base_control, undo_redo)
 		if entities_vbox:
 			entities_vbox.add_child(object_logic_inspector)
@@ -9061,7 +9247,7 @@ func _clear_preset_buttons() -> void:
 	preset_buttons.clear()
 
 
-func _create_preset_button(preset: BrushPreset, path: String) -> void:
+func _create_preset_button(preset: Resource, path: String) -> void:
 	if not preset_grid:
 		return
 	var button := BrushPresetButton.new()
@@ -9076,7 +9262,7 @@ func _create_preset_button(preset: BrushPreset, path: String) -> void:
 	preset_buttons.append(button)
 
 
-func _preset_display_name(preset: BrushPreset, path: String) -> String:
+func _preset_display_name(preset: Resource, path: String) -> String:
 	if preset and preset.resource_name != "":
 		return preset.resource_name
 	var file_name = path.get_file().get_basename()
@@ -9085,7 +9271,7 @@ func _preset_display_name(preset: BrushPreset, path: String) -> String:
 
 func _on_save_preset() -> void:
 	_ensure_presets_dir()
-	var preset = BrushPreset.new()
+	var preset = _lazy_script("res://addons/hammerforge/brush_preset.gd").new()
 	preset.shape = get_shape()
 	preset.size = get_brush_size()
 	preset.sides = get_sides()
@@ -9149,11 +9335,11 @@ func _on_preset_button_pressed(button: Button) -> void:
 	if path == "":
 		return
 	var preset = load(path)
-	if preset and preset is BrushPreset:
+	if _is_brush_preset(preset):
 		_apply_preset(preset)
 
 
-func _apply_preset(preset: BrushPreset) -> void:
+func _apply_preset(preset: Resource) -> void:
 	if not preset:
 		return
 	size_x.value = preset.size.x
@@ -9227,7 +9413,7 @@ func _rename_preset(button: Button, new_name: String) -> void:
 			_log("Failed to rename preset (%s)" % rename_err, true)
 			return
 	var preset = load(target_path)
-	if preset and preset is BrushPreset:
+	if _is_brush_preset(preset):
 		preset.resource_name = display_name
 		ResourceSaver.save(preset, target_path)
 	_load_presets()
@@ -9283,69 +9469,69 @@ func _on_texture_lock_toggled(pressed: bool) -> void:
 
 
 func _setup_visgroup_ui() -> void:
-	HFDockVisgroupHandler.setup_visgroup_ui(self)
-	HFDockVisgroupHandler.setup_view_filters_ui(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").setup_visgroup_ui(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").setup_view_filters_ui(self)
 
 
 func refresh_visgroup_ui() -> void:
-	HFDockVisgroupHandler.refresh_visgroup_ui(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").refresh_visgroup_ui(self)
 
 
 func _on_visgroup_add() -> void:
-	HFDockVisgroupHandler.on_visgroup_add(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_visgroup_add(self)
 
 
 func _on_visgroup_item_clicked(index: int, _at_position: Vector2, mouse_button_index: int) -> void:
-	HFDockVisgroupHandler.on_visgroup_item_clicked(self, index, _at_position, mouse_button_index)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_visgroup_item_clicked(self, index, _at_position, mouse_button_index)
 
 
 func _on_visgroup_add_selection() -> void:
-	HFDockVisgroupHandler.on_visgroup_add_selection(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_visgroup_add_selection(self)
 
 
 func _on_group_item_clicked(index: int, _at_position: Vector2, mouse_button_index: int) -> void:
-	HFDockVisgroupHandler.on_group_item_clicked(self, index, mouse_button_index)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_group_item_clicked(self, index, mouse_button_index)
 
 
 func _on_group_rename() -> void:
-	HFDockVisgroupHandler.on_group_rename(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_group_rename(self)
 
 
 ## The group highlighted in the Groups list, or "" (#1723).
 func highlighted_group() -> String:
-	return HFDockVisgroupHandler.selected_group_name(self)
+	return _lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").selected_group_name(self)
 
 
 func _on_group_open() -> void:
-	HFDockVisgroupHandler.on_group_open(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_group_open(self)
 
 
 func _on_group_add_selection() -> void:
-	HFDockVisgroupHandler.on_group_add_selection(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_group_add_selection(self)
 
 
 func _on_group_remove_selection() -> void:
-	HFDockVisgroupHandler.on_group_remove_selection(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_group_remove_selection(self)
 
 
 func _on_visgroup_remove_selection() -> void:
-	HFDockVisgroupHandler.on_visgroup_remove_selection(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_visgroup_remove_selection(self)
 
 
 func _on_visgroup_rename() -> void:
-	HFDockVisgroupHandler.on_visgroup_rename(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_visgroup_rename(self)
 
 
 func _on_visgroup_delete() -> void:
-	HFDockVisgroupHandler.on_visgroup_delete(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_visgroup_delete(self)
 
 
 func _on_group_selection() -> void:
-	HFDockVisgroupHandler.on_group_selection(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_group_selection(self)
 
 
 func _on_ungroup_selection() -> void:
-	HFDockVisgroupHandler.on_ungroup_selection(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_ungroup_selection(self)
 
 
 # ===========================================================================
@@ -9354,55 +9540,55 @@ func _on_ungroup_selection() -> void:
 
 
 func _setup_cordon_ui() -> void:
-	HFDockVisgroupHandler.setup_cordon_ui(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").setup_cordon_ui(self)
 
 
 func _on_cordon_toggled(pressed: bool) -> void:
-	HFDockVisgroupHandler.on_cordon_toggled(self, pressed)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_cordon_toggled(self, pressed)
 
 
 func _on_cordon_value_changed(_value: float) -> void:
-	HFDockVisgroupHandler.on_cordon_value_changed(self, _value)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_cordon_value_changed(self, _value)
 
 
 func _on_cordon_from_selection() -> void:
-	HFDockVisgroupHandler.on_cordon_from_selection(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_cordon_from_selection(self)
 
 
 func _on_cordon_add_from_selection() -> void:
-	HFDockVisgroupHandler.on_cordon_add_from_selection(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_cordon_add_from_selection(self)
 
 
 func _on_cordon_region_selected(index: int) -> void:
-	HFDockVisgroupHandler.on_cordon_region_selected(self, index)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_cordon_region_selected(self, index)
 
 
 func _on_cordon_remove() -> void:
-	HFDockVisgroupHandler.on_cordon_remove(self)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_cordon_remove(self)
 
 
 func _on_cordon_active_toggled(pressed: bool) -> void:
-	HFDockVisgroupHandler.on_cordon_active_toggled(self, pressed)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_cordon_active_toggled(self, pressed)
 
 
 func _on_cordon_name_submitted(text: String) -> void:
-	HFDockVisgroupHandler.on_cordon_name_submitted(self, text)
+	_lazy_script("res://addons/hammerforge/dock_visgroup_handler.gd").on_cordon_name_submitted(self, text)
 
 
 func _on_clip() -> void:
-	HFDockBrushHandler.on_clip(self)
+	_lazy_script("res://addons/hammerforge/dock_brush_handler.gd").on_clip(self)
 
 
 func _on_io_add() -> void:
-	HFDockEntityHandler.on_io_add(self)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_io_add(self)
 
 
 func _setup_io_wiring_panel() -> void:
-	HFDockEntityHandler.setup_io_wiring_panel(self)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").setup_io_wiring_panel(self)
 
 
 func _on_wiring_connection_removed(source: Node, index: int) -> void:
-	HFDockEntityHandler.on_wiring_connection_removed(self, source, index)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_wiring_connection_removed(self, source, index)
 
 
 func _on_wiring_connection_added(
@@ -9414,29 +9600,29 @@ func _on_wiring_connection_added(
 	_delay: float,
 	_fire_once: bool,
 ) -> void:
-	HFDockEntityHandler.on_wiring_connection_added(
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_wiring_connection_added(
 		self, source, output_name, target_name, input_name, _parameter, _delay, _fire_once
 	)
 
 
 func _on_wiring_preset_applied(source: Node, preset_name: String, count: int) -> void:
-	HFDockEntityHandler.on_wiring_preset_applied(self, source, preset_name, count)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_wiring_preset_applied(self, source, preset_name, count)
 
 
 func _on_wiring_will_change(action_name: String) -> void:
-	HFDockEntityHandler.on_wiring_will_change(self, action_name)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_wiring_will_change(self, action_name)
 
 
 func _on_wiring_change_abandoned() -> void:
-	HFDockEntityHandler.on_wiring_change_abandoned(self)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_wiring_change_abandoned(self)
 
 
 func _on_wiring_highlight_toggled(enabled: bool) -> void:
-	HFDockEntityHandler.on_wiring_highlight_toggled(self, enabled)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").on_wiring_highlight_toggled(self, enabled)
 
 
 func sync_wiring_highlight_state() -> void:
-	HFDockEntityHandler.sync_wiring_highlight_state(self)
+	_lazy_script("res://addons/hammerforge/dock_entity_handler.gd").sync_wiring_highlight_state(self)
 
 
 # ---------------------------------------------------------------------------

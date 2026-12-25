@@ -75,6 +75,14 @@ static func prepare_transition(
 		root.vertex_system.cancel_drag()
 		plugin._vertex_drag_active = false
 		cancelled = true
+	if (
+		not bool(plugin.get("_cut_transitioning"))
+		and plugin.has_method("is_cut_mode_active")
+		and bool(plugin.is_cut_mode_active())
+		and plugin.has_method("exit_cut_mode")
+	):
+		plugin.exit_cut_mode(root, true)
+		cancelled = true
 	if root.input_state.is_extruding():
 		root.cancel_extrude()
 		cancelled = true

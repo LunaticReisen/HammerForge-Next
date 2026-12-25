@@ -47,9 +47,10 @@ const POLL_SECONDS := 1.0
 ## not, so they refresh on this slower beat, plus whenever the reader asks.
 const DEEP_POLL_TICKS := 10
 
-enum Tab { STATUS, CONTROLS, LOG, ENTITIES, SHORTCUTS, NOTES, COMPARE, DEV }
+enum Tab { STATUS, LOG, ENTITIES, SHORTCUTS, NOTES, COMPARE, DEV, CONTROLS }
 
 signal action_requested(action_id: String)
+signal pref_changed(label: String, value: Variant)
 
 var _dock = null
 var _prefs = null
@@ -88,6 +89,8 @@ var _shortcuts_view = null  # Dev tab handles built by HFDevTabBuilder
 var _rows: Dictionary = {}  # check id -> HFStatusRow
 var _row_order: Array = []
 var _cached: Dictionary = {}
+var _sanity_raw_issues: Array[Dictionary] = []
+var _sanity_cycle_idx: int = 0
 var _tick: int = 0
 var _last_deep_context: Dictionary = {}
 var _hide_when_fine: bool = false
@@ -142,13 +145,13 @@ func _build() -> void:
 	add_child(_tabs)
 
 	_build_status_tab()
-	_build_controls_tab()
 	_build_log_tab()
 	_build_entities_tab()
 	_build_shortcuts_tab()
 	_build_notes_tab()
 	_build_compare_tab()
 	_build_dev_tab()
+	_build_controls_tab()
 
 	var pref_page := _tabs.get_node_or_null("Controls")
 	if pref_page:
@@ -692,6 +695,36 @@ func record_validation(issues: Array) -> void:
 	refresh(false)
 
 
+## Cache 8-point pre-bake sanity check results so the Status board can show them
+## and let the user jump straight to flagged nodes.
+func record_sanity(issues: Array) -> void:
+	_sanity_raw_issues.clear()
+	for it in issues:
+		if it is Dictionary:
+			_sanity_raw_issues.append(it as Dictionary)
+	_sanity_cycle_idx = 0
+	_cached["sanity_run"] = true
+	_cached["sanity_issues"] = _sanity_raw_issues.duplicate()
+	_cached["sanity_stamp"] = Time.get_time_string_from_system()
+	refresh(false)
+
+
+## Return the next valid flagged issue dictionary (`{"node", "message", ...}`),
+## cycling across all flagged nodes in `_sanity_raw_issues`.
+func get_next_sanity_issue() -> Dictionary:
+	if _sanity_raw_issues.is_empty():
+		return {}
+	var count := _sanity_raw_issues.size()
+	for offset in range(count):
+		var idx := (_sanity_cycle_idx + offset) % count
+		var it: Dictionary = _sanity_raw_issues[idx]
+		var n: Variant = it.get("node", null)
+		if n is Node and is_instance_valid(n):
+			_sanity_cycle_idx = (idx + 1) % count
+			return it
+	return {}
+
+
 ## What a session that died left behind, or {} to take the row away (#1654).
 func record_crash(report: Dictionary) -> void:
 	if report.is_empty():
@@ -716,6 +749,21 @@ func record_update(notice: Dictionary) -> void:
 	refresh(false)
 
 
+func _make_update_arrow_icon(color: Color) -> Texture2D:
+	if _base_control != null and is_instance_valid(_base_control):
+		if _base_control.has_theme_icon("ArrowUp", "EditorIcons"):
+			return _base_control.get_theme_icon("ArrowUp", "EditorIcons")
+	var img := Image.create(14, 14, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in range(3, 12):
+		img.set_pixel(6, y, color)
+		img.set_pixel(7, y, color)
+	for i in range(4):
+		img.set_pixel(6 - i, 3 + i, color)
+		img.set_pixel(7 + i, 3 + i, color)
+	return ImageTexture.create_from_image(img)
+
+
 func _refresh_version_button() -> void:
 	if _version_btn == null or not is_instance_valid(_version_btn):
 		return
@@ -730,32 +778,28 @@ func _refresh_version_button() -> void:
 			_prefs, Time.get_unix_time_from_system()
 		)
 	var accent := HFEditorTheme.get_editor_color(_base_control, self, "accent_color", Color(0.28, 0.54, 0.92))
+	_version_btn.remove_theme_stylebox_override("normal")
+	_version_btn.remove_theme_stylebox_override("hover")
+	_version_btn.remove_theme_stylebox_override("pressed")
 	if latest != "":
 		_version_btn.flat = false
-		_version_btn.text = "↑ v%s" % latest
+		_version_btn.text = "v%s" % latest
+		_version_btn.icon = _make_update_arrow_icon(accent)
+		_version_btn.add_theme_constant_override("icon_max_width", 14)
+		_version_btn.add_theme_constant_override("h_separation", 4)
 		_version_btn.tooltip_text = (
 			"HammerForge Next v%s is available (current: %s).\nClick to download, skip, snooze, or disable update checks."
 			% [latest, cur]
 		)
-		var pill := StyleBoxFlat.new()
-		pill.bg_color = Color(accent.r, accent.g, accent.b, 0.16)
-		pill.border_color = Color(accent.r, accent.g, accent.b, 0.55)
-		pill.set_border_width_all(1)
-		pill.set_corner_radius_all(4)
-		pill.content_margin_left = 7
-		pill.content_margin_right = 7
-		pill.content_margin_top = 1
-		pill.content_margin_bottom = 1
-		var pill_hover := pill.duplicate() as StyleBoxFlat
-		pill_hover.bg_color = Color(accent.r, accent.g, accent.b, 0.26)
-		_version_btn.add_theme_stylebox_override("normal", pill)
-		_version_btn.add_theme_stylebox_override("hover", pill_hover)
-		_version_btn.add_theme_stylebox_override("pressed", pill_hover)
-		_version_btn.add_theme_color_override("font_color", accent)
-		_version_btn.add_theme_color_override("font_hover_color", accent)
+		_version_btn.remove_theme_color_override("font_color")
+		_version_btn.remove_theme_color_override("font_hover_color")
+		_version_btn.add_theme_color_override("icon_normal_color", accent)
+		_version_btn.add_theme_color_override("icon_hover_color", accent)
+		_version_btn.add_theme_color_override("icon_pressed_color", accent)
 	else:
 		_version_btn.flat = true
 		_version_btn.text = cur
+		_version_btn.icon = null
 		var tip := "HammerForge Next %s (forked from HammerForge 0.4.1-dev)" % cur
 		if not auto_on:
 			tip += "\n(Auto-check off)"
@@ -763,12 +807,12 @@ func _refresh_version_button() -> void:
 			tip += "\n(Snoozed: %dd left)" % snooze_days
 		tip += "\nClick to check for updates or configure reminders."
 		_version_btn.tooltip_text = tip
-		_version_btn.remove_theme_stylebox_override("normal")
-		_version_btn.remove_theme_stylebox_override("hover")
-		_version_btn.remove_theme_stylebox_override("pressed")
 		var muted := HFThemeUtils.muted_text(_base_control)
 		_version_btn.add_theme_color_override("font_color", muted)
 		_version_btn.remove_theme_color_override("font_hover_color")
+		_version_btn.remove_theme_color_override("icon_normal_color")
+		_version_btn.remove_theme_color_override("icon_hover_color")
+		_version_btn.remove_theme_color_override("icon_pressed_color")
 
 
 func _rebuild_version_menu() -> void:
@@ -944,7 +988,23 @@ func _render_summary(summary: Dictionary, ctx: Dictionary, deep: bool) -> void:
 	var severity := int(summary["severity"])
 	_summary_lamp.theme_source = _base_control
 	_summary_lamp.severity = severity
-	_summary_label.text = HFTranslationType.t(str(summary["label"]))
+	var measured := int(summary.get("measured", 0))
+	var prob := int(summary.get("problem", 0))
+	var warn := int(summary.get("warn", 0))
+	if measured == 0:
+		_summary_label.text = HFTranslationType.t("Nothing to check yet")
+	elif prob > 0 and warn > 0:
+		_summary_label.text = HFTranslationType.t("{problem} problem(s), {warn} to review").format(
+			{"problem": prob, "warn": warn}
+		)
+	elif prob > 0:
+		_summary_label.text = HFTranslationType.tn("{count} problem", "{count} problems", prob).format(
+			{"count": prob}
+		)
+	elif warn > 0:
+		_summary_label.text = HFTranslationType.t("{count} to review").format({"count": warn})
+	else:
+		_summary_label.text = HFTranslationType.t("All clear")
 	_summary_label.add_theme_color_override(
 		"font_color", HFStatusLampType.color_for(severity, _base_control)
 	)
@@ -1096,6 +1156,7 @@ func _on_setting_changed(label: String, value: Variant) -> void:
 			mb.call("set_show_prototypes", bool(_prefs.get_pref("show_prototype_materials", false)))
 	if label == "Viewport shortcuts" and _shortcuts_view and is_instance_valid(_shortcuts_view):
 		_shortcuts_view.reload_keymap()
+	pref_changed.emit(label, value)
 	refresh(false)
 
 

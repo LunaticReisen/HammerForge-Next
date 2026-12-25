@@ -180,6 +180,9 @@ static func _empty_context() -> Dictionary:
 		"validation_run": false,
 		"validation_issues": [],
 		"validation_stamp": "",
+		"sanity_run": false,
+		"sanity_issues": [],
+		"sanity_stamp": "",
 		"crash_report": {},
 		"crash_test": false,
 		"update_notice": {},
@@ -217,6 +220,7 @@ static func evaluate(ctx: Dictionary) -> Array[Dictionary]:
 	checks.append(_check_geometry(ctx))
 	checks.append(_check_bake(ctx))
 	checks.append(_check_validation(ctx))
+	checks.append(_check_sanity(ctx))
 	checks.append(_check_materials(ctx))
 	checks.append(_check_spawn(ctx))
 	checks.append(_check_autosave(ctx))
@@ -437,6 +441,75 @@ static func _check_validation(ctx: Dictionary) -> Dictionary:
 		"validate_fix",
 		"Check + Fix"
 	)
+
+
+static func _check_sanity(ctx: Dictionary) -> Dictionary:
+	var help := (
+		"8-point pre-bake sanity check covering UV2, small static props, realtime\n"
+		+ "shadow lights, thin walls, missing materials, degenerate brushes, unwired\n"
+		+ "logic, and player spawn / world bounds."
+	)
+	if not ctx.get("has_root", false):
+		return _row("sanity", "8-point sanity check", Severity.UNKNOWN, "-", "No level loaded.", help)
+	if not bool(ctx.get("sanity_run", false)):
+		return _row(
+			"sanity",
+			"8-point sanity check",
+			Severity.UNKNOWN,
+			"Not run",
+			"Pre-bake checks have not been run yet this session.",
+			help,
+			"run_sanity",
+			"Run 8-Point Check"
+		)
+	var issues: Array = ctx.get("sanity_issues", [])
+	var stamp := str(ctx.get("sanity_stamp", ""))
+	if issues.is_empty():
+		var ok_detail := "All 8 pre-bake checks passed."
+		if stamp != "":
+			ok_detail += " Checked at %s." % stamp
+		return _row(
+			"sanity",
+			"8-point sanity check",
+			Severity.OK,
+			"Clean",
+			ok_detail,
+			help,
+			"run_sanity",
+			"Re-check"
+		)
+	var errs := 0
+	var warns := 0
+	var first_msg := ""
+	for it in issues:
+		if it is Dictionary:
+			var d := it as Dictionary
+			if first_msg == "":
+				first_msg = str(d.get("message", ""))
+			if str(d.get("severity", "warn")) == "error":
+				errs += 1
+			else:
+				warns += 1
+		elif first_msg == "":
+			first_msg = str(it)
+			warns += 1
+	var sev := Severity.PROBLEM if errs > 0 else Severity.WARN
+	var value := "%d error%s, %d warn%s" % [errs, "" if errs == 1 else "s", warns, "" if warns == 1 else "s"] if errs > 0 else "%d warning%s" % [warns, "" if warns == 1 else "s"]
+	var detail := first_msg
+	if issues.size() > 1:
+		detail += "  (+%d more)" % (issues.size() - 1)
+	var row := _row(
+		"sanity",
+		"8-point sanity check",
+		sev,
+		value,
+		detail,
+		help,
+		"select_sanity_issue",
+		"Select Issue"
+	)
+	row["more_actions"] = [{"id": "run_sanity", "label": "Re-check"}, {"id": "open_log", "label": "Log"}]
+	return row
 
 
 static func _check_materials(ctx: Dictionary) -> Dictionary:

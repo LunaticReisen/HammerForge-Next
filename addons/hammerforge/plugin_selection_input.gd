@@ -229,6 +229,10 @@ static func handle_active(
 				bool(result.get("toggle", false)),
 				plugin.dock.is_face_xray_enabled()
 			)
+			if plugin.has_method("_update_hud_context"):
+				plugin._update_hud_context()
+			if plugin.is_inside_tree():
+				plugin.update_overlays()
 			return custom_release_result(true)
 		HFSelectionGestureType.ReleaseDecision.CLICK:
 			if not bool(result.get("face_select", false)):
@@ -239,6 +243,10 @@ static func handle_active(
 				bool(result.get("additive", false)),
 				bool(result.get("toggle", false))
 			)
+			if plugin.has_method("_update_hud_context"):
+				plugin._update_hud_context()
+			if plugin.is_inside_tree():
+				plugin.update_overlays()
 			return custom_release_result(true)
 	return EditorPlugin.AFTER_GUI_INPUT_PASS
 

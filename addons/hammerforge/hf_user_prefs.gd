@@ -107,6 +107,8 @@ static func _move_aside(path: String, reason: String) -> void:
 ## dropped in silence.
 const SCHEMA := {
 	"grid_snap": {"type": TYPE_FLOAT, "min": 0.001},
+	"grid_snap_slider_step": {"type": TYPE_FLOAT, "min": 0.01, "max": 1.0},
+	"grid_snap_presets": {"type": TYPE_STRING},
 	"recent_files": {"type": TYPE_ARRAY},
 	"collapsed_sections": {"type": TYPE_DICTIONARY},
 	"show_hud": {"type": TYPE_BOOL},
@@ -140,6 +142,8 @@ const SCHEMA := {
 	"compare_fade": {"type": TYPE_FLOAT, "min": 0.0, "max": 1.0},
 	"io_wire_mode": {"type": TYPE_INT, "min": 0, "max": 2},
 	"nudge_follows_view": {"type": TYPE_BOOL},
+	"vertex_drag_ground_plane": {"type": TYPE_BOOL},
+	"vertex_auto_merge": {"type": TYPE_BOOL},
 	"show_agent_changes": {"type": TYPE_BOOL},
 	"mcp_auto_enable_until": {"type": TYPE_FLOAT, "min": 0.0},
 	"duplicate_keeps_prefab_link": {"type": TYPE_BOOL},
@@ -158,7 +162,10 @@ const SCHEMA := {
 	"uv_snap_step": {"type": TYPE_FLOAT, "min": 0.001},
 	"lightmap_preset": {"type": TYPE_INT, "min": 0, "max": 3},
 	"live_sync_bake": {"type": TYPE_BOOL},
+	"xray_style": {"type": TYPE_INT, "min": 0, "max": 1},
+	"xray_opacity": {"type": TYPE_FLOAT, "min": 0.15, "max": 0.85},
 	"new_brush_default_nodraw": {"type": TYPE_BOOL},
+	"new_brush_fallback_grid": {"type": TYPE_BOOL},
 	"view_mode_version": {"type": TYPE_INT, "min": 0},
 	"lock_baked_geometry": {"type": TYPE_BOOL},
 	"enable_viewport_shortcuts": {"type": TYPE_BOOL},
@@ -295,6 +302,8 @@ static func held_to(where: String, rule: Dictionary, value: Variant, fallback: V
 static func _defaults() -> Dictionary:
 	var defaults := {
 		"grid_snap": 0.5,
+		"grid_snap_slider_step": 0.05,
+		"grid_snap_presets": "0.125, 0.25, 0.5, 1.0, 2.0",
 		"recent_files": [],
 		"collapsed_sections": {},
 		"show_hud": true,
@@ -327,6 +336,8 @@ static func _defaults() -> Dictionary:
 		"compare_fade": 0.7,
 		"io_wire_mode": 0,
 		"nudge_follows_view": true,
+		"vertex_drag_ground_plane": false,
+		"vertex_auto_merge": false,
 		"show_agent_changes": true,
 		"mcp_auto_enable_until": 0.0,
 		"duplicate_keeps_prefab_link": false,
@@ -346,7 +357,10 @@ static func _defaults() -> Dictionary:
 		"uv_snap_step": 0.125,
 		"lightmap_preset": 0,
 		"live_sync_bake": false,
+		"xray_style": 0,
+		"xray_opacity": 0.40,
 		"new_brush_default_nodraw": false,
+		"new_brush_fallback_grid": true,
 		"view_mode_version": 1,
 		"lock_baked_geometry": true,
 		"enable_viewport_shortcuts": true,
@@ -492,6 +506,60 @@ func add_recent_material(path: String) -> bool:
 	set_pref("recent_materials", recent)
 	save()
 	return true
+
+
+func rename_material_path(old_path: String, new_path: String) -> bool:
+	if old_path == "" or new_path == "" or old_path == new_path:
+		return false
+	var changed := false
+	var favs := get_favorite_materials().duplicate()
+	var new_favs: Array = []
+	var fav_changed := false
+	for item in favs:
+		var s := str(item)
+		var mapped := new_path if s == old_path else s
+		if mapped != s:
+			fav_changed = true
+		if not new_favs.has(mapped):
+			new_favs.append(mapped)
+	if fav_changed:
+		set_pref("favorite_materials", new_favs)
+		changed = true
+	var recent := get_recent_materials().duplicate()
+	var new_recent: Array = []
+	var rec_changed := false
+	for item in recent:
+		var s := str(item)
+		var mapped := new_path if s == old_path else s
+		if mapped != s:
+			rec_changed = true
+		if not new_recent.has(mapped):
+			new_recent.append(mapped)
+	if rec_changed:
+		set_pref("recent_materials", new_recent)
+		changed = true
+	if changed:
+		save()
+	return changed
+
+
+func remove_material_path(target_path: String) -> bool:
+	if target_path == "":
+		return false
+	var changed := false
+	var favs := get_favorite_materials().duplicate()
+	if favs.has(target_path):
+		favs.erase(target_path)
+		set_pref("favorite_materials", favs)
+		changed = true
+	var recent := get_recent_materials().duplicate()
+	if recent.has(target_path):
+		recent.erase(target_path)
+		set_pref("recent_materials", recent)
+		changed = true
+	if changed:
+		save()
+	return changed
 
 
 ## Bake profiles saved under a name, each the bake options it sets
@@ -764,3 +832,27 @@ func get_bottom_modules() -> Array:
 func set_bottom_modules(mods: Array) -> void:
 	data["bottom_modules"] = mods.duplicate()
 	save()
+
+
+static func parse_grid_snap_presets(raw: String) -> Array[float]:
+	var out: Array[float] = []
+	var normalized := raw.replace(";", ",").replace("\n", ",").replace("\t", ",")
+	for part in normalized.split(",", false):
+		for token in part.strip_edges().split(" ", false):
+			var s := token.strip_edges()
+			if not s.is_valid_float():
+				continue
+			var v := float(s)
+			if v < 0.005 or v > 64.0:
+				continue
+			var dup := false
+			for existing in out:
+				if absf(existing - v) < 0.0001:
+					dup = true
+					break
+			if not dup:
+				out.append(v)
+	out.sort()
+	if out.size() < 2:
+		return [0.125, 0.25, 0.5, 1.0, 2.0]
+	return out

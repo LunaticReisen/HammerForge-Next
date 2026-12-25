@@ -14,7 +14,6 @@ const SHORTCUT_APPLY := -3
 # Preloaded under its global name so the script parses before Godot has
 # registered the global classes, as on a fresh clone.
 @warning_ignore_start("shadowed_global_identifier")
-const HFPluginPaintInput = preload("plugin_paint_input.gd")
 const HFPluginUVWrap = preload("plugin_uv_wrap.gd")
 const HFPluginSnapFeedbackType = preload("plugin_snap_feedback.gd")
 const HFPluginTransformTools = preload("plugin_transform_tools.gd")
@@ -233,10 +232,15 @@ static func cancel_escape_step(plugin: Object, root: Node) -> bool:
 		return true
 	if HFPluginTransformTools.cancel_pivot_pick(plugin):
 		return true
-	if HFPluginPaintInput.cancel_floor_paint(plugin, root):
-		return true
 	if plugin._disp_paint_active:
-		HFPluginPaintInput.cancel_displacement_stroke(plugin, root)
+		if plugin.has_method("_cancel_displacement_stroke"):
+			plugin._cancel_displacement_stroke(root)
+		else:
+			plugin._disp_paint_active = false
+			plugin._disp_paint_brush_id = ""
+			plugin._disp_paint_face_idx = -1
+			plugin._disp_paint_pre_state = {}
+			plugin._disp_paint_scope_ids = []
 		return true
 	# Godot must see Escape while one of its transform/property/custom gizmos
 	# owns LMB so it can restore the exact engine-side value and clear its private

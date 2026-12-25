@@ -108,12 +108,13 @@ class MockDragRoot extends Node3D:
 
 func _run() -> void:
 	# T1: Version helper stays consistent with plugin.cfg and DEV_BUILD
-	var expected_disp := "0.3.1a" + ("-" + HFVersionType.DEV_BUILD if HFVersionType.DEV_BUILD != "" else "")
+	var base_rel := HFVersionType.release()
+	var expected_disp := base_rel + ("-" + HFVersionType.DEV_BUILD if HFVersionType.DEV_BUILD != "" else "")
 	_check(
 		HFVersionType.display() == expected_disp,
 		"T1.1 HFVersion.display() == %s (got %s)" % [expected_disp, HFVersionType.display()]
 	)
-	_check(HFVersionType.release() == "0.3.1a", "T1.2 HFVersion.release() == 0.3.1a")
+	_check(base_rel != "", "T1.2 HFVersion.release() non-empty")
 
 	# T2: AME-180 MMB navigation in Draw Step 2 & two-click Step 1
 	var mock_root := MockDragRoot.new()

@@ -3,14 +3,17 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 > 基于 **HammerForge**（`0.4.1-dev`，原作者 Shane Wall）深度重构的独立分支，继续采用 MIT 协议开源。
-> 独立语义化版本号：**`v0.3.2`** · 定位：**轻量化 Source 2 Hammer（Godot 4.7+ / 4.8 实测）**
+> 独立语义化版本号：**`v0.3.5`** · 定位：**轻量化 Source 2 Hammer（Godot 4.7+ / 4.8 实测）**
+
+> [!NOTE]
+> 本项目为个人兴趣与自用项目驱动开发，**更新节奏与维护频率不稳定**，版本间可能包含实验性改动、功能精简或未覆盖到的边缘 Bug。用于正式项目前请自行做好备份与版本控制；欢迎提交 Issue 反馈，但无法保证响应或修复时效。
 
 > **📖 文档导航（第一次使用请先看这里）**
-> - **[v0.3.2 使用指南与快捷键速查](docs/guide/USER_GUIDE.md)** — 从安装、绘制、点阵网格、智能辅助线到烘焙的完整上手手册
+> - **[v0.3.5 使用指南与快捷键速查](docs/guide/USER_GUIDE.md)** — 从安装、绘制、点阵网格、智能辅助线到烘焙的完整上手手册
 > - **[与上游 HammerForge 0.4.1-dev 差异总览](docs/guide/VS_UPSTREAM_0.4.1.md)** — 改了什么、新增了什么、移除了什么（按模块对比）
 > - 开发者参考：[魔改变更明细](docs/dev/FORK_CHANGES.md) · [UI 设计规范](docs/dev/UI_DESIGN_SYSTEM.md)
 
-![HammerForge Next v0.3.2 编辑器预览](docs/assets/preview.jpg)
+![HammerForge Next v0.3.5 编辑器预览](docs/assets/preview.jpg)
 
 在 Godot 编辑器内直接用画刷（Brush）搭建关卡：拉出房间、切割门洞、调整 UV、摆放机关道具，并一键烘焙为带碰撞与光照贴图的优化网格。
 
@@ -30,7 +33,7 @@
 
 完整按键表与技巧见 **[`docs/guide/USER_GUIDE.md`](docs/guide/USER_GUIDE.md#8-常用快捷键一页速查)**。
 
-## `v0.3.2` 核心亮点（相比上游 `0.4.1-dev`）
+## `v0.3.5` 核心亮点（相比上游 `0.4.1-dev`）
 
 - **原生 Godot 4.8 `EditorTheme` 与可分屏工作区**：3D 视口左侧工具条 + 动态底部上下文条；右侧 `UV / 对象 / 材质 / 关卡` 支持上下/左右分屏与拖出真原生 `EditorDock` 浮窗，单页签自动隐藏多余顶栏。
 - **局部点阵网格（零闪烁）**：彻底移除旧 500m 全屏线框网格，改为双子像素淡出的圆形径向点阵（**1px 深色暗边 + 高饱和亮芯**，纯白顶面与深灰地面均清晰）；实时贴合表面深度、空地不漂移、无光标隐藏、**Step 2 随顶面升降**，**物体模式自动隐藏**（交给 Godot 原生 3D 网格）。

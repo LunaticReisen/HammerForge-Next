@@ -7,6 +7,7 @@ extends PanelContainer
 
 const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
 const HFEditorTheme = preload("res://addons/hammerforge/ui/hf_editor_theme.gd")
+const HFUIFactory = preload("res://addons/hammerforge/ui/hf_ui_factory.gd")
 const HFPluginToolModes = preload("res://addons/hammerforge/plugin_tool_modes.gd")
 const HFPluginOverlays = preload("res://addons/hammerforge/plugin_overlays.gd")
 
@@ -22,6 +23,8 @@ const SUBMODE_SVGS := {
 	"EDGE": '<rect x="3" y="3" width="10" height="10" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-opacity="0.45"/><line x1="3" y1="3" x2="13" y2="3" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/><circle cx="3" cy="3" r="1.7" fill="#ffffff"/><circle cx="13" cy="3" r="1.7" fill="#ffffff"/>',
 	"FACE": '<rect x="2.5" y="2.5" width="11" height="11" rx="1" fill="#ffffff" fill-opacity="0.88" stroke="#ffffff" stroke-width="1.2"/>',
 	"BLEND_PAINT": '<path d="M12.8 2.2a1.7 1.7 0 0 1 1 2.9L7.6 11.3l-2.9-2.9 6.2-6.2a1.7 1.7 0 0 1 1.9 0z" fill="#ffffff" fill-opacity="0.30" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round"/><path d="M4.7 8.4c-1.4.4-2.2 1.7-2.2 3.1 0 .9-.4 1.5-1 2 1.7.6 3.7.2 4.8-1 .7-.8.9-1.8.6-2.8" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/>',
+	"CUT": '<path fill="#ffffff" fill-rule="evenodd" d="M11.8 1.6l2.6 2.6c.4.4.4 1.1 0 1.5l-5.3 5.3-4.1-4.1 5.3-5.3c.4-.4 1.1-.4 1.5 0zM9.2 5.4l1.4 1.4-2.1 2.1-1.4-1.4 2.1-2.1z"/><polygon points="4.6,7.3 8.7,11.4 5.2,13.6 1.5,14.5 2.4,10.8" fill="#ffffff" fill-opacity="0.92"/>',
+	"STRUCTURES": '<path d="M2 13.5h12v-2.6h-3.2V8.2H7.6V5.5H4.4V2.8H2v10.7z" fill="#ffffff"/>',
 }
 static var _flat_shape_icon_cache: Dictionary = {}
 
@@ -49,7 +52,47 @@ var _shapes_box: VBoxContainer = null
 var _submodes_box: VBoxContainer = null
 var _submode_buttons: Dictionary = {}  # submode_id -> Button
 var _shape_buttons: Dictionary = {}  # shape_value -> Button
+const QUICK_STRUCTURE_TYPES := [
+	{"type": "stairs", "label": "Stairs"},
+	{"type": "arch", "label": "Arch"},
+	{"type": "spiral_stairs", "label": "Spiral"},
+	{"type": "door_frame", "label": "Door Frame"},
+]
+const MORE_STRUCTURE_TYPES := [
+	{"type": "dome", "label": "Dome"},
+	{"type": "ring", "label": "Ring"},
+	{"type": "trim_run", "label": "Trim Run"},
+	{"type": "sweep", "label": "Sweep"},
+]
+
 var _more_btn: Button = null
+var _struct_btn: Button = null
+var _struct_popup: PanelContainer = null
+var _struct_header: HBoxContainer = null
+var _struct_badge_panel: PanelContainer = null
+var _struct_badge: Label = null
+var _struct_close_btn: Button = null
+var _struct_type_row: HBoxContainer = null
+var _struct_seg_tray: PanelContainer = null
+var _struct_type_buttons: Dictionary = {}  # type_id -> Button
+var _struct_more_btn: MenuButton = null
+var _struct_place_row: HBoxContainer = null
+var _struct_place_btn: Button = null
+var _struct_rot_btn: Button = null
+var _struct_reset_pos_btn: Button = null
+var _struct_scroll: ScrollContainer = null
+var _struct_host: VBoxContainer = null
+var _struct_resize_grip: Label = null
+var _struct_dragging := false
+var _struct_drag_start_mouse := Vector2.ZERO
+var _struct_drag_start_pos := Vector2.ZERO
+var _struct_user_moved := false
+var _struct_resizing := false
+var _struct_resize_start_mouse := Vector2.ZERO
+var _struct_resize_start_size := Vector2.ZERO
+var _struct_user_resized := false
+var _hosted_structure_section: Control = null
+var _hosted_structure_content: Control = null
 var _popup_backdrop: Control = null
 var _build_popup: PanelContainer = null
 var _popup_host: VBoxContainer = null
@@ -90,6 +133,20 @@ func _init() -> void:
 
 	_vbox.add_child(HSeparator.new())
 
+	_struct_btn = _make_icon_button(
+		[],
+		"Parametric Structures (Stairs / Arch / Door Frame)",
+		"S"
+	)
+	_struct_btn.remove_theme_constant_override("icon_max_width")
+	_struct_btn.set_meta("hf_svg_key", "STRUCTURES")
+	var struct_icon := _make_flat_shape_icon("STRUCTURES")
+	if struct_icon:
+		_struct_btn.icon = struct_icon
+		_struct_btn.text = ""
+	_struct_btn.pressed.connect(open_structure_popover)
+	_vbox.add_child(_struct_btn)
+
 	_more_btn = _make_icon_button(
 		["GuiTabMenuHl", "GuiTabMenu", "TripleBar", "Tools"],
 		"Build Parameters & Structures",
@@ -97,6 +154,145 @@ func _init() -> void:
 	)
 	_more_btn.pressed.connect(open_build_popover)
 	_vbox.add_child(_more_btn)
+
+	_struct_popup = PanelContainer.new()
+	_struct_popup.name = "HFStructurePopover"
+	_struct_popup.visible = false
+	_struct_popup.mouse_filter = Control.MOUSE_FILTER_STOP
+	var struct_margin := MarginContainer.new()
+	struct_margin.add_theme_constant_override("margin_left", 10)
+	struct_margin.add_theme_constant_override("margin_right", 10)
+	struct_margin.add_theme_constant_override("margin_top", 8)
+	struct_margin.add_theme_constant_override("margin_bottom", 10)
+	_struct_popup.add_child(struct_margin)
+	var struct_vbox := VBoxContainer.new()
+	struct_vbox.add_theme_constant_override("separation", 6)
+	struct_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	struct_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	struct_margin.add_child(struct_vbox)
+
+	_struct_header = HBoxContainer.new()
+	_struct_header.add_theme_constant_override("separation", 5)
+	_struct_header.mouse_filter = Control.MOUSE_FILTER_STOP
+	_struct_header.mouse_default_cursor_shape = Control.CURSOR_MOVE
+	_struct_header.gui_input.connect(_on_struct_header_gui_input)
+	struct_vbox.add_child(_struct_header)
+	var drag_dots := Label.new()
+	drag_dots.text = "⋮⋮"
+	drag_dots.modulate = Color(1, 1, 1, 0.45)
+	drag_dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_struct_header.add_child(drag_dots)
+	var struct_title := Label.new()
+	struct_title.text = HFTranslationType.t("Parametric Structures")
+	struct_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_struct_header.add_child(struct_title)
+	_struct_badge_panel = PanelContainer.new()
+	_struct_badge_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_struct_badge = Label.new()
+	_struct_badge.text = HFTranslationType.t("New Preview")
+	_struct_badge.add_theme_font_size_override("font_size", 11)
+	_struct_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_struct_badge_panel.add_child(_struct_badge)
+	_struct_header.add_child(_struct_badge_panel)
+	var hdr_spacer := Control.new()
+	hdr_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_struct_header.add_child(hdr_spacer)
+	_struct_close_btn = Button.new()
+	_struct_close_btn.text = "✕"
+	_struct_close_btn.flat = true
+	_struct_close_btn.custom_minimum_size = Vector2(22, 22)
+	_struct_close_btn.focus_mode = Control.FOCUS_NONE
+	_struct_close_btn.pressed.connect(close_structure_popover)
+	_struct_header.add_child(_struct_close_btn)
+
+	_struct_type_row = HBoxContainer.new()
+	_struct_type_row.add_theme_constant_override("separation", 4)
+	struct_vbox.add_child(_struct_type_row)
+	_struct_seg_tray = PanelContainer.new()
+	_struct_seg_tray.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_struct_type_row.add_child(_struct_seg_tray)
+	var seg_box := HBoxContainer.new()
+	seg_box.add_theme_constant_override("separation", 2)
+	_struct_seg_tray.add_child(seg_box)
+	for spec in QUICK_STRUCTURE_TYPES:
+		var tbtn := Button.new()
+		tbtn.text = HFTranslationType.t(str(spec["label"]))
+		tbtn.flat = true
+		tbtn.focus_mode = Control.FOCUS_NONE
+		tbtn.clip_text = true
+		tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tbtn.custom_minimum_size = Vector2(0, 22)
+		tbtn.pressed.connect(_on_quick_structure_type_pressed.bind(str(spec["type"])))
+		seg_box.add_child(tbtn)
+		_struct_type_buttons[str(spec["type"])] = tbtn
+	_struct_more_btn = MenuButton.new()
+	_struct_more_btn.text = "▾"
+	_struct_more_btn.flat = false
+	_struct_more_btn.focus_mode = Control.FOCUS_NONE
+	_struct_more_btn.custom_minimum_size = Vector2(26, 26)
+	_struct_more_btn.tooltip_text = HFTranslationType.t("More")
+	var more_popup := _struct_more_btn.get_popup()
+	for i in MORE_STRUCTURE_TYPES.size():
+		var mspec: Dictionary = MORE_STRUCTURE_TYPES[i]
+		more_popup.add_item(HFTranslationType.t(str(mspec["label"])), i)
+		more_popup.set_item_metadata(i, str(mspec["type"]))
+	more_popup.id_pressed.connect(_on_more_structure_type_selected)
+	_struct_type_row.add_child(_struct_more_btn)
+
+	_struct_place_row = HBoxContainer.new()
+	_struct_place_row.add_theme_constant_override("separation", 4)
+	struct_vbox.add_child(_struct_place_row)
+	_struct_place_btn = Button.new()
+	_struct_place_btn.toggle_mode = true
+	_struct_place_btn.focus_mode = Control.FOCUS_NONE
+	_struct_place_btn.custom_minimum_size = Vector2(0, 24)
+	_struct_place_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_struct_place_btn.text = HFTranslationType.t("Place Ghost")
+	_struct_place_btn.tooltip_text = HFTranslationType.t(
+		"Move mouse in 3D viewport to place ghost on floor/brush, press R to rotate 90°, left-click to pin"
+	)
+	_struct_place_btn.toggled.connect(_on_structure_place_toggled)
+	_struct_place_row.add_child(_struct_place_btn)
+	_struct_rot_btn = Button.new()
+	_struct_rot_btn.focus_mode = Control.FOCUS_NONE
+	_struct_rot_btn.custom_minimum_size = Vector2(54, 24)
+	_struct_rot_btn.text = "↻ 90°"
+	_struct_rot_btn.tooltip_text = HFTranslationType.t("Rotate ghost 90° clockwise (R while placing)")
+	_struct_rot_btn.pressed.connect(_on_structure_rotate_pressed)
+	_struct_place_row.add_child(_struct_rot_btn)
+	_struct_reset_pos_btn = Button.new()
+	_struct_reset_pos_btn.focus_mode = Control.FOCUS_NONE
+	_struct_reset_pos_btn.custom_minimum_size = Vector2(46, 24)
+	_struct_reset_pos_btn.text = HFTranslationType.t("Reset")
+	_struct_reset_pos_btn.tooltip_text = HFTranslationType.t("Reset ghost placement & rotation")
+	_struct_reset_pos_btn.pressed.connect(_on_structure_reset_pos_pressed)
+	_struct_place_row.add_child(_struct_reset_pos_btn)
+
+	_struct_scroll = ScrollContainer.new()
+	_struct_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_struct_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_struct_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	struct_vbox.add_child(_struct_scroll)
+	_struct_host = VBoxContainer.new()
+	_struct_host.add_theme_constant_override("separation", 4)
+	_struct_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_struct_scroll.add_child(_struct_host)
+	var grip_row := HBoxContainer.new()
+	grip_row.alignment = BoxContainer.ALIGNMENT_END
+	grip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_struct_resize_grip = Label.new()
+	_struct_resize_grip.text = "◢"
+	_struct_resize_grip.add_theme_font_size_override("font_size", 10)
+	_struct_resize_grip.modulate = Color(1, 1, 1, 0.45)
+	_struct_resize_grip.custom_minimum_size = Vector2(14, 12)
+	_struct_resize_grip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_struct_resize_grip.mouse_filter = Control.MOUSE_FILTER_STOP
+	_struct_resize_grip.mouse_default_cursor_shape = Control.CURSOR_FDIAGSIZE
+	_struct_resize_grip.gui_input.connect(_on_struct_resize_gui_input)
+	grip_row.add_child(_struct_resize_grip)
+	struct_vbox.add_child(grip_row)
+	add_child(_struct_popup)
 
 	_popup_backdrop = Control.new()
 	_popup_backdrop.name = "HFBuildPopoverBackdrop"
@@ -134,14 +330,21 @@ func _init() -> void:
 func _exit_tree() -> void:
 	if _popup_backdrop and is_instance_valid(_popup_backdrop) and _popup_backdrop.get_parent() != self:
 		_popup_backdrop.queue_free()
+	if _struct_popup and is_instance_valid(_struct_popup) and _struct_popup.get_parent() != self:
+		_struct_popup.queue_free()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _popup_backdrop and _popup_backdrop.visible and event is InputEventKey:
+	if event is InputEventKey:
 		var kev := event as InputEventKey
 		if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
-			close_build_popover()
-			get_viewport().set_input_as_handled()
+			if _struct_popup and _struct_popup.visible:
+				close_structure_popover()
+				get_viewport().set_input_as_handled()
+				return
+			if _popup_backdrop and _popup_backdrop.visible:
+				close_build_popover()
+				get_viewport().set_input_as_handled()
 
 
 func _on_backdrop_gui_input(event: InputEvent) -> void:
@@ -169,12 +372,344 @@ func attach_content(content: Control) -> void:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_content = content
+	_ensure_structure_section_hosted()
+
+
+func is_point_over_interactive_ui(pos: Vector2) -> bool:
+	if visible and get_rect().has_point(pos):
+		return true
+	if _struct_popup and is_instance_valid(_struct_popup) and _struct_popup.visible and _struct_popup.get_rect().has_point(pos):
+		return true
+	if _popup_backdrop and is_instance_valid(_popup_backdrop) and _popup_backdrop.visible:
+		return true
+	return false
+
+
+func is_structure_section_hosted(section: Control) -> bool:
+	return (
+		_hosted_structure_section != null
+		and is_instance_valid(_hosted_structure_section)
+		and _hosted_structure_section == section
+	)
+
+
+func _ensure_structure_section_hosted() -> Control:
+	if _struct_host == null or not is_instance_valid(_struct_host):
+		return null
+	var dock = _plugin.get("dock") if _plugin else null
+	var sec = dock.get("_structure_section") if dock else null
+	if sec is Control and is_instance_valid(sec):
+		var inner: Control = sec.get_content() if sec.has_method("get_content") else null
+		if inner != null and is_instance_valid(inner):
+			if inner.get_parent() != _struct_host:
+				if inner.get_parent():
+					inner.get_parent().remove_child(inner)
+				_struct_host.add_child(inner)
+			inner.visible = true
+			inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_hosted_structure_content = inner
+		(sec as Control).visible = false
+		_hosted_structure_section = sec as Control
+		# Hide the redundant legacy Type: dropdown row inside the direct content.
+		var type_opt = dock.get("structure_type_option")
+		if type_opt is Control and is_instance_valid(type_opt):
+			var type_row := (type_opt as Control).get_parent() as Control
+			if type_row:
+				type_row.visible = false
+		_style_preset_buttons(dock)
+	return _hosted_structure_content
+
+
+func _style_preset_buttons(dock: Object) -> void:
+	if dock == null:
+		return
+	var save_btn := dock.get("structure_preset_save_btn") as Button
+	if save_btn and is_instance_valid(save_btn):
+		save_btn.custom_minimum_size = Vector2(26, 26)
+		var save_ic := HFEditorTheme.find_editor_icon(_base_control, self, ["Save", "Filesystem", "ActionCopy"])
+		if save_ic:
+			save_btn.icon = save_ic
+			save_btn.text = ""
+		else:
+			save_btn.text = "💾"
+		save_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		HFEditorTheme.style_hud_button(save_btn, _base_control, self, "normal")
+	var del_btn := dock.get("structure_preset_delete_btn") as Button
+	if del_btn and is_instance_valid(del_btn):
+		del_btn.custom_minimum_size = Vector2(26, 26)
+		var del_ic := HFEditorTheme.find_editor_icon(_base_control, self, ["Remove", "Clear", "Close"])
+		if del_ic:
+			del_btn.icon = del_ic
+			del_btn.text = ""
+		else:
+			del_btn.text = "✕"
+		del_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		HFEditorTheme.style_hud_button(del_btn, _base_control, self, "danger")
 
 
 func set_collapsed(collapsed: bool) -> void:
 	visible = true
 	if collapsed and _popup_backdrop and _popup_backdrop.visible:
 		close_build_popover()
+	if collapsed and _struct_popup and _struct_popup.visible:
+		close_structure_popover()
+
+
+func close_structure_popover() -> void:
+	var dock = _plugin.get("dock") if _plugin else null
+	if dock:
+		dock._structure_placing = false
+	if _struct_popup and is_instance_valid(_struct_popup):
+		_struct_popup.visible = false
+	if dock:
+		var handler := load("res://addons/hammerforge/dock_brush_handler.gd")
+		if handler and handler.has_method("refresh_structure_preview"):
+			handler.refresh_structure_preview(dock)
+	_apply_visual_states(_last_state)
+
+
+func _on_struct_header_gui_input(event: InputEvent) -> void:
+	if _struct_popup == null or not is_instance_valid(_struct_popup):
+		return
+	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var mb := event as InputEventMouseButton
+		if mb.pressed:
+			_struct_dragging = true
+			_struct_drag_start_mouse = get_global_mouse_position()
+			_struct_drag_start_pos = _struct_popup.position
+			_struct_header.accept_event()
+		else:
+			_struct_dragging = false
+	elif event is InputEventMouseMotion and _struct_dragging:
+		var host := get_parent()
+		var host_size := (host as Control).size if host is Control else Vector2(1280.0, 720.0)
+		var delta := get_global_mouse_position() - _struct_drag_start_mouse
+		var nx := clampf(_struct_drag_start_pos.x + delta.x, 6.0, maxf(6.0, host_size.x - _struct_popup.size.x - 6.0))
+		var ny := clampf(_struct_drag_start_pos.y + delta.y, 6.0, maxf(6.0, host_size.y - _struct_popup.size.y - 6.0))
+		_struct_popup.position = Vector2(nx, ny)
+		_struct_user_moved = true
+		_struct_header.accept_event()
+
+
+func _on_struct_resize_gui_input(event: InputEvent) -> void:
+	if _struct_popup == null or not is_instance_valid(_struct_popup):
+		return
+	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var mb := event as InputEventMouseButton
+		if mb.pressed:
+			_struct_resizing = true
+			_struct_resize_start_mouse = get_global_mouse_position()
+			_struct_resize_start_size = _struct_popup.size
+			_struct_resize_grip.accept_event()
+		else:
+			_struct_resizing = false
+	elif event is InputEventMouseMotion and _struct_resizing:
+		var host := get_parent()
+		var host_size := (host as Control).size if host is Control else Vector2(1280.0, 720.0)
+		var delta := get_global_mouse_position() - _struct_resize_start_mouse
+		var max_w := minf(460.0, maxf(256.0, host_size.x - _struct_popup.position.x - 8.0))
+		var max_h := maxf(200.0, host_size.y - _struct_popup.position.y - 8.0)
+		_struct_popup.size = Vector2(
+			clampf(_struct_resize_start_size.x + delta.x, 256.0, max_w),
+			clampf(_struct_resize_start_size.y + delta.y, 200.0, max_h)
+		)
+		_struct_user_resized = true
+		_struct_resize_grip.accept_event()
+
+
+func on_structure_layout_changed() -> void:
+	if _struct_popup and _struct_popup.visible and not _struct_user_resized:
+		call_deferred("_fit_structure_popover_size")
+
+
+func _fit_structure_popover_size() -> void:
+	if _struct_popup == null or not is_instance_valid(_struct_popup):
+		return
+	var host := get_parent()
+	var host_size := (host as Control).size if host is Control else Vector2(1280.0, 720.0)
+	var pop_w := _struct_popup.size.x if _struct_user_resized else 284.0
+	var hdr_h := _struct_header.get_combined_minimum_size().y if _struct_header else 24.0
+	var type_h := _struct_type_row.get_combined_minimum_size().y if _struct_type_row else 26.0
+	var place_h := _struct_place_row.get_combined_minimum_size().y if _struct_place_row else 24.0
+	var body_h := _struct_host.get_combined_minimum_size().y if _struct_host else 150.0
+	var total_h := hdr_h + type_h + place_h + body_h + 52.0
+	var max_h := maxf(240.0, host_size.y - 28.0)
+	var pop_h := _struct_popup.size.y if _struct_user_resized else clampf(total_h, 190.0, max_h)
+	if not _struct_user_moved:
+		var origin_x := clampf(position.x + size.x + 8.0, 10.0, maxf(10.0, host_size.x - pop_w - 10.0))
+		var origin_y := clampf(position.y - 40.0, 10.0, maxf(10.0, host_size.y - pop_h - 10.0))
+		_struct_popup.position = Vector2(origin_x, origin_y)
+	_struct_popup.size = Vector2(pop_w, pop_h)
+
+
+func _style_soft_button(btn: Button, active: bool = false) -> void:
+	if btn == null or not is_instance_valid(btn):
+		return
+	var is_light := HFEditorTheme.is_light_editor(_base_control, self)
+	var accent_c := HFEditorTheme.get_editor_color(_base_control, self, "accent_color", Color(0.24, 0.52, 0.94))
+	var base_dark := HFEditorTheme.get_editor_color(_base_control, self, "base_color", Color(0.20, 0.22, 0.25))
+	var n_sb := StyleBoxFlat.new()
+	n_sb.corner_radius_top_left = 4
+	n_sb.corner_radius_top_right = 4
+	n_sb.corner_radius_bottom_right = 4
+	n_sb.corner_radius_bottom_left = 4
+	n_sb.content_margin_left = 6
+	n_sb.content_margin_right = 6
+	n_sb.content_margin_top = 2
+	n_sb.content_margin_bottom = 2
+	n_sb.set_border_width_all(1)
+	if active:
+		n_sb.bg_color = Color(accent_c.r, accent_c.g, accent_c.b, 0.16 if is_light else 0.24)
+		n_sb.border_color = accent_c
+	else:
+		n_sb.bg_color = Color(0.918, 0.918, 0.918) if is_light else base_dark.lightened(0.08)
+		n_sb.border_color = Color(0.824, 0.824, 0.824) if is_light else base_dark.lightened(0.18)
+	var h_sb := n_sb.duplicate() as StyleBoxFlat
+	h_sb.bg_color = Color(0.875, 0.875, 0.875) if is_light else base_dark.lightened(0.13)
+	btn.add_theme_stylebox_override("normal", n_sb)
+	btn.add_theme_stylebox_override("hover", h_sb)
+	btn.add_theme_stylebox_override("pressed", h_sb)
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+
+func sync_structure_card_state() -> void:
+	var dock = _plugin.get("dock") if _plugin else null
+	if dock == null:
+		return
+	var handler := load("res://addons/hammerforge/dock_brush_handler.gd")
+	var cur_type: String = handler.structure_type(dock) if handler else "arch"
+	var editing := str(dock.get("_active_generator_id")) != ""
+	var placing := bool(dock.get("_structure_placing"))
+	if _struct_badge:
+		_struct_badge.text = HFTranslationType.t("Edit Selected") if editing else HFTranslationType.t("New Preview")
+	for tid in _struct_type_buttons:
+		var tbtn: Button = _struct_type_buttons[tid]
+		HFEditorTheme.style_hud_button(
+			tbtn, _base_control, self, "active" if str(tid) == cur_type else "normal"
+		)
+		for st_name in ["normal", "hover", "pressed", "hover_pressed"]:
+			var sb := tbtn.get_theme_stylebox(st_name)
+			if sb is StyleBoxFlat:
+				var c := (sb as StyleBoxFlat).duplicate() as StyleBoxFlat
+				c.content_margin_left = 4
+				c.content_margin_right = 4
+				tbtn.add_theme_stylebox_override(st_name, c)
+	if _struct_more_btn:
+		_style_soft_button(_struct_more_btn, false)
+	if _struct_place_btn:
+		_struct_place_btn.set_pressed_no_signal(placing)
+		_struct_place_btn.text = HFTranslationType.t("Placing...") if placing else HFTranslationType.t("Place Ghost")
+		_style_soft_button(_struct_place_btn, placing)
+	if _struct_rot_btn:
+		_style_soft_button(_struct_rot_btn, false)
+	if _struct_reset_pos_btn:
+		_style_soft_button(_struct_reset_pos_btn, false)
+	_style_preset_buttons(dock)
+	var fields = dock.get("structure_fields")
+	if fields is Dictionary:
+		for ctrl in (fields as Dictionary).values():
+			if ctrl is Range and not (ctrl is SpinBox):
+				HFUIFactory.style_compact_spin_slider(ctrl, _base_control, self)
+	if _struct_popup and _struct_popup.visible and not _struct_user_resized:
+		call_deferred("_fit_structure_popover_size")
+
+
+func _select_structure_type(type_id: String) -> void:
+	var dock = _plugin.get("dock") if _plugin else null
+	if dock == null:
+		return
+	var opt: OptionButton = dock.get("structure_type_option")
+	if opt == null:
+		return
+	for i in opt.item_count:
+		if str(opt.get_item_metadata(i)) == type_id:
+			opt.selected = i
+			if dock.has_method("_on_structure_type_changed"):
+				dock._on_structure_type_changed(i)
+			break
+	sync_structure_card_state()
+
+
+func _on_quick_structure_type_pressed(type_id: String) -> void:
+	_select_structure_type(type_id)
+
+
+func _on_more_structure_type_selected(id: int) -> void:
+	if _struct_more_btn == null:
+		return
+	var popup := _struct_more_btn.get_popup()
+	var idx := popup.get_item_index(id)
+	if idx < 0:
+		return
+	var tid := str(popup.get_item_metadata(idx))
+	if tid != "":
+		_select_structure_type(tid)
+
+
+func _on_structure_place_toggled(enabled: bool) -> void:
+	var dock = _plugin.get("dock") if _plugin else null
+	if dock:
+		dock._structure_placing = enabled
+	sync_structure_card_state()
+
+
+func _on_structure_rotate_pressed() -> void:
+	var dock = _plugin.get("dock") if _plugin else null
+	if dock == null:
+		return
+	dock._structure_yaw_steps = (int(dock.get("_structure_yaw_steps")) + 1) % 4
+	var handler := load("res://addons/hammerforge/dock_brush_handler.gd")
+	if handler and handler.has_method("refresh_structure_preview"):
+		handler.refresh_structure_preview(dock)
+
+
+func _on_structure_reset_pos_pressed() -> void:
+	var dock = _plugin.get("dock") if _plugin else null
+	if dock == null:
+		return
+	dock._structure_custom_origin_set = false
+	dock._structure_yaw_steps = 0
+	dock._structure_placing = false
+	var handler := load("res://addons/hammerforge/dock_brush_handler.gd")
+	if handler:
+		if str(dock.get("_active_generator_id")) == "" and handler.has_method("init_structure_origin_from_camera"):
+			var cam = _plugin.get("last_3d_camera") if _plugin else null
+			handler.init_structure_origin_from_camera(dock, cam)
+		if handler.has_method("refresh_structure_preview"):
+			handler.refresh_structure_preview(dock)
+	sync_structure_card_state()
+
+
+func open_structure_popover() -> void:
+	if _struct_popup == null or not is_instance_valid(_struct_popup):
+		return
+	if _struct_popup.visible:
+		close_structure_popover()
+		return
+	if _popup_backdrop and _popup_backdrop.visible:
+		close_build_popover()
+	_ensure_structure_section_hosted()
+	var host := get_parent()
+	if host and is_instance_valid(host):
+		if _struct_popup.get_parent() != host:
+			if _struct_popup.get_parent():
+				_struct_popup.get_parent().remove_child(_struct_popup)
+			host.add_child(_struct_popup)
+		_struct_popup.move_to_front()
+	var dock = _plugin.get("dock") if _plugin else null
+	if dock:
+		if str(dock.get("_active_generator_id")) == "" and not bool(dock.get("_structure_custom_origin_set")):
+			var handler := load("res://addons/hammerforge/dock_brush_handler.gd")
+			var cam = _plugin.get("last_3d_camera") if _plugin else null
+			if handler and handler.has_method("init_structure_origin_from_camera") and cam != null:
+				handler.init_structure_origin_from_camera(dock, cam)
+	_struct_popup.visible = true
+	refresh_theme_colors(_base_control)
+	if dock and dock.has_method("refresh_structure_section"):
+		dock.refresh_structure_section()
+	sync_structure_card_state()
+	_fit_structure_popover_size()
+	_apply_visual_states(_last_state)
 
 
 func close_build_popover() -> void:
@@ -189,6 +724,8 @@ func open_build_popover() -> void:
 	if _popup_backdrop.visible:
 		close_build_popover()
 		return
+	if _struct_popup and _struct_popup.visible:
+		close_structure_popover()
 	var dock = _plugin.get("dock") if _plugin else null
 	if dock and dock.has_method("sync_build_mode_visibility"):
 		dock.sync_build_mode_visibility()
@@ -227,6 +764,26 @@ func refresh_theme_colors(base_control: Control = null) -> void:
 			_build_popup.theme = _base_control.theme
 		var pop_sb := HFEditorTheme.make_hud_surface_stylebox(_base_control, self, 10, 0.86)
 		_build_popup.add_theme_stylebox_override("panel", pop_sb)
+	if _struct_popup:
+		if _base_control and _base_control.theme:
+			_struct_popup.theme = _base_control.theme
+		var spop_sb := HFEditorTheme.make_hud_surface_stylebox(_base_control, self, 10, 0.94)
+		_struct_popup.add_theme_stylebox_override("panel", spop_sb)
+		HFUIFactory.apply_slim_inspector_button_theme(_struct_popup, _base_control)
+	if _struct_seg_tray:
+		_struct_seg_tray.add_theme_stylebox_override(
+			"panel", HFEditorTheme.make_hud_segmented_tray_stylebox(_base_control, self)
+		)
+	if _struct_badge_panel:
+		var badge_sb := HFEditorTheme.make_hud_segmented_tray_stylebox(_base_control, self)
+		badge_sb.content_margin_left = 6
+		badge_sb.content_margin_right = 6
+		badge_sb.content_margin_top = 1
+		badge_sb.content_margin_bottom = 1
+		_struct_badge_panel.add_theme_stylebox_override("panel", badge_sb)
+	if _struct_close_btn:
+		HFEditorTheme.style_hud_button(_struct_close_btn, _base_control, self, "close")
+	sync_structure_card_state()
 	_refresh_button_icons()
 	_apply_visual_states(_last_state)
 
@@ -241,6 +798,7 @@ func _build_mode_buttons() -> void:
 		{"id": "draw", "icons": ["Edit", "ToolEdit"], "tip": "Draw (B)", "fallback": "B"},
 		{"id": "select", "icons": ["ToolSelect", "Select"], "tip": "Select (V)", "fallback": "V"},
 		{"id": "blend_paint", "icons": [], "svg_key": "BLEND_PAINT", "tip": "Blend Paint (T)", "fallback": "T"},
+		{"id": "cut", "icons": [], "svg_key": "CUT", "tip": "Cut / Knife (C)", "fallback": "C"},
 	]
 	for spec in specs:
 		var btn := _make_icon_button(spec["icons"], spec["tip"], spec["fallback"])
@@ -281,6 +839,10 @@ func _build_shape_buttons() -> void:
 		btn.pressed.connect(_on_shape_pressed.bind(int(spec["value"])))
 		_shapes_box.add_child(btn)
 		_shape_buttons[int(spec["value"])] = btn
+
+
+static func get_knife_icon() -> Texture2D:
+	return _make_flat_shape_icon("CUT")
 
 
 static func _make_flat_shape_icon(shape_key: String) -> Texture2D:
@@ -344,6 +906,11 @@ func _refresh_button_icons() -> void:
 			if icon:
 				smbtn.icon = icon
 				smbtn.text = ""
+	if _struct_btn:
+		var st_icon := _make_flat_shape_icon("STRUCTURES")
+		if st_icon:
+			_struct_btn.icon = st_icon
+			_struct_btn.text = ""
 	if _more_btn:
 		_refresh_single_icon(_more_btn)
 
@@ -373,11 +940,12 @@ func _apply_visual_states(state: Dictionary) -> void:
 	var tool_id := int(state.get("tool", dock.get_tool() if dock else 0))
 	var vtx_sub := int(state.get("vertex_sub_mode", 0))
 	var blend_on := bool(state.get("blend_paint_mode", false))
+	var cut_on := bool(state.get("cut_mode", false))
 
-	var is_draw := (not vtx_on and not face_on and not blend_on and tool_id == 0)
-	var active_main := "blend_paint" if blend_on else ("draw" if is_draw else "select")
+	var is_draw := (not vtx_on and not face_on and not blend_on and not cut_on and tool_id == 0)
+	var active_main := "cut" if cut_on else ("blend_paint" if blend_on else ("draw" if is_draw else "select"))
 	var active_sub := ""
-	if not blend_on:
+	if not blend_on and not cut_on:
 		if vtx_on:
 			active_sub = "edge" if vtx_sub == 1 else "vertex"
 		elif face_on:
@@ -396,14 +964,14 @@ func _apply_visual_states(state: Dictionary) -> void:
 		)
 
 	var changed_vis := false
-	var show_sub_section := is_draw or (not blend_on)
+	var show_sub_section := is_draw or (not blend_on and not cut_on)
 	if _shapes_sep and _shapes_sep.visible != show_sub_section:
 		_shapes_sep.visible = show_sub_section
 		changed_vis = true
 	if _shapes_box and _shapes_box.visible != is_draw:
 		_shapes_box.visible = is_draw
 		changed_vis = true
-	var show_submodes := (not is_draw) and (not blend_on)
+	var show_submodes := (not is_draw) and (not blend_on) and (not cut_on)
 	if _submodes_box and _submodes_box.visible != show_submodes:
 		_submodes_box.visible = show_submodes
 		changed_vis = true
@@ -413,6 +981,12 @@ func _apply_visual_states(state: Dictionary) -> void:
 		var sbtn: Button = _shape_buttons[shape_val]
 		HFEditorTheme.style_hud_button(
 			sbtn, _base_control, self, "active" if int(shape_val) == cur_shape else "normal"
+		)
+
+	if _struct_btn:
+		var spop_open := _struct_popup != null and _struct_popup.visible
+		HFEditorTheme.style_hud_button(
+			_struct_btn, _base_control, self, "active" if spop_open else "normal"
 		)
 
 	if _more_btn:
@@ -455,6 +1029,9 @@ func _on_mode_pressed(mode_id: String) -> void:
 			var bt_on: bool = bt != null and bool(bt.get("active"))
 			if _plugin.has_method("set_edit_submode"):
 				_plugin.set_edit_submode("object" if bt_on else "blend_paint", root)
+		"cut":
+			if _plugin.has_method("toggle_cut_mode"):
+				_plugin.toggle_cut_mode(root)
 	if _plugin.has_method("_update_hud_context"):
 		_plugin._update_hud_context()
 

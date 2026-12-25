@@ -16,6 +16,8 @@ const HFKeymapType = preload("res://addons/hammerforge/hf_keymap.gd")
 const HFCommandRegistry = preload("res://addons/hammerforge/hf_command_registry.gd")
 @warning_ignore_restore("shadowed_global_identifier")
 const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
+const HFEditorTheme = preload("res://addons/hammerforge/ui/hf_editor_theme.gd")
+const HFThemeUtils = preload("res://addons/hammerforge/ui/hf_theme_utils.gd")
 
 ## A change was made, after the keymap was written.
 signal bindings_changed
@@ -25,8 +27,8 @@ signal bindings_changed
 const CATEGORY_ORDER := [
 	"Workflow", "Tools", "Editing", "Transform", "Selection", "Paint", "Axis Lock"
 ]
-const CLASH_COLOR := Color(1.0, 0.6, 0.35, 1.0)
-const NO_KEY_COLOR := Color(1, 1, 1, 0.35)
+var _hint_label: Label = null
+var _applying_theme := false
 
 var _search_field: LineEdit
 var _tree: Tree
@@ -109,13 +111,61 @@ func _build_ui() -> void:
 	_status.add_theme_font_size_override("font_size", 11)
 	vbox.add_child(_status)
 
-	var hint = Label.new()
-	hint.text = "Type number + Enter during drag for exact size"
-	hint.add_theme_font_size_override("font_size", 11)
-	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.4))
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(hint)
+	_hint_label = Label.new()
+	_hint_label.text = "Type number + Enter during drag for exact size"
+	_hint_label.add_theme_font_size_override("font_size", 11)
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(_hint_label)
+	_apply_theme_colors()
 	_update_buttons()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_THEME_CHANGED:
+		_apply_theme_colors()
+
+
+func _theme_base() -> Control:
+	return EditorInterface.get_base_control() if Engine.is_editor_hint() else null
+
+
+func _clash_color() -> Color:
+	return HFThemeUtils.warning_color(_theme_base())
+
+
+func _no_key_color() -> Color:
+	return HFThemeUtils.muted_text(_theme_base())
+
+
+func _category_color() -> Color:
+	return HFThemeUtils.accent(_theme_base())
+
+
+func _apply_theme_colors() -> void:
+	if _applying_theme:
+		return
+	_applying_theme = true
+	if _hint_label and is_instance_valid(_hint_label):
+		_hint_label.add_theme_color_override("font_color", _no_key_color())
+	if _tree and is_instance_valid(_tree) and _keymap != null:
+		var root_item := _tree.get_root()
+		if root_item != null:
+			var cat := root_item.get_first_child()
+			while cat != null:
+				cat.set_custom_color(0, _category_color())
+				var child := cat.get_first_child()
+				while child != null:
+					var act := str(child.get_meta("action", ""))
+					if act != "":
+						if not _keymap.conflicts_for(act).is_empty():
+							child.set_custom_color(1, _clash_color())
+						elif _keymap.chord_of(act, 0).is_empty():
+							child.set_custom_color(1, _no_key_color())
+						else:
+							child.clear_custom_color(1)
+					child = child.get_next()
+				cat = cat.get_next()
+	_applying_theme = false
 
 
 static func _button(row: Control, text: String, tip: String) -> Button:
@@ -155,7 +205,7 @@ func _refresh() -> void:
 		cat_item.set_text(0, cat)
 		for column in 3:
 			cat_item.set_selectable(column, false)
-		cat_item.set_custom_color(0, Color(0.7, 0.8, 1.0, 1.0))
+		cat_item.set_custom_color(0, _category_color())
 		_category_items[cat] = cat_item
 		for action in by_category[cat]:
 			_add_row(cat_item, action, action == selected)
@@ -185,7 +235,7 @@ func _add_row(parent: TreeItem, action: String, selected: bool) -> void:
 	item.set_text(1, binding)
 	item.set_text(2, HFKeymapType.chord_text(second) if not second.is_empty() else "")
 	if first.is_empty():
-		item.set_custom_color(1, NO_KEY_COLOR)
+		item.set_custom_color(1, _no_key_color())
 	item.set_meta("action", action)
 	item.set_meta("label_lower", label.to_lower())
 	item.set_meta("binding_lower", binding.to_lower())
@@ -194,7 +244,7 @@ func _add_row(parent: TreeItem, action: String, selected: bool) -> void:
 	# the user to find out by pressing it.
 	var clashes: PackedStringArray = _keymap.conflicts_for(action)
 	if not clashes.is_empty():
-		item.set_custom_color(1, CLASH_COLOR)
+		item.set_custom_color(1, _clash_color())
 		var also := HFTranslationType.t("Also used by {commands}. Only one of them fires.")
 		item.set_tooltip_text(1, also.format({"commands": _labels(clashes)}))
 	if selected:

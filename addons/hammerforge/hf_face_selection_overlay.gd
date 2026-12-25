@@ -30,6 +30,10 @@ var _mesh: ImmediateMesh = null
 ## being the face's corners in world space.
 var _entries: Array[Dictionary] = []
 var _refresh_queued := false
+var _xray_enabled := false
+var _fill_suppressed := false
+var _material: StandardMaterial3D = null
+var on_refreshed: Callable = Callable()
 
 
 ## Mark the faces of [param root] from now on, taking the mark off the level it
@@ -62,6 +66,33 @@ func queue_refresh() -> void:
 	_run_queued_refresh.call_deferred()
 
 
+## Toggle X-Ray depth testing on the 3D selected face fill.
+func set_xray(enabled: bool) -> void:
+	if _xray_enabled == enabled:
+		return
+	_xray_enabled = enabled
+	if _material != null and is_instance_valid(_material):
+		_material.no_depth_test = _xray_enabled
+
+
+func is_xray() -> bool:
+	return _xray_enabled
+
+
+## Suppress the 3D translucent face fill while keeping `_entries` intact so 2D
+## face outlines remain crisp (e.g. while hovering UV panel or using Tex Gizmo).
+func set_fill_suppressed(suppressed: bool) -> void:
+	if _fill_suppressed == suppressed:
+		return
+	_fill_suppressed = suppressed
+	if _mesh_instance != null and is_instance_valid(_mesh_instance):
+		_mesh_instance.visible = (not _fill_suppressed) and (not _entries.is_empty())
+
+
+func is_fill_suppressed() -> bool:
+	return _fill_suppressed
+
+
 ## Redraw the mark from the watched level's face selection.
 func refresh() -> void:
 	_entries.clear()
@@ -92,17 +123,35 @@ func refresh() -> void:
 				continue
 			face.ensure_geometry()
 			# A displaced face's own triangles, so the fill sits on the sculpt.
+			var n_world: Vector3 = face.normal_through(xform.basis)
+			var offset := n_world * 0.004
 			var triangles: PackedVector3Array = face.triangulate().get(
 				"verts", PackedVector3Array()
 			)
-			fill.append_array(xform * triangles)
+			for tv in triangles:
+				fill.append((xform * tv) + offset)
+			var world_pts: PackedVector3Array = xform * face.local_verts
+			var center := Vector3.ZERO
+			for wp in world_pts:
+				center += wp
+			center /= float(maxi(world_pts.size(), 1))
 			_entries.append(
-				{"key": str(key), "face_idx": face_idx, "points": xform * face.local_verts}
+				{
+					"key": str(key),
+					"face_idx": face_idx,
+					"points": world_pts,
+					"normal": n_world,
+					"center": center,
+				}
 			)
 	if _entries.is_empty():
 		_clear()
+		if on_refreshed.is_valid():
+			on_refreshed.call()
 		return
 	_draw(root, fill)
+	if on_refreshed.is_valid():
+		on_refreshed.call()
 
 
 ## What the mark covers now, one entry per face.
@@ -121,20 +170,16 @@ func _draw(root: Node, fill: PackedVector3Array) -> void:
 	_ensure_mesh_instance(root)
 	_mesh.clear_surfaces()
 	var color := HFOverlayColors.get_color(HFOverlayColors.SELECTED_FACE)
+	var def_col := HFOverlayColors.DEFAULTS.get(HFOverlayColors.SELECTED_FACE, Color(1.0, 0.55, 0.0, 0.3)) as Color
+	var fill_col := Color(1.0, 0.78, 0.20, 0.10) if color.is_equal_approx(def_col) else color
 	if not fill.is_empty():
 		_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-		_mesh.surface_set_color(color)
+		_mesh.surface_set_color(fill_col)
 		for point in fill:
 			_mesh.surface_add_vertex(point)
 		_mesh.surface_end()
-	_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
-	_mesh.surface_set_color(HFOverlayColors.with_alpha(color, 1.0))
-	for entry in _entries:
-		var points: PackedVector3Array = entry["points"]
-		for i in range(points.size()):
-			_mesh.surface_add_vertex(points[i])
-			_mesh.surface_add_vertex(points[(i + 1) % points.size()])
-	_mesh.surface_end()
+	if _mesh_instance != null and is_instance_valid(_mesh_instance):
+		_mesh_instance.visible = (not _fill_suppressed) and (not _entries.is_empty())
 
 
 func _ensure_mesh_instance(root: Node) -> void:
@@ -146,15 +191,13 @@ func _ensure_mesh_instance(root: Node) -> void:
 	# The points are world space, so the level's own transform must not move them.
 	_mesh_instance.top_level = true
 	_mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.vertex_color_use_as_albedo = true
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	# Drawn over everything, like the hover highlight, so a picked face behind
-	# another brush still shows that it is picked.
-	material.no_depth_test = true
-	_mesh_instance.material_override = material
+	_material = StandardMaterial3D.new()
+	_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_material.vertex_color_use_as_albedo = true
+	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_material.no_depth_test = _xray_enabled
+	_mesh_instance.material_override = _material
 	_mesh = ImmediateMesh.new()
 	_mesh_instance.mesh = _mesh
 	root.add_child(_mesh_instance, false, Node.INTERNAL_MODE_BACK)
@@ -173,6 +216,7 @@ func _free_mesh_instance() -> void:
 		_mesh_instance.free()
 	_mesh_instance = null
 	_mesh = null
+	_material = null
 
 
 func _stop_watching() -> void:
@@ -200,7 +244,8 @@ func _run_queued_refresh() -> void:
 
 
 func _on_face_selection_changed() -> void:
-	queue_refresh()
+	_refresh_queued = false
+	refresh()
 
 
 ## A move, a resize or a vertex edit tags the brush it changed. Only a brush with

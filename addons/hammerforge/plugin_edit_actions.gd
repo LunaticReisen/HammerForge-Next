@@ -38,43 +38,6 @@ static func delete_selected(plugin: Object, root: Node) -> bool:
 		if entity_paths.is_empty()
 		else ("Delete Entities" if brush_ids.is_empty() else "Delete HammerForge Objects")
 	)
-	if object_count >= 3:
-		var dlg = ConfirmationDialog.new()
-		dlg.title = action_name
-		var ask := HFTranslationType.tn(
-			"Delete {count} HammerForge object? This can be undone with Ctrl+Z.",
-			"Delete {count} HammerForge objects? This can be undone with Ctrl+Z.",
-			object_count
-		)
-		dlg.dialog_text = ask.format({"count": object_count})
-		dlg.min_size = Vector2i(280, 80)
-		plugin._add_confirmable_dialog(dlg)
-		dlg.confirmed.connect(
-			func():
-				if not is_instance_valid(plugin) or not is_instance_valid(root):
-					dlg.queue_free()
-					return
-				plugin.hf_selection.clear()
-				selection.clear()
-				HFUndoHelper.commit(
-					plugin._get_undo_redo(),
-					root,
-					action_name,
-					"delete_managed_nodes",
-					[brush_ids, entity_paths],
-					false,
-					Callable(plugin, "_record_history")
-				)
-				dlg.queue_free()
-		)
-		dlg.canceled.connect(
-			func():
-				if not is_instance_valid(plugin):
-					return
-				dlg.queue_free()
-		)
-		dlg.popup_centered()
-		return true
 	plugin.hf_selection.clear()
 	selection.clear()
 	HFUndoHelper.commit(
@@ -86,6 +49,13 @@ static func delete_selected(plugin: Object, root: Node) -> bool:
 		false,
 		Callable(plugin, "_record_history")
 	)
+	if plugin.get("dock") != null and plugin.dock.has_method("show_toast"):
+		var said := HFTranslationType.tn(
+			"Deleted {count} object (Ctrl+Z to undo)",
+			"Deleted {count} objects (Ctrl+Z to undo)",
+			object_count
+		)
+		plugin.dock.show_toast(said.format({"count": object_count}), 0)
 	return true
 
 
@@ -655,7 +625,25 @@ static func merge_selected(plugin: Object, root: Node) -> bool:
 
 
 static func move_selected_to_floor(plugin: Object, root: Node) -> bool:
-	return move_selected_vertical(plugin, root, "Move to Floor", "move_brushes_to_floor")
+	if not root:
+		return false
+	var targets := collect_managed_targets(plugin, root)
+	var brush_ids: Array = targets["brush_ids"]
+	var entity_paths: Array = targets["entity_paths"]
+	if brush_ids.is_empty() and entity_paths.is_empty():
+		return false
+	if entity_paths.is_empty():
+		return move_selected_vertical(plugin, root, "Move to Floor", "move_brushes_to_floor")
+	HFUndoHelper.commit_if_changed(
+		plugin._get_undo_redo(),
+		root,
+		"Move to Floor",
+		"move_managed_nodes_to_floor",
+		[brush_ids, entity_paths],
+		Callable(plugin, "_record_history"),
+		[]
+	)
+	return true
 
 
 static func move_selected_to_ceiling(plugin: Object, root: Node) -> bool:
@@ -692,12 +680,16 @@ static func snap_selected_to_grid(plugin: Object, root: Node) -> bool:
 	var brush_ids: Array = targets["brush_ids"]
 	var entity_paths: Array = targets["entity_paths"]
 	if brush_ids.is_empty() and entity_paths.is_empty():
+		root.user_message.emit(
+			HFTranslationType.t("Snap to Grid: select a brush or entity first"), 1
+		)
 		return false
 	var check: HFOpResult = root.can_snap_to_grid()
 	if not check.ok:
 		root.user_message.emit(check.user_text(), 1)
 		return true
-	HFUndoHelper.commit_if_changed(
+	var step := float(root.grid_snap)
+	var changed: bool = HFUndoHelper.commit_if_changed(
 		plugin._get_undo_redo(),
 		root,
 		"Snap to Grid",
@@ -706,6 +698,53 @@ static func snap_selected_to_grid(plugin: Object, root: Node) -> bool:
 		Callable(plugin, "_record_history"),
 		brush_ids if entity_paths.is_empty() else []
 	)
+	var step_str := String.num(step, 3)
+	if changed:
+		root.user_message.emit(
+			HFTranslationType.t("Snapped selection to {step}m grid").format({"step": step_str}), 0
+		)
+	else:
+		root.user_message.emit(
+			HFTranslationType.t("Already aligned to {step}m grid").format({"step": step_str}), 0
+		)
+	return true
+
+
+static func snap_selected_brush_vertices_to_grid(plugin: Object, root: Node) -> bool:
+	if not root:
+		return false
+	var targets := collect_managed_targets(plugin, root)
+	var brush_ids: Array = targets["brush_ids"]
+	if brush_ids.is_empty():
+		root.user_message.emit(
+			HFTranslationType.t("Snap Vertices: select a brush first"), 1
+		)
+		return false
+	var check: HFOpResult = root.can_snap_to_grid()
+	if not check.ok:
+		root.user_message.emit(check.user_text(), 1)
+		return true
+	var step := float(root.grid_snap)
+	var changed: bool = HFUndoHelper.commit_if_changed(
+		plugin._get_undo_redo(),
+		root,
+		"Snap Brush Vertices to Grid",
+		"snap_brush_vertices_to_grid",
+		[brush_ids],
+		Callable(plugin, "_record_history"),
+		brush_ids
+	)
+	var step_str := String.num(step, 3)
+	if changed:
+		root.user_message.emit(
+			HFTranslationType.t("Snapped brush vertices to {step}m grid").format({"step": step_str}),
+			0
+		)
+	else:
+		root.user_message.emit(
+			HFTranslationType.t("Vertices already aligned to {step}m grid").format({"step": step_str}),
+			0
+		)
 	return true
 
 

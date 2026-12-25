@@ -15,6 +15,7 @@ const HFNotes = preload("hf_notes.gd")
 const HFPluginHud = preload("plugin_hud.gd")
 const HFPluginPointerTools = preload("plugin_pointer_tools.gd")
 const HFPluginTransformTools = preload("plugin_transform_tools.gd")
+const HFVertexSystemType = preload("systems/hf_vertex_system.gd")
 @warning_ignore_restore("shadowed_global_identifier")
 
 
@@ -127,6 +128,11 @@ static func _post_input_sync_dot_grid(
 	var root = plugin.active_root if plugin.active_root else plugin._get_level_root()
 	if root == null or not is_instance_valid(root):
 		return
+	if plugin.has_method("is_knife_tool_active") and bool(plugin.is_knife_tool_active()):
+		var gk = root.get("grid_system")
+		if gk != null and gk.has_method("set_cursor"):
+			gk.set_cursor(Vector3.ZERO, false)
+		return
 	var target_pos: Vector2 = event.position if event is InputEventMouse else plugin.last_3d_mouse_pos
 	var target_cam: Camera3D = camera if camera != null else plugin.last_3d_camera
 	var nav_active := false
@@ -166,8 +172,11 @@ static func _pointer_over_overlay(plugin: Object, pos: Vector2) -> bool:
 		"_quick_place_popup",
 	]:
 		var ctrl = plugin.get(prop)
-		if ctrl is Control and is_instance_valid(ctrl) and (ctrl as Control).visible:
-			if (ctrl as Control).get_rect().has_point(pos):
+		if ctrl is Control and is_instance_valid(ctrl):
+			if ctrl.has_method("is_point_over_interactive_ui"):
+				if bool(ctrl.is_point_over_interactive_ui(pos)):
+					return true
+			elif (ctrl as Control).visible and (ctrl as Control).get_rect().has_point(pos):
 				return true
 	return false
 
@@ -188,6 +197,16 @@ static func _route(plugin: Object, camera: Camera3D, event: InputEvent) -> int:
 				HFPluginOverlays.ensure_viewport_drop_target(plugin, host)
 	if event is InputEventMouse:
 		plugin.last_3d_mouse_pos = event.position
+
+	if event is InputEventMouseButton:
+		var wmb := event as InputEventMouseButton
+		if wmb.button_index in [
+			MOUSE_BUTTON_WHEEL_UP,
+			MOUSE_BUTTON_WHEEL_DOWN,
+			MOUSE_BUTTON_WHEEL_LEFT,
+			MOUSE_BUTTON_WHEEL_RIGHT,
+		] and _pointer_over_overlay(plugin, event.position):
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
 
 	if plugin._rmb_camera_navigation.handle_followup(event):
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
@@ -219,6 +238,41 @@ static func _route(plugin: Object, camera: Camera3D, event: InputEvent) -> int:
 	var tool_id = 1 if face_select_mode else plugin.dock.get_tool()
 	var paint_mode = plugin.dock.is_paint_mode_enabled() and not face_select_mode
 	root.grid_snap = plugin.dock.get_grid_snap()
+	if bool(plugin.dock.get("_structure_placing")):
+		if event is InputEventMouseMotion:
+			var smm := event as InputEventMouseMotion
+			if (smm.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE)) == 0 and not _pointer_over_overlay(plugin, target_pos) and target_camera != null:
+				var s_handler := load("res://addons/hammerforge/dock_brush_handler.gd")
+				if s_handler and s_handler.has_method("update_structure_ghost_from_ray"):
+					s_handler.update_structure_ghost_from_ray(plugin.dock, root, target_camera, target_pos)
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+		elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+			var smb := event as InputEventMouseButton
+			if smb.button_index == MOUSE_BUTTON_LEFT and not _pointer_over_overlay(plugin, target_pos):
+				if target_camera != null:
+					var s_handler2 := load("res://addons/hammerforge/dock_brush_handler.gd")
+					if s_handler2 and s_handler2.has_method("update_structure_ghost_from_ray"):
+						s_handler2.update_structure_ghost_from_ray(plugin.dock, root, target_camera, target_pos)
+				plugin.dock._structure_placing = false
+				if plugin._build_left_rail and is_instance_valid(plugin._build_left_rail) and plugin._build_left_rail.has_method("sync_structure_card_state"):
+					plugin._build_left_rail.sync_structure_card_state()
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+			if smb.button_index == MOUSE_BUTTON_RIGHT:
+				plugin._rmb_camera_navigation.begin()
+				return EditorPlugin.AFTER_GUI_INPUT_PASS
+		elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
+			var skev := event as InputEventKey
+			if skev.keycode == KEY_R:
+				plugin.dock._structure_yaw_steps = (int(plugin.dock._structure_yaw_steps) + 1) % 4
+				var s_handler3 := load("res://addons/hammerforge/dock_brush_handler.gd")
+				if s_handler3 and s_handler3.has_method("refresh_structure_preview"):
+					s_handler3.refresh_structure_preview(plugin.dock)
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+			if skev.keycode == KEY_ESCAPE:
+				plugin.dock._structure_placing = false
+				if plugin._build_left_rail and is_instance_valid(plugin._build_left_rail) and plugin._build_left_rail.has_method("sync_structure_card_state"):
+					plugin._build_left_rail.sync_structure_card_state()
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
 	hold_drag_keys(plugin, root, event)
 	if (
 		event is InputEventKey
@@ -304,11 +358,16 @@ static func _route(plugin: Object, camera: Camera3D, event: InputEvent) -> int:
 		if event is InputEventMouseMotion and target_camera != null:
 			root.update_extrude(target_camera, target_pos)
 			plugin._update_hud_context()
+			if plugin.has_method("update_overlays"):
+				plugin.update_overlays()
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
 		if event is InputEventMouseButton and event.pressed:
 			if event.button_index == MOUSE_BUTTON_RIGHT:
 				root.cancel_extrude()
+				plugin.numeric_buffer = ""
 				plugin._update_hud_context()
+				if plugin.has_method("update_overlays"):
+					plugin.update_overlays()
 				return EditorPlugin.AFTER_GUI_INPUT_STOP
 			if event.button_index == MOUSE_BUTTON_LEFT:
 				_commit_modal_extrude(plugin, root, modal_et)
@@ -317,13 +376,40 @@ static func _route(plugin: Object, camera: Camera3D, event: InputEvent) -> int:
 			var kev := event as InputEventKey
 			if kev.keycode == KEY_ESCAPE:
 				root.cancel_extrude()
+				plugin.numeric_buffer = ""
 				plugin._update_hud_context()
+				if plugin.has_method("update_overlays"):
+					plugin.update_overlays()
 				return EditorPlugin.AFTER_GUI_INPUT_STOP
 			if kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER:
 				_commit_modal_extrude(plugin, root, modal_et)
 				return EditorPlugin.AFTER_GUI_INPUT_STOP
+			if (
+				bool(modal_et.get("pushing"))
+				and not kev.ctrl_pressed
+				and not kev.alt_pressed
+				and not kev.meta_pressed
+				and kev.keycode in [KEY_X, KEY_Y, KEY_Z]
+			):
+				var target_lock := 0
+				match kev.keycode:
+					KEY_X:
+						target_lock = HFVertexSystemType.DragAxisLock.PLANE_YZ if kev.shift_pressed else HFVertexSystemType.DragAxisLock.X
+					KEY_Y:
+						target_lock = HFVertexSystemType.DragAxisLock.PLANE_XZ if kev.shift_pressed else HFVertexSystemType.DragAxisLock.Y
+					KEY_Z:
+						target_lock = HFVertexSystemType.DragAxisLock.PLANE_XY if kev.shift_pressed else HFVertexSystemType.DragAxisLock.Z
+				modal_et.toggle_push_axis_lock(target_lock, target_camera, target_pos)
+				if str(plugin.numeric_buffer) != "" and str(plugin.numeric_buffer).is_valid_float():
+					root.set_extrude_height(float(plugin.numeric_buffer))
+				plugin._update_hud_context()
+				if plugin.has_method("update_overlays"):
+					plugin.update_overlays()
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
 			var nr: int = plugin._handle_numeric_input(event, root)
 			if nr != EditorPlugin.AFTER_GUI_INPUT_PASS:
+				if plugin.has_method("update_overlays"):
+					plugin.update_overlays()
 				return nr
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
 
@@ -439,6 +525,31 @@ static func _route(plugin: Object, camera: Camera3D, event: InputEvent) -> int:
 				plugin._rmb_camera_navigation.begin()
 			return EditorPlugin.AFTER_GUI_INPUT_PASS
 
+	if plugin.has_method("is_array_modal_active") and plugin.is_array_modal_active():
+		var arr_result: int = plugin._array_modal_tool.handle_input(plugin, event, root, target_camera, target_pos)
+		if arr_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			return arr_result
+
+	if plugin.has_method("is_inset_tool_active") and plugin.is_inset_tool_active():
+		var inset_result: int = plugin._inset_tool.handle_input(plugin, event, root, target_camera, target_pos)
+		if inset_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			return inset_result
+
+	if plugin.has_method("is_loop_cut_tool_active") and plugin.is_loop_cut_tool_active():
+		var lc_result: int = plugin._loop_cut_tool.handle_input(plugin, event, root, target_camera, target_pos)
+		if lc_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			return lc_result
+
+	if plugin.has_method("is_bevel_tool_active") and plugin.is_bevel_tool_active():
+		var bv_result: int = plugin._bevel_tool.handle_input(plugin, event, root, target_camera, target_pos)
+		if bv_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			return bv_result
+
+	if plugin.has_method("is_knife_tool_active") and plugin.is_knife_tool_active():
+		var kn_result: int = plugin._knife_tool.handle_input(plugin, event, root, target_camera, target_pos)
+		if kn_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			return kn_result
+
 	if plugin._vertex_mode and root.vertex_system and not face_select_mode:
 		var vertex_result = plugin._handle_vertex_input(event, root, target_camera, target_pos)
 		if vertex_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
@@ -468,11 +579,6 @@ static func _route(plugin: Object, camera: Camera3D, event: InputEvent) -> int:
 		var wrap_result := HFPluginUVWrap.handle_input(plugin, root, event)
 		if wrap_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
 			return wrap_result
-
-	if plugin.has_method("is_inset_tool_active") and plugin.is_inset_tool_active():
-		var inset_result: int = plugin._inset_tool.handle_input(plugin, event, root, target_camera, target_pos)
-		if inset_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
-			return inset_result
 
 	if event is InputEventKey and event.pressed and not event.echo:
 		var keyboard_result = plugin._handle_keyboard_input(event, root, tool_id, paint_mode)
@@ -632,15 +738,68 @@ static func _drive_texture_gizmo(
 ## put it back.
 static func _commit_modal_extrude(plugin: Object, root: Node, et: Object) -> void:
 	var was_push: bool = et.get("pushing") == true
+	var extrude_height: float = float(et.call("get_height")) if et.has_method("get_height") else 0.0
+	var was_recess: bool = (not was_push) and extrude_height < 0.0
 	var target_normal: Vector3 = et.get("source_face_normal") if et.get("source_face_normal") is Vector3 else Vector3.UP
+	var origin_center: Vector3 = et.get("source_face_center") if et.get("source_face_center") is Vector3 else Vector3.ZERO
 	var before_ids := {}
+	var pre_face_counts := {}
+	if was_push and root.get("face_selection") is Dictionary and root.has_method("find_brush_by_id"):
+		for fkey in root.face_selection:
+			var fb = root.find_brush_by_id(str(fkey))
+			if fb != null and "faces" in fb:
+				pre_face_counts[str(fkey)] = fb.faces.size()
 	if not was_push and root.has_method("get_all_draft_brushes"):
 		for b in root.get_all_draft_brushes():
 			if b != null and "brush_id" in b:
 				before_ids[str(b.brush_id)] = true
 	plugin.numeric_buffer = ""
 	HFPluginPointerTools.finish_extrude(plugin, root)
-	if not was_push and root.has_method("get_all_draft_brushes") and plugin.has_method("_apply_face_selection"):
+	if was_push and not pre_face_counts.is_empty() and root.has_method("find_brush_by_id"):
+		var renumbered := false
+		for fkey in pre_face_counts:
+			var fb = root.find_brush_by_id(str(fkey))
+			if fb == null or not ("faces" in fb) or fb.faces.size() != int(pre_face_counts[fkey]):
+				renumbered = true
+				break
+		if renumbered and root.has_method("clear_face_selection"):
+			root.clear_face_selection()
+	if plugin.has_method("update_overlays"):
+		plugin.update_overlays()
+	if was_recess:
+		if root.has_method("clear_face_selection"):
+			root.clear_face_selection()
+		if root.has_method("get_all_draft_brushes") and plugin.has_method("_apply_face_selection"):
+			var expected_plane := origin_center + target_normal * extrude_height
+			var best_brush = null
+			var best_fi := -1
+			var best_dist := 0.25
+			for b in root.get_all_draft_brushes():
+				if b == null or not ("brush_id" in b) or before_ids.has(str(b.brush_id)):
+					continue
+				if not ("faces" in b):
+					continue
+				for fi in range(b.faces.size()):
+					var f = b.faces[fi]
+					if f == null:
+						continue
+					f.ensure_geometry()
+					var fn: Vector3 = f.normal_through(b.global_transform.basis)
+					if fn.dot(target_normal) <= 0.85:
+						continue
+					var fc := Vector3.ZERO
+					for v in f.local_verts:
+						fc += b.global_transform * v
+					if not f.local_verts.is_empty():
+						fc /= float(f.local_verts.size())
+					var d := absf((fc - expected_plane).dot(target_normal))
+					if d < best_dist:
+						best_dist = d
+						best_brush = b
+						best_fi = fi
+			if best_brush != null and best_fi >= 0:
+				plugin._apply_face_selection(root, {str(best_brush.brush_id): [best_fi]})
+	elif not was_push and root.has_method("get_all_draft_brushes") and plugin.has_method("_apply_face_selection"):
 		var made_brush = null
 		for b in root.get_all_draft_brushes():
 			if b != null and "brush_id" in b and not before_ids.has(str(b.brush_id)):
@@ -686,7 +845,12 @@ static func sync_dot_grid_context(
 	var modal_extrude_active: bool = (
 		modal_et != null and modal_et.get("active") == true and modal_et.get("modal_active") == true
 	)
-	var inset_active: bool = plugin.has_method("is_inset_tool_active") and bool(plugin.is_inset_tool_active())
+	var inset_active: bool = (
+		(plugin.has_method("is_inset_tool_active") and bool(plugin.is_inset_tool_active()))
+		or (plugin.has_method("is_loop_cut_tool_active") and bool(plugin.is_loop_cut_tool_active()))
+		or (plugin.has_method("is_bevel_tool_active") and bool(plugin.is_bevel_tool_active()))
+		or (plugin.has_method("is_knife_tool_active") and bool(plugin.is_knife_tool_active()))
+	)
 	var blend_tool = plugin.get("_blend_paint_tool")
 	var blend_paint_active: bool = blend_tool != null and blend_tool.get("active") == true
 	var is_draw_tool: bool = (

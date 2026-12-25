@@ -45,6 +45,8 @@ static func write(overrides: Dictionary = {}) -> bool:
 	var out := {"stamp": Time.get_unix_time_from_system()}
 	if overrides.get("show_start_hint") == true:
 		out["show_start_hint"] = true
+	if overrides.get("geo_rebaked") == true:
+		out["geo_rebaked"] = true
 	if overrides.get("spawn_position") is Vector3:
 		var p: Vector3 = overrides["spawn_position"]
 		out["spawn_position"] = [p.x, p.y, p.z]
@@ -86,6 +88,8 @@ static func consume() -> Dictionary:
 	var request := {"stamp": stamp}
 	if raw.get("show_start_hint") == true:
 		request["show_start_hint"] = true
+	if raw.get("geo_rebaked") == true:
+		request["geo_rebaked"] = true
 	var p: Variant = raw.get("spawn_position")
 	if p is Array and (p as Array).size() == 3:
 		request["spawn_position"] = Vector3(float(p[0]), float(p[1]), float(p[2]))
