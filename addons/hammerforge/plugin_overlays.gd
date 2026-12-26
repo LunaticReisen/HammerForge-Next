@@ -6,6 +6,7 @@ extends RefCounted
 const HFTranslationType = preload("hf_translation.gd")
 const HFViewportDropTarget = preload("ui/hf_viewport_drop_target.gd")
 const HFOverlayColors = preload("hf_overlay_colors.gd")
+const HFEditorTheme = preload("ui/hf_editor_theme.gd")
 
 const QUICK_PROP_GRID_SNAP := 0
 const QUICK_PROP_BRUSH_SIZE := 1
@@ -265,6 +266,35 @@ static func _rehome_viewport_overlay(control: Control, host: Control) -> void:
 ## The minimum size an overlay was last anchored against, so a change in it can
 ## be noticed without polling every anchor every frame.
 const OVERLAY_PLACED_SIZE_META := &"hf_overlay_placed_size"
+const HUD_SCALE_META := &"hf_applied_hud_scale"
+
+
+## Compute and distribute the unified 3D viewport HUD scale factor across all
+## floating overlays when editor scale, viewport size, or user prefs change.
+static func refresh_hud_scale(plugin: Object, force: bool = false) -> void:
+	if plugin == null:
+		return
+	var host = plugin._viewport_overlay_host
+	var host_ctrl: Control = host as Control if (host is Control and is_instance_valid(host)) else null
+	var prefs = plugin.get("_user_prefs")
+	var scale := HFEditorTheme.get_hud_scale(host_ctrl, prefs)
+	var meta_target: Object = host_ctrl if host_ctrl != null else plugin
+	var prev := float(meta_target.get_meta(HUD_SCALE_META, -1.0)) if meta_target.has_meta(HUD_SCALE_META) else -1.0
+	if not force and prev > 0.0 and absf(scale - prev) <= 0.015:
+		return
+	meta_target.set_meta(HUD_SCALE_META, scale)
+	for property in VIEWPORT_OVERLAY_PROPERTIES:
+		var control = plugin.get(property)
+		if control is Control and is_instance_valid(control):
+			if control.has_method("apply_hud_scale"):
+				control.call("apply_hud_scale", scale)
+			if control.has_meta(OVERLAY_PLACED_SIZE_META):
+				control.remove_meta(OVERLAY_PLACED_SIZE_META)
+			if host_ctrl != null and control.get_parent() == host_ctrl and VIEWPORT_OVERLAY_ANCHORS.has(property):
+				_anchor_overlay(control, VIEWPORT_OVERLAY_ANCHORS[property])
+	if host_ctrl != null:
+		_avoid_bottom_corner_overlap(plugin, host_ctrl)
+		_lift_toast_above_toolbar(plugin, host_ctrl)
 
 
 ## Anchor an overlay inside the viewport. Anything not named in the table places
@@ -297,6 +327,7 @@ static func refresh_viewport_overlay_placement(plugin: Object) -> void:
 	var host = plugin._viewport_overlay_host
 	if host == null or not is_instance_valid(host):
 		return
+	refresh_hud_scale(plugin, false)
 	for property in VIEWPORT_OVERLAY_ANCHORS:
 		var control = plugin.get(property)
 		if not (control is Control) or not is_instance_valid(control):
@@ -327,10 +358,11 @@ static func _lift_toast_above_toolbar(plugin: Object, host: Control) -> void:
 	var ctx = plugin.get("_context_toolbar")
 	if ctx is Control and is_instance_valid(ctx) and ctx.has_method("set_viewport_width"):
 		ctx.call("set_viewport_width", host.size.x)
-	var target_bottom := 14.0
+	var ed_scale := HFEditorTheme.get_editor_scale()
+	var target_bottom := 14.0 * ed_scale
 	if ctx is Control and is_instance_valid(ctx) and ctx.visible and ctx.get_parent() == host:
 		var ctx_h := maxf(ctx.size.y, ctx.get_combined_minimum_size().y)
-		target_bottom = maxf(58.0, ctx_h + 22.0)
+		target_bottom = maxf(58.0 * ed_scale, ctx_h + 10.0 * ed_scale)
 	var toast = plugin.get("_viewport_toast")
 	if toast is Control and is_instance_valid(toast) and toast.get_parent() == host:
 		if absf(toast.offset_bottom + target_bottom) > 0.5:
@@ -357,14 +389,15 @@ static func _avoid_bottom_corner_overlap(plugin: Object, host: Control) -> void:
 	var host_w := host.size.x
 	if host_w <= 10.0:
 		return
-	var ctx_w := _overlay_width(ctx, 14.0)
+	var ed_scale := HFEditorTheme.get_editor_scale()
+	var ctx_w := _overlay_width(ctx, 14.0 * ed_scale)
 	var corner_w := maxf(corner.size.x, corner.get_combined_minimum_size().x)
-	var corner_left := host_w - 12.0 - corner_w
+	var corner_left := host_w - 12.0 * ed_scale - corner_w
 	var ctx_right := (host_w + ctx_w) * 0.5
 	var half := ctx_w * 0.5
-	if ctx_right > corner_left - 8.0:
-		var shift := ctx_right - (corner_left - 8.0)
-		var max_left_shift := maxf(0.0, (host_w - ctx_w) * 0.5 - 12.0)
+	if ctx_right > corner_left - 8.0 * ed_scale:
+		var shift := ctx_right - (corner_left - 8.0 * ed_scale)
+		var max_left_shift := maxf(0.0, (host_w - ctx_w) * 0.5 - 12.0 * ed_scale)
 		shift = minf(shift, max_left_shift)
 		if shift > 0.0:
 			ctx.offset_left = -half - shift
@@ -388,10 +421,13 @@ static func _avoid_bottom_corner_overlap(plugin: Object, host: Control) -> void:
 ## baking that in held the panel at 188px with one row of buttons at the top of
 ## it until the next draw-over (#1327). Left to the minimum, the panel follows
 ## its rows as soon as they are laid out at the new width.
-static func _anchor_overlay(control: Control, placement: Array) -> void:
+static func _anchor_overlay(
+	control: Control, placement: Array, editor_scale_override: float = -1.0
+) -> void:
+	var ed_scale := editor_scale_override if editor_scale_override > 0.0 else HFEditorTheme.get_editor_scale()
 	var raw_margin: Variant = placement[1]
-	var margin_x := (raw_margin as Vector2).x if raw_margin is Vector2 else float(raw_margin)
-	var margin_y := (raw_margin as Vector2).y if raw_margin is Vector2 else float(raw_margin)
+	var margin_x := ((raw_margin as Vector2).x if raw_margin is Vector2 else float(raw_margin)) * ed_scale
+	var margin_y := ((raw_margin as Vector2).y if raw_margin is Vector2 else float(raw_margin)) * ed_scale
 	var width := _overlay_width(control, margin_x)
 	var half := width * 0.5
 	match str(placement[0]):

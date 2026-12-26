@@ -1966,6 +1966,12 @@ func _on_console_action(action_id: String) -> void:
 func _on_console_pref_changed(label: String, _value: Variant) -> void:
 	if label == "X-Ray rendering mode" or label == "X-Ray opacity":
 		_sync_viewport_shading_prefs()
+	elif label == "3D Viewport HUD Scale" or label == "Auto-fit HUD to 3D viewport size":
+		HFPluginOverlays.refresh_hud_scale(self, true)
+	elif label == "Classic pixel-based height drag":
+		var root = active_root if active_root and is_instance_valid(active_root) else _get_level_root()
+		if root != null:
+			root.set("height_drag_legacy_pixel_mode", bool(_user_prefs.get_pref("height_drag_legacy_pixel_mode", false)))
 
 
 func _save_external_data() -> void:

@@ -162,6 +162,11 @@ const GROUPS := [
 				"Free-dragging vertices or edges slides on the horizontal XZ plane by default; hold Shift while dragging to move vertically along Y. Explicit X/Y/Z axis locks always override this."
 			},
 			{
+				"pref": "height_drag_legacy_pixel_mode",
+				"label": "Classic pixel-based height drag",
+				"help": "Use vertical mouse pixel movement (32 px/m) instead of 3D ray height projection during Draw Step 2."
+			},
+			{
 				"kind": "number",
 				"pref": "grid_snap_slider_step",
 				"min": 0.01,
@@ -221,6 +226,20 @@ const GROUPS := [
 				"dock": "show_hud",
 				"label": "Shortcut HUD",
 				"help": "The key reminders overlaid on the 3D viewport."
+			},
+			{
+				"kind": "scale_slider",
+				"pref": "viewport_hud_scale",
+				"min": 0.75,
+				"max": 1.5,
+				"step": 0.05,
+				"label": "3D Viewport HUD Scale",
+				"help": "Scale floating 3D viewport HUD bars (75%–150%). Respects Godot's editor scale automatically; click Auto to reset to 100%."
+			},
+			{
+				"pref": "viewport_hud_auto_scale",
+				"label": "Auto-fit HUD to 3D viewport size",
+				"help": "Subtly adjusts floating HUD size when the 3D viewport shrinks or expands (e.g. split viewports) without changing your saved scale slider."
 			},
 			{
 				"pref": "size_at_cursor",
@@ -324,7 +343,8 @@ var _base_control: Control = null
 
 var _search: LineEdit = null
 var _descriptions: CheckButton = null
-var _columns: HFlowContainer = null
+var _scroll: ScrollContainer = null
+var _columns: GridContainer = null
 var _status: Label = null
 var _rows: Array = []  # {spec, control, container, haystack, kind}
 var _group_boxes: Array = []  # {title, node, rows}
@@ -379,10 +399,13 @@ func _build() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(scroll)
+	_scroll = scroll
+	_scroll.resized.connect(_update_column_count)
 
-	# A bottom panel is wide and short, so the groups flow into columns and use
-	# the width instead of forcing a long scroll down a single narrow list.
-	_columns = HFlowContainer.new()
+	# A bottom panel is wide and short, so the groups flow into responsive
+	# columns that expand to fill the available width without clipping labels.
+	_columns = GridContainer.new()
+	_columns.columns = 2
 	_columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_columns.add_theme_constant_override("h_separation", 12)
 	_columns.add_theme_constant_override("v_separation", 12)
@@ -391,11 +414,26 @@ func _build() -> void:
 	for group in GROUPS:
 		_build_group(group)
 	_on_descriptions_toggled(false)
+	call_deferred("_update_column_count")
+
+
+func _update_column_count() -> void:
+	if _scroll == null or _columns == null:
+		return
+	var ed := HFEditorTheme.get_editor_scale()
+	var min_col_w := roundi(320.0 * ed)
+	var avail := _scroll.size.x
+	var cols := 2 if avail <= 10.0 else clampi(int(floor((avail + 12.0) / float(min_col_w + 12))), 1, 4)
+	if _columns.columns != cols:
+		_columns.columns = cols
 
 
 func _build_group(group: Dictionary) -> void:
 	var box := PanelContainer.new()
-	box.custom_minimum_size.x = 250
+	var ed := HFEditorTheme.get_editor_scale()
+	box.custom_minimum_size.x = roundi(300.0 * ed)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	box.clip_contents = true
 	_columns.add_child(box)
 
@@ -431,6 +469,8 @@ func _build_group(group: Dictionary) -> void:
 			group_rows.append(_build_action(column, spec))
 		elif rkind == "number":
 			group_rows.append(_build_number(column, spec))
+		elif rkind == "scale_slider":
+			group_rows.append(_build_scale_slider(column, spec))
 		elif rkind == "text":
 			group_rows.append(_build_text(column, spec))
 		else:
@@ -453,8 +493,8 @@ func _build_option(parent: VBoxContainer, spec: Dictionary) -> Dictionary:
 	var label := Label.new()
 	label.text = str(spec["label"])
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.clip_text = true
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.clip_text = false
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(label)
 
 	var opt := HFUIFactoryType.fit_option(OptionButton.new())
@@ -543,7 +583,8 @@ func _build_toggle(parent: VBoxContainer, spec: Dictionary) -> Dictionary:
 	toggle.text = str(spec["label"])
 	toggle.tooltip_text = str(spec["help"])
 	toggle.focus_mode = Control.FOCUS_NONE
-	toggle.clip_text = true
+	toggle.clip_text = false
+	toggle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	toggle.toggled.connect(_on_toggled.bind(spec))
 	holder.add_child(toggle)
@@ -577,8 +618,8 @@ func _build_number(parent: VBoxContainer, spec: Dictionary) -> Dictionary:
 	var label := Label.new()
 	label.text = str(spec["label"])
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.clip_text = true
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.clip_text = false
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(label)
 
 	var spin := HFUIFactoryType.make_editor_spin(
@@ -608,6 +649,71 @@ func _build_number(parent: VBoxContainer, spec: Dictionary) -> Dictionary:
 	return entry
 
 
+func _build_scale_slider(parent: VBoxContainer, spec: Dictionary) -> Dictionary:
+	var holder := VBoxContainer.new()
+	holder.add_theme_constant_override("separation", 2)
+	parent.add_child(holder)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	holder.add_child(row)
+
+	var label := Label.new()
+	label.text = str(spec["label"])
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.clip_text = false
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.add_child(label)
+
+	var value_lbl := Label.new()
+	value_lbl.custom_minimum_size.x = 38
+	value_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value_lbl.text = "100%"
+	row.add_child(value_lbl)
+
+	var reset_btn := Button.new()
+	reset_btn.text = "Auto"
+	reset_btn.tooltip_text = "Scale floating 3D viewport HUD bars (75%–150%). Respects Godot's editor scale automatically; click Auto to reset to 100%."
+	reset_btn.focus_mode = Control.FOCUS_NONE
+	row.add_child(reset_btn)
+
+	var slider := HSlider.new()
+	slider.min_value = float(spec["min"])
+	slider.max_value = float(spec["max"])
+	slider.step = float(spec["step"])
+	slider.value = 1.0
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.tooltip_text = str(spec["help"])
+	slider.value_changed.connect(func(v: float):
+		value_lbl.text = "%d%%" % roundi(v * 100.0)
+		_on_number_changed(v, spec)
+	)
+	holder.add_child(slider)
+
+	reset_btn.pressed.connect(func():
+		slider.value = 1.0
+	)
+
+	var caption := Label.new()
+	caption.text = str(spec["help"])
+	caption.add_theme_font_size_override("font_size", 10)
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	holder.add_child(caption)
+
+	var entry := {
+		"spec": spec,
+		"control": slider,
+		"value_label": value_lbl,
+		"reset_btn": reset_btn,
+		"container": holder,
+		"caption": caption,
+		"kind": "scale_slider",
+		"haystack": ("%s %s" % [spec["label"], spec["help"]]).to_lower(),
+	}
+	_rows.append(entry)
+	return entry
+
+
 func _build_text(parent: VBoxContainer, spec: Dictionary) -> Dictionary:
 	var holder := VBoxContainer.new()
 	holder.add_theme_constant_override("separation", 0)
@@ -619,8 +725,8 @@ func _build_text(parent: VBoxContainer, spec: Dictionary) -> Dictionary:
 	var label := Label.new()
 	label.text = str(spec["label"])
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.clip_text = true
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.clip_text = false
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(label)
 
 	var edit := LineEdit.new()
@@ -735,6 +841,18 @@ func refresh() -> void:
 		if entry["kind"] == "toggle":
 			control.disabled = not usable
 			control.set_pressed_no_signal(bool(value) if usable else false)
+		elif entry["kind"] == "scale_slider":
+			var sl := control as HSlider
+			if sl:
+				sl.editable = usable
+				var sv := float(value) if usable else 1.0
+				sl.set_value_no_signal(sv)
+				var vlbl: Label = entry.get("value_label") as Label
+				if vlbl:
+					vlbl.text = "%d%%" % roundi(sv * 100.0)
+			var rbtn: Button = entry.get("reset_btn") as Button
+			if rbtn:
+				rbtn.disabled = not usable
 		elif entry["kind"] == "text":
 			var le := control as LineEdit
 			if le:
@@ -883,6 +1001,8 @@ func _write(spec: Dictionary, value) -> void:
 			root.set("new_brush_default_nodraw", bool(value))
 		if pref_key == "new_brush_fallback_grid" and root != null:
 			root.set("new_brush_fallback_grid", bool(value))
+		if pref_key == "height_drag_legacy_pixel_mode" and root != null:
+			root.set("height_drag_legacy_pixel_mode", bool(value))
 
 
 func _dock_control(spec: Dictionary):

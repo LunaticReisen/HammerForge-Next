@@ -8,13 +8,19 @@ extends PanelContainer
 const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
 const HFEditorThemeType = preload("res://addons/hammerforge/ui/hf_editor_theme.gd")
 
-const PANEL_WIDTH := 158.0
+const PANEL_WIDTH := 168.0
 
 var _keymap = null
 var _user_prefs = null
 var _drag_snap := ""
 var _last_mode_key := ""
+var _last_ctx: Dictionary = {}
+var _hud_scale := 1.0
 
+var _margin: MarginContainer = null
+var _root_box: VBoxContainer = null
+var _header: HBoxContainer = null
+var _dot_wrap: PanelContainer = null
 var _dot: ColorRect = null
 var _title_label: Label = null
 var _toggle_hint_lbl: Label = null
@@ -39,6 +45,7 @@ func _init() -> void:
 
 func _build_ui() -> void:
 	var margin := MarginContainer.new()
+	_margin = margin
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_theme_constant_override("margin_left", 8)
 	margin.add_theme_constant_override("margin_right", 8)
@@ -47,16 +54,19 @@ func _build_ui() -> void:
 	add_child(margin)
 
 	var root_box := VBoxContainer.new()
+	_root_box = root_box
 	root_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_box.add_theme_constant_override("separation", 4)
 	margin.add_child(root_box)
 
 	var header := HBoxContainer.new()
+	_header = header
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_theme_constant_override("separation", 5)
 	root_box.add_child(header)
 
 	var dot_wrap := PanelContainer.new()
+	_dot_wrap = dot_wrap
 	dot_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dot_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var dot_sb := StyleBoxFlat.new()
@@ -164,6 +174,46 @@ func apply_theme(base_control: Control = null) -> void:
 
 func refresh_translations() -> void:
 	_last_mode_key = ""
+
+
+func apply_hud_scale(scale: float) -> void:
+	var s := clampf(scale, 0.5, 3.0)
+	if absf(s - _hud_scale) <= 0.005:
+		return
+	_hud_scale = s
+	custom_minimum_size = Vector2(roundi(PANEL_WIDTH * s), 0.0)
+	if _margin:
+		var mx := maxi(5, roundi(8.0 * s))
+		var my := maxi(4, roundi(6.0 * s))
+		_margin.add_theme_constant_override("margin_left", mx)
+		_margin.add_theme_constant_override("margin_right", mx)
+		_margin.add_theme_constant_override("margin_top", my)
+		_margin.add_theme_constant_override("margin_bottom", my)
+	if _root_box:
+		_root_box.add_theme_constant_override("separation", maxi(2, roundi(4.0 * s)))
+	if _header:
+		_header.add_theme_constant_override("separation", maxi(3, roundi(5.0 * s)))
+	if _dot_wrap:
+		var ds := maxi(5, roundi(6.0 * s))
+		_dot_wrap.custom_minimum_size = Vector2(ds, ds)
+	if _rows_box:
+		_rows_box.add_theme_constant_override("separation", maxi(1, roundi(2.0 * s)))
+	var title_fs := maxi(9, roundi(11.0 * s))
+	var hint_fs := maxi(8, roundi(10.0 * s))
+	if _title_label:
+		_title_label.add_theme_font_size_override("font_size", title_fs)
+	if _toggle_hint_lbl:
+		_toggle_hint_lbl.add_theme_font_size_override("font_size", hint_fs)
+	if _snap_label:
+		_snap_label.add_theme_font_size_override("font_size", title_fs)
+	if _keycap_sb:
+		var cx := maxi(3, roundi(4.0 * s))
+		_keycap_sb.content_margin_left = cx
+		_keycap_sb.content_margin_right = cx
+	_last_mode_key = ""
+	if not _last_ctx.is_empty():
+		update_context(_last_ctx)
+	update_minimum_size()
 
 
 func set_keymap(keymap) -> void:
@@ -291,6 +341,7 @@ static func shortcuts_for_mode(mode_key: String) -> Array:
 
 
 func update_context(ctx: Dictionary) -> void:
+	_last_ctx = ctx
 	_drag_snap = str(ctx.get("drag_snap", ""))
 	if _snap_label:
 		_snap_label.text = HFTranslationType.t(_drag_snap) if _drag_snap != "" else ""
@@ -344,7 +395,7 @@ func update_context(ctx: Dictionary) -> void:
 	for pair in pairs:
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 6)
+		row.add_theme_constant_override("separation", maxi(4, roundi(6.0 * _hud_scale)))
 		var key_str := str(pair[0])
 		if key_str != "":
 			var cap_panel := PanelContainer.new()
@@ -353,7 +404,7 @@ func update_context(ctx: Dictionary) -> void:
 			var cap_lbl := Label.new()
 			cap_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			cap_lbl.text = key_str
-			cap_lbl.add_theme_font_size_override("font_size", 10)
+			cap_lbl.add_theme_font_size_override("font_size", maxi(9, roundi(11.0 * _hud_scale)))
 			cap_lbl.add_theme_color_override("font_color", dot_color)
 			if _mono_font:
 				cap_lbl.add_theme_font_override("font", _mono_font)
@@ -364,7 +415,7 @@ func update_context(ctx: Dictionary) -> void:
 		desc_lbl.text = HFTranslationType.t(str(pair[1]))
 		desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		desc_lbl.add_theme_font_size_override("font_size", 10)
+		desc_lbl.add_theme_font_size_override("font_size", maxi(9, roundi(11.0 * _hud_scale)))
 		desc_lbl.add_theme_color_override("font_color", _muted_color)
 		if _mono_font:
 			desc_lbl.add_theme_font_override("font", _mono_font)

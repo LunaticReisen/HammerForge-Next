@@ -601,3 +601,43 @@ static func style_split_container(split: SplitContainer, base_control: Control =
 			area.set_meta("hf_split_hover_wired", true)
 			area.mouse_entered.connect(func(): _apply_split_grabber_icons(split, true))
 			area.mouse_exited.connect(func(): _apply_split_grabber_icons(split, false))
+
+
+## Godot's current editor UI scale factor (1.0 outside the editor).
+static func get_editor_scale() -> float:
+	if Engine.is_editor_hint():
+		return maxf(0.5, EditorInterface.get_editor_scale())
+	return 1.0
+
+
+## Subtle viewport-size multiplier derived from logical viewport dimensions
+## (normalized against 1280x720) so floating HUD overlays adapt cleanly when
+## docks are widened or viewports are split without mutating the user's saved scale.
+static func compute_viewport_auto_scale(viewport_size: Vector2, editor_scale: float = 1.0) -> float:
+	if viewport_size.x <= 10.0 or viewport_size.y <= 10.0:
+		return 1.0
+	var ed := maxf(0.5, editor_scale)
+	var lw := viewport_size.x / ed
+	var lh := viewport_size.y / ed
+	var ratio := minf(lw / 1280.0, lh / 720.0)
+	return clampf(lerpf(1.0, ratio, 0.45), 0.82, 1.15)
+
+
+## Effective 3D viewport HUD scale:
+##   editor_scale * viewport_auto_factor * user_hud_scale
+## Never writes back to `prefs`.
+static func get_hud_scale(
+	host: Control = null, prefs = null, editor_scale_override: float = -1.0
+) -> float:
+	var ed := editor_scale_override if editor_scale_override > 0.0 else get_editor_scale()
+	var user_scale := 1.0
+	var auto_on := true
+	if prefs != null and prefs.has_method("get_pref"):
+		user_scale = clampf(float(prefs.get_pref("viewport_hud_scale", 1.0)), 0.75, 1.5)
+		auto_on = bool(prefs.get_pref("viewport_hud_auto_scale", true))
+	var auto_factor := (
+		compute_viewport_auto_scale(host.size, ed)
+		if (auto_on and host != null and is_instance_valid(host))
+		else 1.0
+	)
+	return ed * auto_factor * user_scale

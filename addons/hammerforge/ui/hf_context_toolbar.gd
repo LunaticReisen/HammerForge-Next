@@ -117,6 +117,7 @@ var _blend_ch_swatches: Array[TextureRect] = []
 var _blend_ch_dots: Array[Control] = []
 var _blend_inline_icons: Array[TextureRect] = []
 var _compact_density := false
+var _hud_scale := 1.0
 const BLEND_CH_COLORS: Array[Color] = [
 	Color(0.61, 0.64, 0.69, 1.0),  # Base
 	Color(0.94, 0.27, 0.27, 1.0),  # R
@@ -1145,11 +1146,19 @@ func set_viewport_width(width: float) -> void:
 	if absf(width - _last_viewport_width) < 1.0:
 		return
 	_last_viewport_width = width
-	var ui_scale := EditorInterface.get_editor_scale() if Engine.is_editor_hint() else 1.0
+	var ui_scale := HFEditorTheme.get_editor_scale()
 	var next_compact := width > 0.0 and (width < 980.0 * maxf(1.0, ui_scale) or ui_scale >= 1.35)
 	if next_compact == _compact_density:
 		return
 	_compact_density = next_compact
+	_apply_density_layout()
+
+
+func apply_hud_scale(scale: float) -> void:
+	var s := clampf(scale, 0.5, 3.0)
+	if absf(s - _hud_scale) <= 0.005:
+		return
+	_hud_scale = s
 	_apply_density_layout()
 
 
@@ -1158,15 +1167,23 @@ func is_compact_density() -> bool:
 
 
 func _apply_density_layout() -> void:
+	var s := _hud_scale
 	if _island_margin:
-		var h := 4 if _compact_density else 6
-		var v := 3 if _compact_density else 4
+		var h := maxi(3, roundi((4.0 if _compact_density else 6.0) * s))
+		var v := maxi(2, roundi((3.0 if _compact_density else 4.0) * s))
 		_island_margin.add_theme_constant_override("margin_left", h)
 		_island_margin.add_theme_constant_override("margin_right", h)
 		_island_margin.add_theme_constant_override("margin_top", v)
 		_island_margin.add_theme_constant_override("margin_bottom", v)
 	if _content:
-		_content.add_theme_constant_override("separation", 2 if _compact_density else 4)
+		_content.add_theme_constant_override("separation", maxi(2, roundi((2.0 if _compact_density else 4.0) * s)))
+	var fs := maxi(9, roundi(12.0 * s))
+	var icon_max := maxi(10, roundi(15.0 * s))
+	var bh := maxi(20, roundi(26.0 * s))
+	if _mode_chip and is_instance_valid(_mode_chip):
+		_mode_chip.add_theme_font_size_override("font_size", fs)
+		_mode_chip.add_theme_constant_override("icon_max_width", icon_max)
+		_mode_chip.custom_minimum_size.y = bh
 	for sec in _sections.values():
 		_apply_density_recursive(sec)
 	_sync_blend_density_visibility()
@@ -1188,6 +1205,9 @@ func _sync_blend_density_visibility() -> void:
 
 
 func _apply_density_recursive(node: Node) -> void:
+	var fs := maxi(9, roundi(12.0 * _hud_scale))
+	var icon_max := maxi(10, roundi(15.0 * _hud_scale))
+	var bh := maxi(20, roundi(26.0 * _hud_scale))
 	for child in node.get_children():
 		if child is Button:
 			var btn := child as Button
@@ -1195,6 +1215,11 @@ func _apply_density_recursive(node: Node) -> void:
 				var full_t := str(btn.get_meta("hf_full_text", ""))
 				btn.text = "" if _compact_density else full_t
 				btn.remove_meta("hf_hud_style_key")
+			btn.add_theme_font_size_override("font_size", fs)
+			btn.add_theme_constant_override("icon_max_width", icon_max)
+			btn.custom_minimum_size.y = bh
+		elif child is Label:
+			(child as Label).add_theme_font_size_override("font_size", fs)
 		elif child is Container:
 			_apply_density_recursive(child)
 

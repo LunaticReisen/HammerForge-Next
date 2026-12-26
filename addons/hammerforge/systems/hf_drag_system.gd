@@ -159,6 +159,7 @@ func update_drag(camera: Camera3D, mouse_pos: Vector2) -> void:
 	elif input_state.is_drag_height():
 		if not input_state.has_numeric_override() and not (input_state.drag_operation == CSGShape3D.OPERATION_SUBTRACTION and input_state.drag_cut_through):
 			input_state.drag_height = _height_from_mouse(
+				camera,
 				mouse_pos,
 				input_state.height_stage_start_mouse,
 				input_state.height_stage_start_height
@@ -1283,11 +1284,62 @@ func _update_lock_state(origin: Vector3, current: Vector3) -> void:
 # ---------------------------------------------------------------------------
 
 
+## Intersect a mouse ray with a camera-facing plane containing `axis_dir` at
+## `anchor_world`, returning the signed distance along `axis_dir`.
+## Returns `{"ok": false}` when the camera looks nearly straight down the axis
+## so the caller can fall back cleanly to damped pixel drag.
+func _ray_height_along_axis(
+	camera: Camera3D, mouse_pos: Vector2, anchor_world: Vector3, axis_dir: Vector3
+) -> Dictionary:
+	if camera == null or axis_dir.length_squared() < 1e-6:
+		return {"ok": false}
+	var n := axis_dir.normalized()
+	var cam_fwd := -camera.global_transform.basis.z.normalized()
+	if absf(cam_fwd.dot(n)) > 0.92:
+		return {"ok": false}
+	var side := n.cross(cam_fwd)
+	if side.length_squared() < 1e-6:
+		return {"ok": false}
+	var plane_n := side.cross(n).normalized()
+	var plane := Plane(plane_n, anchor_world)
+	var ray_orig := camera.project_ray_origin(mouse_pos)
+	var ray_dir := camera.project_ray_normal(mouse_pos)
+	var hit: Variant = plane.intersects_ray(ray_orig, ray_dir)
+	if hit == null or not (hit is Vector3):
+		return {"ok": false}
+	var hit_pt := hit as Vector3
+	if hit_pt.distance_to(anchor_world) > 4096.0:
+		return {"ok": false}
+	return {"ok": true, "height": (hit_pt - anchor_world).dot(n)}
+
+
 ## The height the cursor asks for, in whole grid steps while the drag's grid is
 ## on; supports negative heights for pulling into a face/below the plane.
-func _height_from_mouse(current: Vector2, start: Vector2, start_height: float) -> float:
-	var delta = current.y - start.y
-	var raw_height = start_height + (-delta / max(1.0, root.height_pixels_per_unit))
+## Uses 3D ray projection along the extrusion axis by default so height tracks
+## the cursor regardless of mouse DPI; falls back to damped vertical pixel drag
+## when legacy pixel mode is enabled or the camera looks nearly down the axis.
+func _height_from_mouse(
+	camera: Camera3D, current: Vector2, start: Vector2, start_height: float
+) -> float:
+	var raw_height := start_height
+	var legacy_pixel := bool(root.get("height_drag_legacy_pixel_mode"))
+	var used_ray := false
+	if not legacy_pixel and camera != null:
+		var n_dir := Vector3.UP
+		var anchor_world := Vector3(input_state.drag_end.x, input_state.drag_origin.y, input_state.drag_end.z)
+		if input_state.drag_on_face:
+			n_dir = input_state.drag_frame.basis.y.normalized()
+			anchor_world = input_state.drag_frame * Vector3(input_state.drag_end.x, 0.0, input_state.drag_end.z)
+		var start_res := _ray_height_along_axis(camera, start, anchor_world, n_dir)
+		var cur_res := _ray_height_along_axis(camera, current, anchor_world, n_dir)
+		if bool(start_res.get("ok", false)) and bool(cur_res.get("ok", false)):
+			raw_height = start_height + (float(cur_res["height"]) - float(start_res["height"]))
+			used_ray = true
+	if not used_ray:
+		var ed_scale := EditorInterface.get_editor_scale() if Engine.is_editor_hint() else 1.0
+		var ppu := maxf(1.0, float(root.height_pixels_per_unit) * ed_scale)
+		var delta := current.y - start.y
+		raw_height = start_height + (-delta / ppu)
 	var step: float = root.drag_grid_step()
 	var min_h: float = maxf(0.1, step) if step > 0.0 else 0.1
 	if step > 0.0:

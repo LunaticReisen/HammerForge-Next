@@ -11864,3 +11864,21 @@ msgstr "这些笔刷的位置已不一致。点击更新会在原位置重建—
 
 msgid "{count} piece(s) edited by hand. Update will rebuild over them — Detach to keep them."
 msgstr "已有 {count} 块笔刷被手动编辑，更新将覆盖这些改动——如需保留请先分离。"
+
+msgid "3D Viewport HUD Scale"
+msgstr "3D 视口悬浮 UI 缩放"
+
+msgid "Scale floating 3D viewport HUD bars (75%–150%). Respects Godot's editor scale automatically; click Auto to reset to 100%."
+msgstr "缩放 3D 视口内悬浮工具栏与提示卡（75%–150%）。默认自动遵循 Godot 编辑器缩放；点击「自动」可一键重置回 100%。"
+
+msgid "Auto-fit HUD to 3D viewport size"
+msgstr "按 3D 视口尺寸自动微调 HUD"
+
+msgid "Subtly adjusts floating HUD size when the 3D viewport shrinks or expands (e.g. split viewports) without changing your saved scale slider."
+msgstr "当 3D 视口变窄或放大（例如分屏或拖拽侧栏）时动态微调悬浮 HUD 尺寸，不影响偏好设置里保存的缩放滑条数值。"
+
+msgid "Classic pixel-based height drag"
+msgstr "传统像素差拉高度（回退）"
+
+msgid "Use vertical mouse pixel movement (32 px/m) instead of 3D ray height projection during Draw Step 2."
+msgstr "绘制第二步拉高度时改用纵向鼠标像素差（32 像素/米），替代默认的 3D 射线跟随高度。"

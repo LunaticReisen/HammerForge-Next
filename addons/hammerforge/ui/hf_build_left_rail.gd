@@ -45,7 +45,9 @@ const SELECT_SUBMODES := [
 
 var _plugin: Object = null
 var _base_control: Control = null
+var _margin: MarginContainer = null
 var _vbox: VBoxContainer = null
+var _hud_scale := 1.0
 var _mode_buttons: Dictionary = {}  # mode_id -> Button
 var _shapes_sep: HSeparator = null
 var _shapes_box: VBoxContainer = null
@@ -105,6 +107,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var margin := MarginContainer.new()
+	_margin = margin
 	margin.add_theme_constant_override("margin_left", 5)
 	margin.add_theme_constant_override("margin_right", 5)
 	margin.add_theme_constant_override("margin_top", 5)
@@ -845,8 +848,9 @@ static func get_knife_icon() -> Texture2D:
 	return _make_flat_shape_icon("CUT")
 
 
-static func _make_flat_shape_icon(shape_key: String) -> Texture2D:
-	var scale := EditorInterface.get_editor_scale() if Engine.is_editor_hint() else 1.0
+static func _make_flat_shape_icon(shape_key: String, scale_override: float = -1.0) -> Texture2D:
+	var scale := scale_override if scale_override > 0.0 else (EditorInterface.get_editor_scale() if Engine.is_editor_hint() else 1.0)
+	scale = clampf(scale, 0.5, 4.0)
 	var cache_key := "%s@%.2f" % [shape_key, scale]
 	if _flat_shape_icon_cache.has(cache_key):
 		return _flat_shape_icon_cache[cache_key] as Texture2D
@@ -882,11 +886,52 @@ func _make_icon_button(icon_names: Array, tip: String, fallback: String) -> Butt
 	return btn
 
 
+func apply_hud_scale(scale: float) -> void:
+	var s := clampf(scale, 0.5, 3.0)
+	if absf(s - _hud_scale) <= 0.005:
+		return
+	_hud_scale = s
+	if _margin:
+		var m := maxi(3, roundi(5.0 * s))
+		_margin.add_theme_constant_override("margin_left", m)
+		_margin.add_theme_constant_override("margin_right", m)
+		_margin.add_theme_constant_override("margin_top", m)
+		_margin.add_theme_constant_override("margin_bottom", m)
+	var sep := maxi(2, roundi(3.0 * s))
+	if _vbox:
+		_vbox.add_theme_constant_override("separation", sep)
+	if _shapes_box:
+		_shapes_box.add_theme_constant_override("separation", sep)
+	if _submodes_box:
+		_submodes_box.add_theme_constant_override("separation", sep)
+	var bsize := Vector2(roundi(32.0 * s), roundi(32.0 * s))
+	var icon_max := roundi(ICON_MAX_WIDTH * s)
+	var all_btns: Array = []
+	all_btns.append_array(_mode_buttons.values())
+	all_btns.append_array(_shape_buttons.values())
+	all_btns.append_array(_submode_buttons.values())
+	if _struct_btn:
+		all_btns.append(_struct_btn)
+	if _more_btn:
+		all_btns.append(_more_btn)
+	for b in all_btns:
+		var btn := b as Button
+		if btn == null:
+			continue
+		btn.custom_minimum_size = bsize
+		if btn.has_meta("hf_svg_key") or _shape_buttons.values().has(btn) or _submode_buttons.values().has(btn):
+			btn.add_theme_constant_override("icon_max_width", icon_max)
+		else:
+			btn.add_theme_constant_override("icon_max_width", icon_max)
+	_refresh_button_icons()
+	update_minimum_size()
+
+
 func _refresh_button_icons() -> void:
 	for btn in _mode_buttons.values():
 		var svg_key := str(btn.get_meta("hf_svg_key", ""))
 		if svg_key != "":
-			var sicon := _make_flat_shape_icon(svg_key)
+			var sicon := _make_flat_shape_icon(svg_key, _hud_scale)
 			if sicon:
 				btn.icon = sicon
 				btn.text = ""
@@ -895,19 +940,19 @@ func _refresh_button_icons() -> void:
 	for spec in QUICK_SHAPES:
 		var sbtn: Button = _shape_buttons.get(int(spec["value"]))
 		if sbtn:
-			var icon := _make_flat_shape_icon(str(spec["key"]))
+			var icon := _make_flat_shape_icon(str(spec["key"]), _hud_scale)
 			if icon:
 				sbtn.icon = icon
 				sbtn.text = ""
 	for spec in SELECT_SUBMODES:
 		var smbtn: Button = _submode_buttons.get(str(spec["id"]))
 		if smbtn:
-			var icon := _make_flat_shape_icon(str(spec["key"]))
+			var icon := _make_flat_shape_icon(str(spec["key"]), _hud_scale)
 			if icon:
 				smbtn.icon = icon
 				smbtn.text = ""
 	if _struct_btn:
-		var st_icon := _make_flat_shape_icon("STRUCTURES")
+		var st_icon := _make_flat_shape_icon("STRUCTURES", _hud_scale)
 		if st_icon:
 			_struct_btn.icon = st_icon
 			_struct_btn.text = ""

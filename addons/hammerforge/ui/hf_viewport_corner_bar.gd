@@ -11,10 +11,12 @@ const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
 
 var _plugin: Object = null
 var _base_control: Control = null
+var _margin: MarginContainer
 var _hbox: HBoxContainer
 var _filter_btn: Button
 var _group_btn: Button
 var _shading_btn: Button
+var _hud_scale := 1.0
 
 var _backdrop: Control = null
 var _popover: PanelContainer = null
@@ -27,6 +29,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var margin := MarginContainer.new()
+	_margin = margin
 	margin.add_theme_constant_override("margin_left", 4)
 	margin.add_theme_constant_override("margin_right", 4)
 	margin.add_theme_constant_override("margin_top", 3)
@@ -121,6 +124,37 @@ func refresh_theme_colors(base_control: Control = null) -> void:
 		if _shading_btn and base.has_theme_icon("CubeMesh", "EditorIcons"):
 			_shading_btn.icon = base.get_theme_icon("CubeMesh", "EditorIcons")
 	sync_badge()
+	_apply_scale_metrics()
+
+
+func apply_hud_scale(scale: float) -> void:
+	var s := clampf(scale, 0.5, 3.0)
+	if absf(s - _hud_scale) <= 0.005:
+		return
+	_hud_scale = s
+	_apply_scale_metrics()
+	update_minimum_size()
+
+
+func _apply_scale_metrics() -> void:
+	var s := _hud_scale
+	if _margin:
+		var mx := maxi(3, roundi(4.0 * s))
+		var my := maxi(2, roundi(3.0 * s))
+		_margin.add_theme_constant_override("margin_left", mx)
+		_margin.add_theme_constant_override("margin_right", mx)
+		_margin.add_theme_constant_override("margin_top", my)
+		_margin.add_theme_constant_override("margin_bottom", my)
+	if _hbox:
+		_hbox.add_theme_constant_override("separation", maxi(2, roundi(3.0 * s)))
+	var fs := maxi(9, roundi(12.0 * s))
+	var icon_max := maxi(10, roundi(14.0 * s))
+	var bh := maxi(20, roundi(26.0 * s))
+	for btn in [_filter_btn, _group_btn, _shading_btn]:
+		if btn and is_instance_valid(btn):
+			btn.add_theme_font_size_override("font_size", fs)
+			btn.add_theme_constant_override("icon_max_width", icon_max)
+			btn.custom_minimum_size.y = bh
 
 
 func sync_badge() -> void:

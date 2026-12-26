@@ -1056,7 +1056,8 @@ func _emit_signal_by_name(signal_name: String, args: Array) -> void:
 var input_state: Variant:
 	get:
 		return drag_system.input_state if drag_system else null
-var height_pixels_per_unit := 4.0
+var height_pixels_per_unit := 32.0
+var height_drag_legacy_pixel_mode := false
 var drag_stage: int:
 	get:
 		return drag_system.input_state.get_drag_stage() if drag_system else 0
