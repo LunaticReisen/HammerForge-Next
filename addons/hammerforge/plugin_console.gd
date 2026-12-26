@@ -338,7 +338,7 @@ static func handle_action(plugin: Object, action_id: String) -> void:
 			HFPluginCrashJournalType.handle_action(plugin, action_id)
 		"report_problem":
 			HFPluginProblemReportType.open_form(plugin)
-		"update_notes", "update_skip", "update_later", "update_check_now", "update_open_releases", "update_snooze_7d", "update_snooze_30d", "update_unsnooze", "update_disable", "update_toggle_auto":
+		"update_install", "update_notes", "update_skip", "update_later", "update_check_now", "update_open_releases", "update_snooze_7d", "update_snooze_30d", "update_unsnooze", "update_disable", "update_toggle_auto":
 			HFPluginUpdateCheckType.handle_action(plugin, action_id)
 		"compare_end":
 			HFPluginCompareType.end(plugin)

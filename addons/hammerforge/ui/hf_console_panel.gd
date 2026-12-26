@@ -825,6 +825,7 @@ func _rebuild_version_menu() -> void:
 	var notice: Dictionary = update_notice()
 	var latest := str(notice.get("latest", ""))
 	if latest != "":
+		popup.add_item("%s (v%s)" % [HFTranslationType.t("Download & Install Update"), latest], 0)
 		popup.add_item("%s (v%s)" % [HFTranslationType.t("Download / Release Notes"), latest], 1)
 		popup.add_item("%s (v%s)" % [HFTranslationType.t("Skip This Version"), latest], 2)
 		popup.add_separator()
@@ -851,6 +852,8 @@ func _rebuild_version_menu() -> void:
 
 func _on_version_menu_id_pressed(id: int) -> void:
 	match id:
+		0:
+			action_requested.emit("update_install")
 		1:
 			action_requested.emit("update_notes")
 		2:

@@ -47,19 +47,41 @@ static func numbers(version: String) -> Array[int]:
 	return out
 
 
-## True when `version` carries a prerelease/alpha suffix such as "0.3.1a" or "0.3.1-rc1".
+## Extract lowercase letter hotfix suffix attached directly to the last numeric
+## segment (e.g. "0.3.5a" -> "a", "0.3.5-rc1" -> "", "0.3.5" -> "").
+static func _letter_suffix(version: String) -> String:
+	var core := version.strip_edges().trim_prefix("v").trim_prefix("V").get_slice("-", 0).get_slice("+", 0)
+	var parts := core.split(".")
+	if parts.is_empty():
+		return ""
+	var last := parts[parts.size() - 1]
+	var i := 0
+	while i < last.length():
+		var ch := last.unicode_at(i)
+		if ch >= 48 and ch <= 57:
+			i += 1
+		else:
+			break
+	if i == 0 or i >= last.length():
+		return ""
+	var suffix := last.substr(i).to_lower()
+	for j in range(suffix.length()):
+		var c := suffix.unicode_at(j)
+		if c < 97 or c > 122:
+			return ""
+	return suffix
+
+
+## True when `version` carries an explicit hyphenated prerelease tag such as
+## "0.3.5-alpha", "0.3.5-rc1", or "0.3.5-dev".
 static func _has_prerelease_suffix(version: String) -> bool:
 	var v := version.strip_edges().trim_prefix("v").trim_prefix("V")
-	if v.contains("-"):
-		return true
-	var parts := v.split(".")
-	if parts.is_empty():
-		return false
-	var last := parts[parts.size() - 1]
-	return not last.is_valid_int()
+	return v.contains("-")
 
 
-## Whether `latest` is newer than `current` (e.g. 0.3.2 > 0.3.1a, 0.3.1 > 0.3.1a).
+## Whether `latest` is newer than `current`.
+## Supports numeric tuples (0.3.5.1 > 0.3.5), letter hotfixes (0.3.5b > 0.3.5a > 0.3.5),
+## and hyphenated prereleases (0.3.5 > 0.3.5-alpha).
 static func newer(latest: String, current: String) -> bool:
 	var a := numbers(latest)
 	var b := numbers(current)
@@ -68,6 +90,10 @@ static func newer(latest: String, current: String) -> bool:
 		var y := b[i] if i < b.size() else 0
 		if x != y:
 			return x > y
+	var la := _letter_suffix(latest)
+	var lb := _letter_suffix(current)
+	if la != lb:
+		return la > lb
 	if _has_prerelease_suffix(current) and not _has_prerelease_suffix(latest):
 		return true
 	return false
@@ -95,7 +121,8 @@ static func why_not(
 	return ""
 
 
-## Parse a GitHub Releases latest JSON response into {"version", "url", "name"}, or {}.
+## Parse a GitHub Releases latest JSON response into
+## {"version", "url", "name", "zip_url", "notes"}, or {}.
 static func release_from(body: PackedByteArray) -> Dictionary:
 	var json := JSON.new()
 	if json.parse(body.get_string_from_utf8()) != OK or not (json.data is Dictionary):
@@ -112,7 +139,29 @@ static func release_from(body: PackedByteArray) -> Dictionary:
 	if html_url == "":
 		html_url = RELEASE_URL % ver
 	var title := str(json.data.get("name", "")).strip_edges()
-	return {"version": ver, "url": html_url, "name": title}
+	var zip_url := ""
+	var assets: Variant = json.data.get("assets", [])
+	if assets is Array:
+		for asset in assets:
+			if not (asset is Dictionary):
+				continue
+			var aname := str(asset.get("name", "")).to_lower()
+			var dl := str(asset.get("browser_download_url", "")).strip_edges()
+			if aname.ends_with(".zip") and dl != "":
+				zip_url = dl
+				break
+	if zip_url == "":
+		zip_url = str(json.data.get("zipball_url", "")).strip_edges()
+	var notes := str(json.data.get("body", "")).strip_edges()
+	if notes.length() > 1200:
+		notes = notes.substr(0, 1200) + "..."
+	return {
+		"version": ver,
+		"url": html_url,
+		"name": title,
+		"zip_url": zip_url,
+		"notes": notes,
+	}
 
 
 ## Backward-compatible helper returning only the version string.
@@ -120,9 +169,16 @@ static func version_from(body: PackedByteArray) -> String:
 	return str(release_from(body).get("version", ""))
 
 
-## What the UI shows, `{"latest", "current", "url"}`, or {} when nothing should show.
+## What the UI shows, `{"latest", "current", "url", "zip_url", "notes"}`, or {} when nothing should show.
 static func notice_for(
-	latest: String, current: String, prefs, now: float, release_url: String = "", manual: bool = false
+	latest: String,
+	current: String,
+	prefs,
+	now: float,
+	release_url: String = "",
+	manual: bool = false,
+	zip_url: String = "",
+	notes: String = ""
 ) -> Dictionary:
 	if latest == "" or not newer(latest, current):
 		return {}
@@ -134,7 +190,13 @@ static func notice_for(
 	var url := release_url.strip_edges()
 	if url == "":
 		url = RELEASE_URL % latest
-	return {"latest": latest, "current": current, "url": url}
+	return {
+		"latest": latest,
+		"current": current,
+		"url": url,
+		"zip_url": zip_url.strip_edges(),
+		"notes": notes.strip_edges(),
+	}
 
 
 static func snooze_remaining_days(prefs, now: float) -> int:

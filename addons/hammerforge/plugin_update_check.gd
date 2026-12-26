@@ -5,6 +5,7 @@ extends RefCounted
 ## `HFUpdateCheck` decides; this performs the request and updates UI state.
 
 const HFUpdateCheckType = preload("hf_update_check.gd")
+const HFUpdateInstallerType = preload("hf_update_installer.gd")
 const HFVersionType = preload("hf_version.gd")
 const HFConsoleLogType = preload("hf_console_log.gd")
 const HFTranslationType = preload("hf_translation.gd")
@@ -96,8 +97,10 @@ static func answered(
 		return
 	var cur := current_version()
 	var rel_url := str(info.get("url", ""))
+	var zip_url := str(info.get("zip_url", ""))
+	var notes := str(info.get("notes", ""))
 	var notice := HFUpdateCheckType.notice_for(
-		latest, cur, plugin.get("_user_prefs"), _now(), rel_url, manual
+		latest, cur, plugin.get("_user_prefs"), _now(), rel_url, manual, zip_url, notes
 	)
 	if notice.is_empty():
 		if manual:
@@ -121,6 +124,8 @@ static func handle_action(plugin: Object, action_id: String) -> void:
 	var latest := str(notice.get("latest", ""))
 	var prefs = plugin.get("_user_prefs")
 	match action_id:
+		"update_install":
+			start_install(plugin)
 		"update_check_now":
 			start(plugin, true)
 		"update_open_releases":
@@ -193,6 +198,167 @@ static func handle_action(plugin: Object, action_id: String) -> void:
 						else HFTranslationType.t("Automatic update checks disabled"),
 						0
 					)
+
+
+static func start_install(plugin: Object) -> void:
+	if plugin == null:
+		return
+	var panel = plugin.get("console_panel")
+	var notice: Dictionary = panel.update_notice() if (panel and is_instance_valid(panel)) else {}
+	var latest := str(notice.get("latest", "")).strip_edges()
+	var zip_url := str(notice.get("zip_url", "")).strip_edges()
+	var rel_url := str(notice.get("url", "")).strip_edges()
+	if rel_url == "":
+		rel_url = (
+			HFUpdateCheckType.RELEASE_URL % latest
+			if latest != ""
+			else HFUpdateCheckType.RELEASES_PAGE_URL
+		)
+	if zip_url == "":
+		_open(rel_url)
+		return
+	var addon_dir_abs := ProjectSettings.globalize_path("res://addons/hammerforge")
+	if HFUpdateInstallerType.is_dev_checkout(addon_dir_abs):
+		var warn_dlg := AcceptDialog.new()
+		warn_dlg.title = HFTranslationType.t("Updating HammerForge Next")
+		warn_dlg.dialog_text = HFTranslationType.t(
+			"Local source checkout or symlink detected at addons/hammerforge. Automatic overwrite was blocked to protect your uncommitted changes."
+		)
+		var open_btn := warn_dlg.add_button(HFTranslationType.t("Open GitHub Releases"), false, "open_releases")
+		open_btn.pressed.connect(func(): _open(rel_url))
+		warn_dlg.confirmed.connect(warn_dlg.queue_free)
+		warn_dlg.canceled.connect(warn_dlg.queue_free)
+		plugin.add_child(warn_dlg)
+		warn_dlg.popup_centered(Vector2i(460, 140))
+		return
+
+	var tmp_user_path := "user://hf_update_download.zip"
+	var tmp_abs_path := ProjectSettings.globalize_path(tmp_user_path)
+
+	var dlg := AcceptDialog.new()
+	dlg.title = HFTranslationType.t("Updating HammerForge Next")
+	dlg.ok_button_text = HFTranslationType.t("Cancel")
+	dlg.min_size = Vector2i(420, 140)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	var status_lbl := Label.new()
+	status_lbl.text = HFTranslationType.t("Downloading HammerForge Next v%s...") % latest
+	status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(status_lbl)
+	var progress := ProgressBar.new()
+	progress.min_value = 0.0
+	progress.max_value = 100.0
+	progress.value = 0.0
+	progress.custom_minimum_size = Vector2(360, 20)
+	vbox.add_child(progress)
+	dlg.add_child(vbox)
+
+	var req := HTTPRequest.new()
+	req.max_redirects = 8
+	req.timeout = 60.0
+	req.download_file = tmp_user_path
+	dlg.add_child(req)
+
+	var poll := Timer.new()
+	poll.wait_time = 0.15
+	poll.one_shot = false
+	dlg.add_child(poll)
+	poll.timeout.connect(func():
+		var total := req.get_body_size()
+		var got := req.get_downloaded_bytes()
+		if total > 0:
+			progress.value = clampf(float(got) * 100.0 / float(total), 0.0, 100.0)
+	)
+
+	var state := {"done": false}
+	var cancel_fn := func():
+		if bool(state["done"]):
+			return
+		state["done"] = true
+		poll.stop()
+		req.cancel_request()
+		if FileAccess.file_exists(tmp_abs_path):
+			DirAccess.remove_absolute(tmp_abs_path)
+		var dock = plugin.get("dock")
+		if dock and dock.has_method("show_toast"):
+			dock.show_toast(HFTranslationType.t("Update cancelled."), 0)
+		dlg.queue_free()
+
+	dlg.confirmed.connect(cancel_fn)
+	dlg.canceled.connect(cancel_fn)
+	req.request_completed.connect(func(result: int, code: int, _headers, _body: PackedByteArray):
+		if bool(state["done"]):
+			return
+		state["done"] = true
+		poll.stop()
+		if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+			if FileAccess.file_exists(tmp_abs_path):
+				DirAccess.remove_absolute(tmp_abs_path)
+			status_lbl.text = HFTranslationType.t(
+				"Download failed (HTTP %d). You can download manually from GitHub Releases."
+			) % code
+			progress.visible = false
+			dlg.ok_button_text = HFTranslationType.t("Close")
+			var manual_btn := dlg.add_button(HFTranslationType.t("Open GitHub Releases"), false, "open_releases")
+			manual_btn.pressed.connect(func(): _open(rel_url))
+			return
+		var res := HFUpdateInstallerType.install_from_zip(tmp_abs_path, addon_dir_abs)
+		if FileAccess.file_exists(tmp_abs_path):
+			DirAccess.remove_absolute(tmp_abs_path)
+		dlg.queue_free()
+		if not bool(res.get("ok", false)):
+			var err_dlg := AcceptDialog.new()
+			err_dlg.title = HFTranslationType.t("Updating HammerForge Next")
+			err_dlg.dialog_text = str(res.get("error", "Install failed"))
+			err_dlg.confirmed.connect(err_dlg.queue_free)
+			err_dlg.canceled.connect(err_dlg.queue_free)
+			plugin.add_child(err_dlg)
+			err_dlg.popup_centered(Vector2i(420, 130))
+			return
+		if panel and is_instance_valid(panel):
+			panel.record_update({})
+		if Engine.is_editor_hint():
+			var fs := EditorInterface.get_resource_filesystem()
+			if fs:
+				fs.scan()
+		var written := int(res.get("files_written", 0))
+		var restart_dlg := ConfirmationDialog.new()
+		restart_dlg.title = HFTranslationType.t("Updating HammerForge Next")
+		restart_dlg.ok_button_text = HFTranslationType.t("Restart Editor")
+		restart_dlg.dialog_text = (
+			HFTranslationType.t(
+				"HammerForge Next v%s has been installed (%d files updated).\nRestart the Godot editor now to load the new version?"
+			) % [latest, written]
+		)
+		restart_dlg.confirmed.connect(func():
+			restart_dlg.queue_free()
+			if Engine.is_editor_hint():
+				EditorInterface.restart_editor(true)
+		)
+		restart_dlg.canceled.connect(restart_dlg.queue_free)
+		plugin.add_child(restart_dlg)
+		restart_dlg.popup_centered(Vector2i(460, 140))
+	)
+
+	plugin.add_child(dlg)
+	dlg.popup_centered(Vector2i(420, 140))
+	var headers := PackedStringArray([
+		"User-Agent: HammerForge-Next/%s" % current_version(),
+		"Accept: application/octet-stream",
+	])
+	var req_err := req.request(zip_url, headers)
+	if req_err != OK:
+		state["done"] = true
+		poll.stop()
+		if FileAccess.file_exists(tmp_abs_path):
+			DirAccess.remove_absolute(tmp_abs_path)
+		status_lbl.text = HFTranslationType.t(
+			"Download failed (HTTP %d). You can download manually from GitHub Releases."
+		) % req_err
+		progress.visible = false
+		dlg.ok_button_text = HFTranslationType.t("Close")
+		return
+	poll.start()
 
 
 static func _open(url: String) -> void:

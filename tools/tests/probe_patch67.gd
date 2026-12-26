@@ -9,6 +9,9 @@ const HFContextToolbar = preload("res://addons/hammerforge/ui/hf_context_toolbar
 const HFConsoleControls = preload("res://addons/hammerforge/ui/hf_console_controls.gd")
 const HFPluginOverlays = preload("res://addons/hammerforge/plugin_overlays.gd")
 const LevelRootScript = preload("res://addons/hammerforge/level_root.gd")
+const HFUpdateCheck = preload("res://addons/hammerforge/hf_update_check.gd")
+const HFUpdateInstaller = preload("res://addons/hammerforge/hf_update_installer.gd")
+const HFVersion = preload("res://addons/hammerforge/hf_version.gd")
 
 var _passed := 0
 var _failed := 0
@@ -165,6 +168,66 @@ func _run() -> void:
 
 	sv.queue_free()
 	lr.queue_free()
+
+	# 11. Version comparison, release ZIP parsing, and safe ZIP installer
+	_check(HFVersion.display_tag(true) == "v0.3.6", "HFVersion.display_tag == v0.3.6")
+	_check(HFUpdateCheck.newer("0.3.5.1", "0.3.5") == true, "0.3.5.1 > 0.3.5")
+	_check(HFUpdateCheck.newer("0.3.5a", "0.3.5") == true, "0.3.5a > 0.3.5")
+	_check(HFUpdateCheck.newer("0.3.5b", "0.3.5a") == true, "0.3.5b > 0.3.5a")
+	_check(HFUpdateCheck.newer("0.3.6", "0.3.5b") == true, "0.3.6 > 0.3.5b")
+	_check(HFUpdateCheck.newer("0.3.5", "0.3.5-alpha") == true, "0.3.5 > 0.3.5-alpha")
+	_check(HFUpdateCheck.newer("0.3.5a", "0.3.5-alpha") == true, "0.3.5a > 0.3.5-alpha")
+	_check(HFUpdateCheck.newer("0.3.5", "0.3.5a") == false, "0.3.5 is NOT newer than 0.3.5a")
+
+	var json_with_asset := JSON.stringify({
+		"tag_name": "v0.3.5.1",
+		"html_url": "https://example.com/rel",
+		"zipball_url": "https://example.com/zipball",
+		"assets": [
+			{"name": "notes.txt", "browser_download_url": "https://example.com/notes.txt"},
+			{"name": "hammerforge-next.zip", "browser_download_url": "https://example.com/hf.zip"},
+		],
+		"body": "Bug fixes"
+	}).to_utf8_buffer()
+	var parsed_asset := HFUpdateCheck.release_from(json_with_asset)
+	_check(str(parsed_asset.get("zip_url", "")) == "https://example.com/hf.zip", "release_from prefers .zip asset URL")
+
+	var json_zipball := JSON.stringify({
+		"tag_name": "v0.3.6",
+		"zipball_url": "https://example.com/zipball",
+	}).to_utf8_buffer()
+	var parsed_zipball := HFUpdateCheck.release_from(json_zipball)
+	_check(str(parsed_zipball.get("zip_url", "")) == "https://example.com/zipball", "release_from falls back to zipball_url")
+
+	var tmp_zip := ProjectSettings.globalize_path("user://_probe_update_test.zip")
+	var tmp_out := ProjectSettings.globalize_path("user://_probe_update_target")
+	var packer := ZIPPacker.new()
+	_check(packer.open(tmp_zip) == OK, "ZIPPacker opened temp archive")
+	packer.start_file("HammerForge-Next-main/addons/hammerforge/plugin.cfg")
+	packer.write_file('[plugin]\nversion="0.3.5.1"\n'.to_utf8_buffer())
+	packer.close_file()
+	packer.start_file("HammerForge-Next-main/addons/hammerforge/hello.txt")
+	packer.write_file("hello-update".to_utf8_buffer())
+	packer.close_file()
+	packer.start_file("HammerForge-Next-main/addons/hammerforge/../evil.txt")
+	packer.write_file("bad".to_utf8_buffer())
+	packer.close_file()
+	packer.close()
+
+	var inst_res := HFUpdateInstaller.install_from_zip(tmp_zip, tmp_out)
+	_check(bool(inst_res.get("ok", false)) == true, "install_from_zip succeeded")
+	_check(int(inst_res.get("files_written", 0)) == 2, "install_from_zip wrote 2 safe files")
+	_check(int(inst_res.get("skipped_unsafe", 0)) == 1, "install_from_zip skipped path traversal entry")
+	_check(FileAccess.get_file_as_string(tmp_out.path_join("hello.txt")) == "hello-update", "installed file content matches")
+	_check(not FileAccess.file_exists(tmp_out.get_base_dir().path_join("evil.txt")), "evil.txt was not written outside target")
+	# Cleanup temp artifacts
+	for fn in ["plugin.cfg", "hello.txt"]:
+		if FileAccess.file_exists(tmp_out.path_join(fn)):
+			DirAccess.remove_absolute(tmp_out.path_join(fn))
+	if DirAccess.dir_exists_absolute(tmp_out):
+		DirAccess.remove_absolute(tmp_out)
+	if FileAccess.file_exists(tmp_zip):
+		DirAccess.remove_absolute(tmp_zip)
 
 	print("probe_patch67: %d/%d passed, %d failed" % [_passed, _passed + _failed, _failed])
 	quit(0 if _failed == 0 else 1)

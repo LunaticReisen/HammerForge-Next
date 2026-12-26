@@ -11882,3 +11882,27 @@ msgstr "传统像素差拉高度（回退）"
 
 msgid "Use vertical mouse pixel movement (32 px/m) instead of 3D ray height projection during Draw Step 2."
 msgstr "绘制第二步拉高度时改用纵向鼠标像素差（32 像素/米），替代默认的 3D 射线跟随高度。"
+
+msgid "Download & Install Update"
+msgstr "下载并安装更新"
+
+msgid "Updating HammerForge Next"
+msgstr "正在更新 HammerForge Next"
+
+msgid "Downloading HammerForge Next v%s..."
+msgstr "正在下载 HammerForge Next v%s..."
+
+msgid "Update cancelled."
+msgstr "已取消更新。"
+
+msgid "Download failed (HTTP %d). You can download manually from GitHub Releases."
+msgstr "下载失败（HTTP %d），可点击打开 GitHub 发布页手动下载。"
+
+msgid "Local source checkout or symlink detected at addons/hammerforge. Automatic overwrite was blocked to protect your uncommitted changes."
+msgstr "检测到 addons/hammerforge 为本地源码仓或符号链接，已拦截自动覆盖以保护未提交改动。"
+
+msgid "Restart Editor"
+msgstr "立即重启编辑器"
+
+msgid "HammerForge Next v%s has been installed (%d files updated).\nRestart the Godot editor now to load the new version?"
+msgstr "HammerForge Next v%s 已安装完成（更新 %d 个文件）。\n是否立即重启 Godot 编辑器以加载新版本？"
