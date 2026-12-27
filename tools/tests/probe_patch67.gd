@@ -12,6 +12,8 @@ const LevelRootScript = preload("res://addons/hammerforge/level_root.gd")
 const HFUpdateCheck = preload("res://addons/hammerforge/hf_update_check.gd")
 const HFUpdateInstaller = preload("res://addons/hammerforge/hf_update_installer.gd")
 const HFVersion = preload("res://addons/hammerforge/hf_version.gd")
+const HFLogicRegistry = preload("res://addons/hammerforge/hf_logic_registry.gd")
+const HFObjectLogicInspector = preload("res://addons/hammerforge/ui/hf_object_logic_inspector.gd")
 
 var _passed := 0
 var _failed := 0
@@ -170,7 +172,7 @@ func _run() -> void:
 	lr.queue_free()
 
 	# 11. Version comparison, release ZIP parsing, and safe ZIP installer
-	_check(HFVersion.display_tag(true) == "v0.3.6", "HFVersion.display_tag == v0.3.6")
+	_check(HFVersion.display_tag(true) == "v0.3.7", "HFVersion.display_tag == v0.3.7")
 	_check(HFUpdateCheck.newer("0.3.5.1", "0.3.5") == true, "0.3.5.1 > 0.3.5")
 	_check(HFUpdateCheck.newer("0.3.5a", "0.3.5") == true, "0.3.5a > 0.3.5")
 	_check(HFUpdateCheck.newer("0.3.5b", "0.3.5a") == true, "0.3.5b > 0.3.5a")
@@ -228,6 +230,119 @@ func _run() -> void:
 		DirAccess.remove_absolute(tmp_out)
 	if FileAccess.file_exists(tmp_zip):
 		DirAccess.remove_absolute(tmp_zip)
+
+	# 12. Left rail center_left top-locked anchor + uniform slot template
+	var anchor_cfg: Array = HFPluginOverlays.VIEWPORT_OVERLAY_ANCHORS.get("_build_left_rail", [])
+	_check(anchor_cfg.size() == 2 and str(anchor_cfg[0]) == "center_left", "left rail uses center_left anchor")
+	var rail2 := HFBuildLeftRail.new()
+	root.add_child(rail2)
+	var b_draw: Button = rail2._mode_buttons.get("draw")
+	var b_blend: Button = rail2._mode_buttons.get("blend_paint")
+	var b_box: Button = rail2._shape_buttons.get(0)
+	_check(b_draw != null and b_blend != null and b_box != null, "left rail slots created")
+	if b_draw and b_blend and b_box:
+		_check(b_draw.custom_minimum_size == b_blend.custom_minimum_size and b_blend.custom_minimum_size == b_box.custom_minimum_size, "all rail buttons share identical slot size")
+		_check(not b_draw.expand_icon and not b_blend.expand_icon and not b_box.expand_icon, "all rail buttons share expand_icon=false")
+		_check(b_draw.get_theme_constant("icon_max_width") == b_blend.get_theme_constant("icon_max_width"), "EditorIcon and SVG slots share icon_max_width")
+	_check(rail2._dividers.size() == 2, "left rail uses uniform custom dividers")
+	_check(rail2.get_stable_center_half_height() > 0.0, "left rail exposes stable center half height")
+	rail2.sync_state({"tool": 0})
+	HFPluginOverlays._anchor_overlay(rail2, anchor_cfg)
+	var top_draw := rail2.offset_top
+	rail2.sync_state({"tool": 1})
+	HFPluginOverlays._anchor_overlay(rail2, anchor_cfg)
+	var top_select := rail2.offset_top
+	rail2.sync_state({"blend_paint_mode": true, "tool": 1})
+	HFPluginOverlays._anchor_overlay(rail2, anchor_cfg)
+	var top_blend := rail2.offset_top
+	_check(is_equal_approx(top_draw, top_select) and is_equal_approx(top_select, top_blend), "left rail offset_top stays locked across mode switches")
+	# 12b. Floating popover headers, invisible corner grips & dock-snap thresholds
+	_check(rail2._build_header != null and rail2._build_close_btn != null, "build popover has draggable header and close button")
+	_check(rail2._build_resize_grip != null and rail2._build_resize_grip.mouse_default_cursor_shape == Control.CURSOR_FDIAGSIZE, "build popover has invisible corner resize grip")
+	_check(rail2._struct_resize_grip != null and rail2._struct_resize_grip.mouse_default_cursor_shape == Control.CURSOR_FDIAGSIZE, "struct popover has invisible corner resize grip")
+	rail2.position = Vector2(12.0, 200.0)
+	rail2.size = Vector2(42.0, 320.0)
+	var dpos := rail2._compute_docked_popover_pos(Vector2(1280.0, 720.0), Vector2(308.0, 260.0))
+	_check(is_equal_approx(dpos.x, 62.0) and is_equal_approx(dpos.y, 230.0), "docked popover centers vertically beside rail")
+	rail2._build_popup.size = Vector2(308.0, 260.0)
+	rail2._build_popup.position = dpos
+	rail2._build_docked = true
+	rail2._build_user_moved = false
+	rail2._build_drag_start_mouse = Vector2(100.0, 250.0)
+	rail2._build_drag_start_pos = dpos
+	rail2._apply_dock_snap_move(false, Vector2(115.0, 255.0), Vector2(1280.0, 720.0))
+	_check(rail2._build_docked and rail2._build_popup.position.is_equal_approx(dpos), "drag below detach threshold stays docked")
+	rail2._apply_dock_snap_move(false, Vector2(160.0, 255.0), Vector2(1280.0, 720.0))
+	_check(not rail2._build_docked and rail2._build_popup.position.x > dpos.x + 20.0, "drag past detach threshold detaches popover")
+	rail2._build_drag_start_mouse = Vector2(160.0, 255.0)
+	rail2._build_drag_start_pos = rail2._build_popup.position
+	rail2._apply_dock_snap_move(false, Vector2(108.0, 255.0), Vector2(1280.0, 720.0))
+	_check(rail2._build_docked and rail2._build_popup.position.is_equal_approx(dpos), "dragging back near rail re-snaps popover")
+	rail2.refresh_theme_colors(null)
+	var rail_sb := rail2.get_theme_stylebox("panel") as StyleBoxFlat
+	var build_sb := rail2._build_popup.get_theme_stylebox("panel") as StyleBoxFlat
+	var struct_sb := rail2._struct_popup.get_theme_stylebox("panel") as StyleBoxFlat
+	_check(
+		rail_sb != null and build_sb != null and struct_sb != null
+		and is_equal_approx(rail_sb.bg_color.a, 0.94)
+		and is_equal_approx(build_sb.bg_color.a, 0.94)
+		and is_equal_approx(struct_sb.bg_color.a, 0.94),
+		"left rail, build popover, and structure popover share 0.94 opacity"
+	)
+	rail2.queue_free()
+
+	# 13. HFLogicRegistry + JSON config + Pick .gd + AnimationPlayer preview row
+	HFLogicRegistry.clear()
+	var reg_res := HFLogicRegistry.register_script("test_door", {
+		"label": "Test Door",
+		"script": "res://addons/hammerforge/hf_logic_registry.gd",
+		"prop_labels": {"move_offset": "移动距离"},
+		"preview_method": "hf_preview_toggle",
+	})
+	_check(bool(reg_res.get("ok", false)) == true, "HFLogicRegistry.register_script succeeds")
+	_check(HFLogicRegistry.get_prop_label("move_offset", "res://addons/hammerforge/hf_logic_registry.gd") == "移动距离", "HFLogicRegistry resolves prop_labels")
+	HFLogicRegistry.unregister_script("test_door")
+	_check(HFLogicRegistry.get_prop_label("move_offset", "res://addons/hammerforge/hf_logic_registry.gd") == "", "HFLogicRegistry.unregister_script clears entry")
+
+	var tmp_json := "user://_probe_logic.json"
+	var jf := FileAccess.open(tmp_json, FileAccess.WRITE)
+	jf.store_string(JSON.stringify({
+		"logic_scripts": [{
+			"label": "JSON Logic",
+			"script": "res://addons/hammerforge/hf_logic_registry.gd",
+			"prop_labels": {"delay": "延迟(秒)"}
+		}]
+	}))
+	jf.close()
+	var json_entries := HFLogicRegistry.load_project_config(tmp_json)
+	_check(json_entries.size() == 1 and str(json_entries[0].get("label", "")) == "JSON Logic", "HFLogicRegistry loads project JSON config")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_json))
+
+	var insp := HFObjectLogicInspector.new()
+	root.add_child(insp)
+	_check(insp._pick_script_btn != null and insp._convert_static_btn != null, "logic inspector exposes Pick .gd and Convert to prop_detail buttons")
+	var anim_holder := Node3D.new()
+	var ap := AnimationPlayer.new()
+	var lib := AnimationLibrary.new()
+	lib.add_animation("idle", Animation.new())
+	ap.add_animation_library("", lib)
+	anim_holder.add_child(ap)
+	root.add_child(anim_holder)
+	_check(HFObjectLogicInspector._find_animation_player(anim_holder) == ap, "_find_animation_player detects child AnimationPlayer")
+	insp._target = anim_holder
+	insp._rebuild()
+	_check(insp._anim_row.visible == true, "logic inspector reveals AnimationPlayer preview row")
+	insp.queue_free()
+	anim_holder.queue_free()
+
+	# 14. HFObjectBrowser keeps single top toolbar row (no wide left filter column)
+	var obj_browser := HFObjectBrowser.new()
+	root.add_child(obj_browser)
+	obj_browser.size = Vector2(900.0, 260.0)
+	obj_browser._update_responsive_layout()
+	_check(obj_browser._layout_box.vertical == true, "HFObjectBrowser keeps vertical top-toolbar layout in wide mode")
+	_check(obj_browser._cat_menu_btn != null and not obj_browser._cat_section.visible, "HFObjectBrowser uses top _cat_menu_btn instead of side _cat_section")
+	obj_browser.queue_free()
 
 	print("probe_patch67: %d/%d passed, %d failed" % [_passed, _passed + _failed, _failed])
 	quit(0 if _failed == 0 else 1)

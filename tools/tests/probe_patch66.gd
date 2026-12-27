@@ -85,6 +85,15 @@ func _run() -> void:
 		dock.tool_select.button_pressed = true
 	dock.sync_build_mode_visibility()
 	_check(not dock._structure_section.visible, "Hosted _structure_section stays hidden in ... popover even in Select mode")
+	var bvbox: Node = dock.brush_tab.get_node_or_null("BrushMargin/BrushVBox")
+	_check(bvbox != null and bvbox.get_node_or_null("GridPosition") == null, "GridPosition is tucked out of BrushVBox into More build settings")
+	var gp_row: Node = dock._advanced_build_section.get_content().get_node_or_null("GridPosition") if dock._advanced_build_section else null
+	var gp_ok: bool = gp_row is GridContainer and (gp_row as GridContainer).columns == 2 and gp_row.get_child_count() == 4
+	if gp_ok:
+		for ch in gp_row.get_children():
+			if ch is Button and ((ch as Button).clip_text or (ch as Button).text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING):
+				gp_ok = false
+	_check(gp_ok, "GridPosition is a 2-col GridContainer in More build settings with no text trimming")
 
 	# Open card -> visible in tree, preview wanted, compact auto-fit height
 	rail.open_structure_popover()
@@ -185,6 +194,16 @@ func _run() -> void:
 	# Face fill alpha softened to 0.10
 	var ov_txt := FileAccess.get_file_as_string("res://addons/hammerforge/hf_face_selection_overlay.gd")
 	_check(ov_txt.contains("Color(1.0, 0.78, 0.20, 0.10)"), "Default face fill alpha softened to 0.10")
+
+	# Objects module SplitContainer stays vertical in wide portrait dock, horizontal in landscape bottom dock
+	var obj_box: SplitContainer = dock.detach_object_browser() as SplitContainer
+	if obj_box:
+		obj_box.size = Vector2(540.0, 700.0)
+		obj_box.resized.emit()
+		_check(obj_box.vertical == true, "Objects module stays vertical in 540x700 portrait dock")
+		obj_box.size = Vector2(900.0, 260.0)
+		obj_box.resized.emit()
+		_check(obj_box.vertical == false, "Objects module switches horizontal in 900x260 bottom dock")
 
 	host.queue_free()
 	await process_frame

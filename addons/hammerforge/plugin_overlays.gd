@@ -102,7 +102,7 @@ const VIEWPORT_OVERLAY_PROPERTIES := [
 ## around one, and now that neither is inside a layout container the geometry
 ## they set for themselves is no longer overwritten on the next re-sort.
 const VIEWPORT_OVERLAY_ANCHORS := {
-	"_build_left_rail": ["center_left", 12.0],
+	"_build_left_rail": ["center_left", Vector2(12.0, 170.0)],
 	"_viewport_toast": ["bottom_left", 14.0],
 	"_mode_banner": ["bottom_center", 58.0],
 	"_context_toolbar": ["bottom_center", 14.0],
@@ -431,13 +431,32 @@ static func _anchor_overlay(
 	var width := _overlay_width(control, margin_x)
 	var half := width * 0.5
 	match str(placement[0]):
+		"top_left":
+			control.grow_horizontal = Control.GROW_DIRECTION_END
+			control.grow_vertical = Control.GROW_DIRECTION_END
+			_set_anchors(control, 0.0, 0.0, 0.0, 0.0)
+			_set_offsets(control, margin_x, margin_y, margin_x + width, margin_y)
 		"center_left":
 			control.grow_horizontal = Control.GROW_DIRECTION_END
-			control.grow_vertical = Control.GROW_DIRECTION_BOTH
 			var height := control.get_combined_minimum_size().y
-			var half_h := height * 0.5
-			_set_anchors(control, 0.0, 0.5, 0.0, 0.5)
-			_set_offsets(control, margin_x, -half_h, margin_x + width, half_h)
+			if control.has_method("get_stable_center_half_height") or raw_margin is Vector2:
+				var stable_half_h := (
+					float(control.call("get_stable_center_half_height"))
+					if control.has_method("get_stable_center_half_height")
+					else margin_y
+				)
+				var top_y := -stable_half_h
+				var area := control.get_parent_area_size()
+				if area.y > 0.0:
+					top_y = maxf(top_y, -area.y * 0.5 + 56.0 * ed_scale)
+				control.grow_vertical = Control.GROW_DIRECTION_END
+				_set_anchors(control, 0.0, 0.5, 0.0, 0.5)
+				_set_offsets(control, margin_x, top_y, margin_x + width, top_y + height)
+			else:
+				control.grow_vertical = Control.GROW_DIRECTION_BOTH
+				var half_h := height * 0.5
+				_set_anchors(control, 0.0, 0.5, 0.0, 0.5)
+				_set_offsets(control, margin_x, -half_h, margin_x + width, half_h)
 		"top_center":
 			control.grow_horizontal = Control.GROW_DIRECTION_BOTH
 			control.grow_vertical = Control.GROW_DIRECTION_END

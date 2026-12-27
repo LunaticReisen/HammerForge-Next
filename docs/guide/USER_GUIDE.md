@@ -1,6 +1,6 @@
-# HammerForge Next v0.3.6 使用指南
+# HammerForge Next v0.3.7 使用指南
 
-> 适用版本：**HammerForge Next `v0.3.6`**（Godot **4.7+** / 已在 **4.8** 实测验证）
+> 适用版本：**HammerForge Next `v0.3.7`**（Godot **4.7+** / 已在 **4.8** 实测验证）
 > 配套阅读：[与上游 HammerForge 0.4.1-dev 差异总览](./VS_UPSTREAM_0.4.1.md) · [魔改技术明细](../dev/FORK_CHANGES.md)
 
 ## 目录

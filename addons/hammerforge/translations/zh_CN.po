@@ -11906,3 +11906,27 @@ msgstr "立即重启编辑器"
 
 msgid "HammerForge Next v%s has been installed (%d files updated).\nRestart the Godot editor now to load the new version?"
 msgstr "HammerForge Next v%s 已安装完成（更新 %d 个文件）。\n是否立即重启 Godot 编辑器以加载新版本？"
+
+msgid "Pick .gd..."
+msgstr "选择脚本..."
+
+msgid "Convert to prop_detail"
+msgstr "转为 prop_detail"
+
+msgid "Animation"
+msgstr "动画"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Autoplay"
+msgstr "自动播放"
+
+msgid "Select Logic Script (.gd)"
+msgstr "选择逻辑脚本 (.gd)"
+
+msgid "Build Parameters"
+msgstr "构建参数"
+
+msgid "All Categories"
+msgstr "全部分类"

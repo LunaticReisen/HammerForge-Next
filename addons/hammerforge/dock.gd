@@ -1281,16 +1281,12 @@ func _setup_simplified_workflow() -> void:
 	if not advanced_content:
 		return
 
-	var note := Label.new()
-	note.text = "Snap presets, snap targets, axis locks, and collision layer."
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD
-	note.set_meta("hf_theme_role", "muted")
-	note.add_theme_color_override("font_color", HFThemeUtils.muted_text(editor_base_control))
-	advanced_content.add_child(note)
-
 	var quick_snaps := brush_vbox.get_node_or_null("QuickSnapGrid")
 	if quick_snaps:
 		quick_snaps.reparent(advanced_content)
+	var grid_pos_row := brush_vbox.get_node_or_null("GridPosition")
+	if grid_pos_row:
+		grid_pos_row.reparent(advanced_content)
 	if _snap_mode_row:
 		_snap_mode_row.reparent(advanced_content)
 	if _draw_on_face_row:
@@ -1599,14 +1595,14 @@ func detach_object_browser() -> Control:
 			if not is_instance_valid(box):
 				return
 			var prev_vert := box.vertical
-			var want_horiz := box.size.x >= 520.0
+			var want_horiz := box.size.x >= 620.0 and box.size.x > box.size.y * 1.15
 			if box.vertical == want_horiz:
 				box.vertical = not want_horiz
 			if box.vertical != prev_vert:
 				HFEditorTheme.style_split_container(box, editor_base_control)
 			var ps := box.get_node_or_null("HFObjectsPropsScroll") as Control
 			if ps:
-				ps.custom_minimum_size = Vector2(220, 0) if want_horiz else Vector2(0, 120)
+				ps.custom_minimum_size = Vector2(260, 0) if want_horiz else Vector2(0, 120)
 		)
 	_objects_module_container = box
 	HFEditorTheme.style_split_container(box, editor_base_control)
@@ -1642,8 +1638,12 @@ func detach_object_browser() -> Control:
 		object_browser.visible = true
 		object_browser.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		object_browser.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		object_browser.size_flags_stretch_ratio = 2.4
 	if props_scroll.get_parent() != box:
 		box.add_child(props_scroll)
+	props_scroll.size_flags_stretch_ratio = 1.0
+	props_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	props_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if object_logic_inspector and is_instance_valid(object_logic_inspector):
 		var insp_parent := object_logic_inspector.get_parent()
 		if insp_parent and insp_parent != props_box:
@@ -1652,7 +1652,7 @@ func detach_object_browser() -> Control:
 			props_box.add_child(object_logic_inspector)
 		object_logic_inspector.setup(editor_base_control, undo_redo)
 		object_logic_inspector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		object_logic_inspector.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		object_logic_inspector.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		if not object_logic_inspector.visibility_changed.is_connected(_sync_objects_props_visibility):
 			object_logic_inspector.visibility_changed.connect(_sync_objects_props_visibility)
 	for sec_node in [_entity_props_section, _entity_io_section]:
@@ -1708,14 +1708,14 @@ func detach_build_tab() -> Control:
 
 ## Show Draw-mode controls or Select-mode controls inside the Build panel
 ## based on the active tool button (`tool_draw` vs `tool_select`).
-func sync_build_mode_visibility() -> void:
+func sync_build_mode_visibility(force_show_build: bool = false) -> void:
 	if not brush_tab or not is_instance_valid(brush_tab):
 		return
 	var brush_vbox := brush_tab.get_node_or_null("BrushMargin/BrushVBox") as VBoxContainer
 	if not brush_vbox:
 		return
 	var is_select := tool_select != null and tool_select.button_pressed
-	var draw_mode := not is_select
+	var draw_mode := force_show_build or not is_select
 	for node_name in [
 		"OperationRow",
 		"ShapeRow",
@@ -1740,12 +1740,25 @@ func sync_build_mode_visibility() -> void:
 	var presets_sec := _all_sections.get("Presets") as CanvasItem
 	if presets_sec and presets_sec.get_parent() == brush_vbox:
 		presets_sec.visible = draw_mode
+	var show_sel := is_select and not force_show_build
 	if _selection_info_section:
-		_selection_info_section.visible = is_select and _has_selection_info
+		_selection_info_section.visible = show_sel and _has_selection_info
 	if _selection_tools_section:
-		_selection_tools_section.visible = is_select and _has_brush_selection
+		_selection_tools_section.visible = show_sel and _has_brush_selection
 	if _disp_section:
-		_disp_section.visible = is_select and _has_brush_selection
+		_disp_section.visible = show_sel and _has_brush_selection
+	# Hide any empty legacy container rows so the floating popover never shows blank boxes.
+	for child in brush_vbox.get_children():
+		if child is BoxContainer and child.name not in [
+			"OperationRow", "ShapeRow", "SidesRow", "SizeRow", "GridRow", "MaterialRow", "PhysicsLayerRow"
+		]:
+			var has_visible_child := false
+			for sub in child.get_children():
+				if sub is CanvasItem and (sub as CanvasItem).visible:
+					has_visible_child = true
+					break
+			if not has_visible_child:
+				(child as CanvasItem).visible = false
 
 
 func _on_main_tab_changed(tab_index: int) -> void:
@@ -4340,8 +4353,12 @@ func _build_snap_mode_buttons() -> void:
 	grid_angle_spin.tooltip_text = "Turn the floor grid about up. 0 is the world's grid"
 	grid_angle_spin.value_changed.connect(_on_grid_angle_changed)
 	grid_row.add_child(grid_angle_spin)
-	var position_row := HFUIFactory.make_wrap_row()
+	var position_row := GridContainer.new()
 	position_row.name = "GridPosition"
+	position_row.columns = 2
+	position_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	position_row.add_theme_constant_override("h_separation", 4)
+	position_row.add_theme_constant_override("v_separation", 4)
 	for pair in [
 		["grid_up", "Grid Up"],
 		["grid_down", "Grid Down"],
@@ -4349,11 +4366,17 @@ func _build_snap_mode_buttons() -> void:
 		["grid_align", "Align Grid"]
 	]:
 		var button := _make_button(pair[1])
+		button.clip_text = false
+		button.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(_on_grid_position_command.bind(pair[0]))
 		position_row.add_child(button)
 		_grid_command_buttons[pair[0]] = button
-	parent.add_child(position_row)
-	parent.move_child(position_row, idx)
+	if _advanced_build_section and _advanced_build_section.get_content():
+		_advanced_build_section.get_content().add_child(position_row)
+	else:
+		parent.add_child(position_row)
+		parent.move_child(position_row, idx)
 	_update_grid_command_tooltips()
 	var row = HFUIFactory.make_wrap_row()
 	row.name = "SnapTargets"
@@ -9961,9 +9984,9 @@ func _style_native_tab_spacing() -> void:
 			row.add_theme_constant_override("separation", 4)
 			if row.get_child_count() > 0 and row.get_child(0) is Label:
 				var lbl := row.get_child(0) as Label
-				lbl.custom_minimum_size.x = 64
-				lbl.clip_text = true
-				lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+				lbl.custom_minimum_size.x = 58
+				lbl.clip_text = false
+				lbl.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	for target_ctrl in [main_tabs, paint_tab, entity_tab, manage_tab, object_browser, object_logic_inspector]:
 		if target_ctrl and is_instance_valid(target_ctrl):
 			HFUIFactory.apply_slim_inspector_button_theme(target_ctrl, editor_base_control)

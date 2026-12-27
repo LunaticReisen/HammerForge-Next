@@ -1,7 +1,7 @@
 # HammerForge Next 魔改记录与上游更新指南
 
 > 状态：**活**
-> 定位：记录 **HammerForge Next**（当前 `v0.3.6`，基于 HammerForge 上游 `0.4.1-dev`）的全部魔改与重放清单；使用指南与上游差异总览见 [`../guide/USER_GUIDE.md`](../guide/USER_GUIDE.md) 与 [`../guide/VS_UPSTREAM_0.4.1.md`](../guide/VS_UPSTREAM_0.4.1.md)。
+> 定位：记录 **HammerForge Next**（当前 `v0.3.7`，基于 HammerForge 上游 `0.4.1-dev`）的全部魔改与重放清单；使用指南与上游差异总览见 [`../guide/USER_GUIDE.md`](../guide/USER_GUIDE.md) 与 [`../guide/VS_UPSTREAM_0.4.1.md`](../guide/VS_UPSTREAM_0.4.1.md)。
 > 最后更新：2026-12-26
 
 ---

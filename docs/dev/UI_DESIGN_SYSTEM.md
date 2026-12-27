@@ -100,3 +100,14 @@
   - Bottom-left `HFViewportToast` always clears the visible bottom context island height (`bottom_margin = maxf(58.0, island_height + 22.0)`).
 - **Bottom Dock Drawer Vertical Budget (`<= 198px`)**:
   - Side drawers inside the bottom dock (such as `HFBlendRecipeDrawer`) wrap slot grids and sliders in a `ScrollContainer` and pin compact action footers below so nothing clips on short 1920×1200 laptop layouts.
+
+### 3D Viewport Floating Parameter Popovers (V8.4)
+
+- **Unified Surface Opacity & Radius**:
+  - All 3D viewport floating parameter popovers (`HFBuildPopover`, `HFStructurePopover`, etc.) share `HFEditorTheme.make_hud_surface_stylebox(..., 10, 0.94)`. The left vertical rail uses `r=9, alpha=0.94` so all floating chrome reads as one cohesive family.
+- **Slim Inspector Theme & Nested Sub-Sections**:
+  - Every floating parameter popover MUST call `HFUIFactory.apply_slim_inspector_button_theme(popup, base_control)`.
+  - Collapsible sections hosted inside a floating popover MUST enable `set_sub_section(true)` (V8.1 compact sub-band disclosure header) rather than rendering bright white L2 card caps.
+- **Centered Dock-Snap & Zero-Padding Edge Resize**:
+  - Default spawn position is vertically centered beside the left rail (`DOCK_SNAP_GAP = 8px`), magnetically locked until dragged past `28px`, and auto-reattached within `18px`.
+  - Resizing MUST use zero-padding invisible overlay edge/corner handles (`6px` right/bottom, `14×14px` corner with hover-only accent L-indicator); never allocate a dedicated bottom `grip_row`.

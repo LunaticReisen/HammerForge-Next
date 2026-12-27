@@ -47,6 +47,7 @@ var _size_slider: HSlider
 var _view_toggle_btn: Button
 var _cat_section: HFCollapsibleSectionType
 var _cat_toggle_btn: Button
+var _cat_menu_btn: MenuButton
 var _cat_reset_btn: Button
 var _cat_box: PanelContainer
 var _cat_checks: Dictionary = {}
@@ -172,9 +173,25 @@ func _build_ui() -> void:
 	_search_line = LineEdit.new()
 	_search_line.placeholder_text = HFTranslationType.t("Filter objects (CN / EN)...")
 	_search_line.clear_button_enabled = true
+	_search_line.custom_minimum_size.x = 120
 	_search_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_search_line.text_changed.connect(func(_t: String): _rebuild_grid())
 	top_row.add_child(_search_line)
+
+	_cat_menu_btn = MenuButton.new()
+	_cat_menu_btn.flat = false
+	_cat_menu_btn.focus_mode = Control.FOCUS_NONE
+	_cat_menu_btn.text = HFTranslationType.t("All Categories")
+	var cat_popup := _cat_menu_btn.get_popup()
+	cat_popup.hide_on_checkable_item_selection = false
+	for i in CATEGORY_DEFS.size():
+		var def: Dictionary = CATEGORY_DEFS[i]
+		cat_popup.add_check_item(HFTranslationType.t(str(def["label"])), i)
+		cat_popup.set_item_metadata(i, str(def["id"]))
+	cat_popup.add_separator()
+	cat_popup.add_item(HFTranslationType.t("Reset"), 999)
+	cat_popup.id_pressed.connect(_on_cat_menu_id_pressed)
+	top_row.add_child(_cat_menu_btn)
 
 	_size_slider = HSlider.new()
 	_size_slider.min_value = THUMB_MIN
@@ -196,8 +213,9 @@ func _build_ui() -> void:
 	_view_toggle_btn.toggled.connect(_on_view_mode_toggled)
 	top_row.add_child(_view_toggle_btn)
 
-	# Row 2: Unified Collapsible Multi-Select Category Filter (3-column compact grid)
+	# Row 2: Hidden legacy section kept for compatibility; top_row _cat_menu_btn is primary.
 	_cat_section = HFCollapsibleSectionType.create("Category Filter", false)
+	_cat_section.visible = false
 	_controls_box.add_child(_cat_section)
 	var cat_content := _cat_section.get_content()
 
@@ -319,29 +337,21 @@ func _build_ui() -> void:
 func _update_responsive_layout() -> void:
 	if not _layout_box or not _controls_box or not _frame:
 		return
-	var want_horiz := size.x >= 520.0 and size.x > size.y * 1.45
-	if _layout_box.vertical != (not want_horiz):
-		_layout_box.vertical = not want_horiz
-	if want_horiz:
-		_controls_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		_controls_box.custom_minimum_size.x = 216.0
+	# Keep a single top toolbar row above the full-width grid to avoid wasted side columns.
+	if not _layout_box.vertical:
+		_layout_box.vertical = true
+	_controls_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_controls_box.custom_minimum_size.x = 0.0
+	if suppress_bottom_grip:
 		_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		_frame.custom_minimum_size.y = 0.0
+		_frame.custom_minimum_size.y = 120.0
 		if _grip:
 			_grip.visible = false
 	else:
-		_controls_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_controls_box.custom_minimum_size.x = 0.0
-		if suppress_bottom_grip:
-			_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			_frame.custom_minimum_size.y = 120.0
-			if _grip:
-				_grip.visible = false
-		else:
-			_frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-			_frame.custom_minimum_size.y = maxf(160.0, _saved_frame_h)
-			if _grip:
-				_grip.visible = true
+		_frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		_frame.custom_minimum_size.y = maxf(160.0, _saved_frame_h)
+		if _grip:
+			_grip.visible = true
 	_fit_columns()
 	call_deferred("_fit_columns")
 
@@ -430,10 +440,33 @@ func _on_cat_toggled(pressed: bool, cid: String) -> void:
 	_rebuild_grid()
 
 
+func _on_cat_menu_id_pressed(id: int) -> void:
+	if id == 999:
+		_reset_cats()
+		return
+	if _cat_menu_btn == null:
+		return
+	var popup := _cat_menu_btn.get_popup()
+	var idx := popup.get_item_index(id)
+	if idx < 0:
+		return
+	var cid := str(popup.get_item_metadata(idx))
+	var next_on := not popup.is_item_checked(idx)
+	popup.set_item_checked(idx, next_on)
+	if _cat_checks.has(cid):
+		(_cat_checks[cid] as CheckBox).set_pressed_no_signal(next_on)
+	_on_cat_toggled(next_on, cid)
+
+
 func _reset_cats() -> void:
 	_selected_cats.clear()
 	for cid in _cat_checks:
 		(_cat_checks[cid] as CheckBox).set_pressed_no_signal(false)
+	if _cat_menu_btn and is_instance_valid(_cat_menu_btn):
+		var popup := _cat_menu_btn.get_popup()
+		for i in popup.item_count:
+			if popup.is_item_checkable(i):
+				popup.set_item_checked(i, false)
 	_update_cat_header_text()
 	_rebuild_grid()
 
@@ -445,6 +478,12 @@ func _update_cat_header_text() -> void:
 		if count == 0
 		else HFTranslationType.t("{count} selected").format({"count": count})
 	)
+	if _cat_menu_btn and is_instance_valid(_cat_menu_btn):
+		_cat_menu_btn.text = (
+			HFTranslationType.t("All Categories")
+			if count == 0
+			else "%s (%d)" % [HFTranslationType.t("Category Filter"), count]
+		)
 	if _cat_section:
 		_cat_section.set_note(suffix)
 	elif _cat_toggle_btn:

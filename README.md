@@ -3,13 +3,13 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 > Independent fork of **HammerForge** (`0.4.1-dev`, by Shane Wall), licensed under the MIT License.
-> Independent SemVer versioning: **`v0.3.6`** · Positioning: **Lightweight Source 2 Hammer for Godot 4.7+ / 4.8**
+> Independent SemVer versioning: **`v0.3.7`** · Positioning: **Lightweight Source 2 Hammer for Godot 4.7+ / 4.8**
 
 > [!NOTE]
 > This is a personal hobby project driven by my own workflow needs. **Updates and maintenance are irregular**, and releases may include experimental changes, removed legacy features, or untested edge-case bugs. Please back up your project and use version control before adopting it in production. Bug reports are welcome, though response times cannot be guaranteed.
 
 > **📖 Documentation (Start here)**
-> - **[v0.3.6 User Guide & Shortcut Cheat Sheet (中文)](docs/guide/USER_GUIDE.md)** — Complete workflow guide from installation to baking
+> - **[v0.3.7 User Guide & Shortcut Cheat Sheet (中文)](docs/guide/USER_GUIDE.md)** — Complete workflow guide from installation to baking
 > - **[Comparison vs Upstream 0.4.1-dev (中文)](docs/guide/VS_UPSTREAM_0.4.1.md)** — What changed, what was added, and what was removed
 > - Developer docs: [Fork Changes](docs/dev/FORK_CHANGES.md) · [UI Design System](docs/dev/UI_DESIGN_SYSTEM.md)
 
@@ -72,7 +72,7 @@ YourGodotProject/
 
 See the full shortcut table in **[`docs/guide/USER_GUIDE.md`](docs/guide/USER_GUIDE.md#8-常用快捷键一页速查)**.
 
-## Highlights in `v0.3.6` (vs upstream `0.4.1-dev`)
+## Highlights in `v0.3.7` (vs upstream `0.4.1-dev`)
 
 - **In-Editor One-Click Update & Restart**: Fixed letter hotfix version comparison (`0.3.5 < 0.3.5a < 0.3.5b`, `0.3.5-alpha < 0.3.5`) and added **Download & Install Update** to the Console version menu with progress bar, cancellation, ZIP validation, dev-checkout/symlink overwrite protection, and one-click Godot editor restart.
 

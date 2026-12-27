@@ -28,7 +28,7 @@ const SUBMODE_SVGS := {
 }
 static var _flat_shape_icon_cache: Dictionary = {}
 
-const BTN_SIZE := Vector2(30, 30)
+const BTN_SIZE := Vector2(32, 32)
 const ICON_MAX_WIDTH := 18
 const QUICK_SHAPES := [
 	{"value": 0, "key": "BOX", "label": "Box", "fallback": "□"},
@@ -47,9 +47,10 @@ var _plugin: Object = null
 var _base_control: Control = null
 var _margin: MarginContainer = null
 var _vbox: VBoxContainer = null
+var _dividers: Array[Control] = []
 var _hud_scale := 1.0
 var _mode_buttons: Dictionary = {}  # mode_id -> Button
-var _shapes_sep: HSeparator = null
+var _shapes_sep: Control = null
 var _shapes_box: VBoxContainer = null
 var _submodes_box: VBoxContainer = null
 var _submode_buttons: Dictionary = {}  # submode_id -> Button
@@ -82,14 +83,21 @@ var _struct_place_row: HBoxContainer = null
 var _struct_place_btn: Button = null
 var _struct_rot_btn: Button = null
 var _struct_reset_pos_btn: Button = null
+const DOCK_SNAP_GAP := 8.0
+const DOCK_DETACH_THRESHOLD := 28.0
+const DOCK_REATTACH_THRESHOLD := 18.0
+
 var _struct_scroll: ScrollContainer = null
 var _struct_host: VBoxContainer = null
-var _struct_resize_grip: Label = null
+var _struct_resize_grip: Control = null
+var _struct_corner_bars: Array[ColorRect] = []
 var _struct_dragging := false
 var _struct_drag_start_mouse := Vector2.ZERO
 var _struct_drag_start_pos := Vector2.ZERO
+var _struct_docked := true
 var _struct_user_moved := false
 var _struct_resizing := false
+var _struct_resize_mode := ""
 var _struct_resize_start_mouse := Vector2.ZERO
 var _struct_resize_start_size := Vector2.ZERO
 var _struct_user_resized := false
@@ -97,6 +105,20 @@ var _hosted_structure_section: Control = null
 var _hosted_structure_content: Control = null
 var _popup_backdrop: Control = null
 var _build_popup: PanelContainer = null
+var _build_header: HBoxContainer = null
+var _build_close_btn: Button = null
+var _build_resize_grip: Control = null
+var _build_corner_bars: Array[ColorRect] = []
+var _build_dragging := false
+var _build_drag_start_mouse := Vector2.ZERO
+var _build_drag_start_pos := Vector2.ZERO
+var _build_docked := true
+var _build_user_moved := false
+var _build_resizing := false
+var _build_resize_mode := ""
+var _build_resize_start_mouse := Vector2.ZERO
+var _build_resize_start_size := Vector2.ZERO
+var _build_user_resized := false
 var _popup_host: VBoxContainer = null
 var _content: Control = null
 var _last_state: Dictionary = {}
@@ -115,42 +137,37 @@ func _init() -> void:
 	add_child(margin)
 
 	_vbox = VBoxContainer.new()
-	_vbox.add_theme_constant_override("separation", 3)
+	_vbox.add_theme_constant_override("separation", 4)
 	margin.add_child(_vbox)
 
 	_build_mode_buttons()
 
-	_shapes_sep = HSeparator.new()
+	_shapes_sep = _make_rail_divider()
 	_vbox.add_child(_shapes_sep)
 
 	_shapes_box = VBoxContainer.new()
-	_shapes_box.add_theme_constant_override("separation", 3)
+	_shapes_box.add_theme_constant_override("separation", 4)
 	_vbox.add_child(_shapes_box)
 	_build_shape_buttons()
 
 	_submodes_box = VBoxContainer.new()
-	_submodes_box.add_theme_constant_override("separation", 3)
+	_submodes_box.add_theme_constant_override("separation", 4)
 	_submodes_box.visible = false
 	_vbox.add_child(_submodes_box)
 	_build_submode_buttons()
 
-	_vbox.add_child(HSeparator.new())
+	_vbox.add_child(_make_rail_divider())
 
-	_struct_btn = _make_icon_button(
+	_struct_btn = _make_rail_slot(
 		[],
 		"Parametric Structures (Stairs / Arch / Door Frame)",
-		"S"
+		"S",
+		"STRUCTURES"
 	)
-	_struct_btn.remove_theme_constant_override("icon_max_width")
-	_struct_btn.set_meta("hf_svg_key", "STRUCTURES")
-	var struct_icon := _make_flat_shape_icon("STRUCTURES")
-	if struct_icon:
-		_struct_btn.icon = struct_icon
-		_struct_btn.text = ""
 	_struct_btn.pressed.connect(open_structure_popover)
 	_vbox.add_child(_struct_btn)
 
-	_more_btn = _make_icon_button(
+	_more_btn = _make_rail_slot(
 		["GuiTabMenuHl", "GuiTabMenu", "TripleBar", "Tools"],
 		"Build Parameters & Structures",
 		"..."
@@ -281,20 +298,7 @@ func _init() -> void:
 	_struct_host.add_theme_constant_override("separation", 4)
 	_struct_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_struct_scroll.add_child(_struct_host)
-	var grip_row := HBoxContainer.new()
-	grip_row.alignment = BoxContainer.ALIGNMENT_END
-	grip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_struct_resize_grip = Label.new()
-	_struct_resize_grip.text = "◢"
-	_struct_resize_grip.add_theme_font_size_override("font_size", 10)
-	_struct_resize_grip.modulate = Color(1, 1, 1, 0.45)
-	_struct_resize_grip.custom_minimum_size = Vector2(14, 12)
-	_struct_resize_grip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_struct_resize_grip.mouse_filter = Control.MOUSE_FILTER_STOP
-	_struct_resize_grip.mouse_default_cursor_shape = Control.CURSOR_FDIAGSIZE
-	_struct_resize_grip.gui_input.connect(_on_struct_resize_gui_input)
-	grip_row.add_child(_struct_resize_grip)
-	struct_vbox.add_child(grip_row)
+	_struct_resize_grip = _attach_overlay_resize_handles(_struct_popup, true)
 	add_child(_struct_popup)
 
 	_popup_backdrop = Control.new()
@@ -312,21 +316,55 @@ func _init() -> void:
 	var pop_margin := MarginContainer.new()
 	pop_margin.add_theme_constant_override("margin_left", 8)
 	pop_margin.add_theme_constant_override("margin_right", 8)
-	pop_margin.add_theme_constant_override("margin_top", 8)
+	pop_margin.add_theme_constant_override("margin_top", 6)
 	pop_margin.add_theme_constant_override("margin_bottom", 8)
 	_build_popup.add_child(pop_margin)
+
+	var pop_vbox := VBoxContainer.new()
+	pop_vbox.add_theme_constant_override("separation", 4)
+	pop_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pop_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pop_margin.add_child(pop_vbox)
+
+	_build_header = HBoxContainer.new()
+	_build_header.add_theme_constant_override("separation", 5)
+	_build_header.mouse_filter = Control.MOUSE_FILTER_STOP
+	_build_header.mouse_default_cursor_shape = Control.CURSOR_MOVE
+	_build_header.gui_input.connect(_on_popover_header_gui_input.bind(false))
+	pop_vbox.add_child(_build_header)
+	var b_drag_dots := Label.new()
+	b_drag_dots.text = "⋮⋮"
+	b_drag_dots.modulate = Color(1, 1, 1, 0.45)
+	b_drag_dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_header.add_child(b_drag_dots)
+	var b_title := Label.new()
+	b_title.text = HFTranslationType.t("Build Parameters")
+	b_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_header.add_child(b_title)
+	var b_hdr_spacer := Control.new()
+	b_hdr_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_hdr_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_header.add_child(b_hdr_spacer)
+	_build_close_btn = Button.new()
+	_build_close_btn.text = "✕"
+	_build_close_btn.flat = true
+	_build_close_btn.custom_minimum_size = Vector2(22, 22)
+	_build_close_btn.focus_mode = Control.FOCUS_NONE
+	_build_close_btn.pressed.connect(close_build_popover)
+	_build_header.add_child(_build_close_btn)
 
 	var pop_scroll := ScrollContainer.new()
 	pop_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	pop_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pop_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	pop_margin.add_child(pop_scroll)
+	pop_vbox.add_child(pop_scroll)
 
 	_popup_host = VBoxContainer.new()
 	_popup_host.add_theme_constant_override("separation", 2)
 	_popup_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_popup_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pop_scroll.add_child(_popup_host)
+	_build_resize_grip = _attach_overlay_resize_handles(_build_popup, false)
 	add_child(_popup_backdrop)
 
 
@@ -471,53 +509,228 @@ func close_structure_popover() -> void:
 	_apply_visual_states(_last_state)
 
 
+func _attach_overlay_resize_handles(popup: PanelContainer, is_struct: bool) -> Control:
+	var overlay := Control.new()
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.custom_minimum_size = Vector2.ZERO
+	popup.add_child(overlay)
+
+	var right_h := Control.new()
+	right_h.mouse_filter = Control.MOUSE_FILTER_STOP
+	right_h.mouse_default_cursor_shape = Control.CURSOR_HSIZE
+	right_h.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	right_h.offset_left = -6.0
+	right_h.offset_right = 0.0
+	right_h.offset_top = 10.0
+	right_h.offset_bottom = -14.0
+	right_h.gui_input.connect(_on_popover_resize_gui_input.bind(is_struct, "right"))
+	overlay.add_child(right_h)
+
+	var bottom_h := Control.new()
+	bottom_h.mouse_filter = Control.MOUSE_FILTER_STOP
+	bottom_h.mouse_default_cursor_shape = Control.CURSOR_VSIZE
+	bottom_h.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom_h.offset_left = 10.0
+	bottom_h.offset_right = -14.0
+	bottom_h.offset_top = -6.0
+	bottom_h.offset_bottom = 0.0
+	bottom_h.gui_input.connect(_on_popover_resize_gui_input.bind(is_struct, "bottom"))
+	overlay.add_child(bottom_h)
+
+	var corner_h := Control.new()
+	corner_h.mouse_filter = Control.MOUSE_FILTER_STOP
+	corner_h.mouse_default_cursor_shape = Control.CURSOR_FDIAGSIZE
+	corner_h.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	corner_h.offset_left = -14.0
+	corner_h.offset_right = 0.0
+	corner_h.offset_top = -14.0
+	corner_h.offset_bottom = 0.0
+	corner_h.gui_input.connect(_on_popover_resize_gui_input.bind(is_struct, "corner"))
+	overlay.add_child(corner_h)
+
+	var bar_h := ColorRect.new()
+	bar_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar_h.visible = false
+	bar_h.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	bar_h.offset_left = -11.0
+	bar_h.offset_right = -4.0
+	bar_h.offset_top = -6.0
+	bar_h.offset_bottom = -4.0
+	corner_h.add_child(bar_h)
+
+	var bar_v := ColorRect.new()
+	bar_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar_v.visible = false
+	bar_v.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	bar_v.offset_left = -6.0
+	bar_v.offset_right = -4.0
+	bar_v.offset_top = -11.0
+	bar_v.offset_bottom = -4.0
+	corner_h.add_child(bar_v)
+
+	var bars: Array[ColorRect] = [bar_h, bar_v]
+	if is_struct:
+		_struct_corner_bars = bars
+	else:
+		_build_corner_bars = bars
+
+	corner_h.mouse_entered.connect(func(): _set_corner_bars_visible(is_struct, true))
+	corner_h.mouse_exited.connect(func():
+		var active_r := _struct_resizing if is_struct else _build_resizing
+		if not active_r:
+			_set_corner_bars_visible(is_struct, false)
+	)
+	return corner_h
+
+
+func _set_corner_bars_visible(is_struct: bool, vis: bool) -> void:
+	var bars := _struct_corner_bars if is_struct else _build_corner_bars
+	var accent_c := HFEditorTheme.get_editor_color(_base_control, self, "accent_color", Color(0.24, 0.52, 0.94))
+	for b in bars:
+		if b and is_instance_valid(b):
+			b.color = Color(accent_c.r, accent_c.g, accent_c.b, 0.85)
+			b.visible = vis
+
+
+func _compute_docked_popover_pos(host_size: Vector2, pop_size: Vector2) -> Vector2:
+	var gap := DOCK_SNAP_GAP * _hud_scale
+	var dock_x := clampf(position.x + size.x + gap, 10.0, maxf(10.0, host_size.x - pop_size.x - 10.0))
+	var rail_center_y := position.y + size.y * 0.5
+	var dock_y := clampf(rail_center_y - pop_size.y * 0.5, 10.0, maxf(10.0, host_size.y - pop_size.y - 10.0))
+	return Vector2(dock_x, dock_y)
+
+
+func _apply_dock_snap_move(is_struct: bool, global_mouse: Vector2, host_size: Vector2) -> void:
+	var popup := _struct_popup if is_struct else _build_popup
+	if popup == null or not is_instance_valid(popup):
+		return
+	var start_mouse := _struct_drag_start_mouse if is_struct else _build_drag_start_mouse
+	var start_pos := _struct_drag_start_pos if is_struct else _build_drag_start_pos
+	var docked := _struct_docked if is_struct else _build_docked
+	var delta := global_mouse - start_mouse
+	var dock_pos := _compute_docked_popover_pos(host_size, popup.size)
+	var detach_px := DOCK_DETACH_THRESHOLD * _hud_scale
+	var reattach_px := DOCK_REATTACH_THRESHOLD * _hud_scale
+
+	if docked:
+		if delta.length() < detach_px:
+			popup.position = dock_pos
+			return
+		docked = false
+		var nx := clampf(start_pos.x + delta.x, 6.0, maxf(6.0, host_size.x - popup.size.x - 6.0))
+		var ny := clampf(start_pos.y + delta.y, 6.0, maxf(6.0, host_size.y - popup.size.y - 6.0))
+		popup.position = Vector2(nx, ny)
+		if is_struct:
+			_struct_docked = false
+			_struct_user_moved = true
+		else:
+			_build_docked = false
+			_build_user_moved = true
+		return
+
+	var cx := clampf(start_pos.x + delta.x, 6.0, maxf(6.0, host_size.x - popup.size.x - 6.0))
+	var cy := clampf(start_pos.y + delta.y, 6.0, maxf(6.0, host_size.y - popup.size.y - 6.0))
+	var near_x := absf(cx - dock_pos.x) <= reattach_px
+	var near_y := (cy + popup.size.y >= position.y - 24.0) and (cy <= position.y + size.y + 24.0)
+	if near_x and near_y:
+		popup.position = dock_pos
+		if is_struct:
+			_struct_docked = true
+			_struct_user_moved = false
+		else:
+			_build_docked = true
+			_build_user_moved = false
+	else:
+		popup.position = Vector2(cx, cy)
+
+
 func _on_struct_header_gui_input(event: InputEvent) -> void:
-	if _struct_popup == null or not is_instance_valid(_struct_popup):
+	_on_popover_header_gui_input(event, true)
+
+
+func _on_popover_header_gui_input(event: InputEvent, is_struct: bool) -> void:
+	var popup := _struct_popup if is_struct else _build_popup
+	var header := _struct_header if is_struct else _build_header
+	if popup == null or not is_instance_valid(popup) or header == null:
 		return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		var mb := event as InputEventMouseButton
 		if mb.pressed:
-			_struct_dragging = true
-			_struct_drag_start_mouse = get_global_mouse_position()
-			_struct_drag_start_pos = _struct_popup.position
-			_struct_header.accept_event()
+			if is_struct:
+				_struct_dragging = true
+				_struct_drag_start_mouse = get_global_mouse_position()
+				_struct_drag_start_pos = popup.position
+			else:
+				_build_dragging = true
+				_build_drag_start_mouse = get_global_mouse_position()
+				_build_drag_start_pos = popup.position
+			header.accept_event()
 		else:
-			_struct_dragging = false
-	elif event is InputEventMouseMotion and _struct_dragging:
-		var host := get_parent()
+			if is_struct:
+				_struct_dragging = false
+			else:
+				_build_dragging = false
+	elif event is InputEventMouseMotion and (_struct_dragging if is_struct else _build_dragging):
+		var host := get_parent() if is_struct else (_popup_backdrop.get_parent() if _popup_backdrop else get_parent())
 		var host_size := (host as Control).size if host is Control else Vector2(1280.0, 720.0)
-		var delta := get_global_mouse_position() - _struct_drag_start_mouse
-		var nx := clampf(_struct_drag_start_pos.x + delta.x, 6.0, maxf(6.0, host_size.x - _struct_popup.size.x - 6.0))
-		var ny := clampf(_struct_drag_start_pos.y + delta.y, 6.0, maxf(6.0, host_size.y - _struct_popup.size.y - 6.0))
-		_struct_popup.position = Vector2(nx, ny)
-		_struct_user_moved = true
-		_struct_header.accept_event()
+		_apply_dock_snap_move(is_struct, get_global_mouse_position(), host_size)
+		header.accept_event()
 
 
 func _on_struct_resize_gui_input(event: InputEvent) -> void:
-	if _struct_popup == null or not is_instance_valid(_struct_popup):
+	_on_popover_resize_gui_input(event, true, "corner")
+
+
+func _on_popover_resize_gui_input(event: InputEvent, is_struct: bool, mode: String) -> void:
+	var popup := _struct_popup if is_struct else _build_popup
+	if popup == null or not is_instance_valid(popup):
 		return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		var mb := event as InputEventMouseButton
 		if mb.pressed:
-			_struct_resizing = true
-			_struct_resize_start_mouse = get_global_mouse_position()
-			_struct_resize_start_size = _struct_popup.size
-			_struct_resize_grip.accept_event()
+			if is_struct:
+				_struct_resizing = true
+				_struct_resize_mode = mode
+				_struct_resize_start_mouse = get_global_mouse_position()
+				_struct_resize_start_size = popup.size
+			else:
+				_build_resizing = true
+				_build_resize_mode = mode
+				_build_resize_start_mouse = get_global_mouse_position()
+				_build_resize_start_size = popup.size
+			_set_corner_bars_visible(is_struct, true)
+			accept_event()
 		else:
-			_struct_resizing = false
-	elif event is InputEventMouseMotion and _struct_resizing:
-		var host := get_parent()
+			if is_struct:
+				_struct_resizing = false
+				_struct_resize_mode = ""
+			else:
+				_build_resizing = false
+				_build_resize_mode = ""
+			_set_corner_bars_visible(is_struct, false)
+	elif event is InputEventMouseMotion and (_struct_resizing if is_struct else _build_resizing):
+		var host := get_parent() if is_struct else (_popup_backdrop.get_parent() if _popup_backdrop else get_parent())
 		var host_size := (host as Control).size if host is Control else Vector2(1280.0, 720.0)
-		var delta := get_global_mouse_position() - _struct_resize_start_mouse
-		var max_w := minf(460.0, maxf(256.0, host_size.x - _struct_popup.position.x - 8.0))
-		var max_h := maxf(200.0, host_size.y - _struct_popup.position.y - 8.0)
-		_struct_popup.size = Vector2(
-			clampf(_struct_resize_start_size.x + delta.x, 256.0, max_w),
-			clampf(_struct_resize_start_size.y + delta.y, 200.0, max_h)
-		)
-		_struct_user_resized = true
-		_struct_resize_grip.accept_event()
+		var start_mouse := _struct_resize_start_mouse if is_struct else _build_resize_start_mouse
+		var start_size := _struct_resize_start_size if is_struct else _build_resize_start_size
+		var active_mode := _struct_resize_mode if is_struct else _build_resize_mode
+		var delta := get_global_mouse_position() - start_mouse
+		var min_w := roundf(250.0 * _hud_scale)
+		var min_h := roundf(180.0 * _hud_scale)
+		var max_w := maxf(min_w, host_size.x - popup.position.x - 8.0)
+		var max_h := maxf(min_h, host_size.y - popup.position.y - 8.0)
+		var nw := start_size.x
+		var nh := start_size.y
+		if active_mode == "right" or active_mode == "corner":
+			nw = clampf(start_size.x + delta.x, min_w, max_w)
+		if active_mode == "bottom" or active_mode == "corner":
+			nh = clampf(start_size.y + delta.y, min_h, max_h)
+		popup.size = Vector2(nw, nh)
+		if is_struct:
+			_struct_user_resized = true
+		else:
+			_build_user_resized = true
+		accept_event()
 
 
 func on_structure_layout_changed() -> void:
@@ -530,19 +743,18 @@ func _fit_structure_popover_size() -> void:
 		return
 	var host := get_parent()
 	var host_size := (host as Control).size if host is Control else Vector2(1280.0, 720.0)
-	var pop_w := _struct_popup.size.x if _struct_user_resized else 284.0
+	var pop_w := _struct_popup.size.x if _struct_user_resized else roundf(312.0 * HFEditorTheme.get_editor_scale())
 	var hdr_h := _struct_header.get_combined_minimum_size().y if _struct_header else 24.0
 	var type_h := _struct_type_row.get_combined_minimum_size().y if _struct_type_row else 26.0
 	var place_h := _struct_place_row.get_combined_minimum_size().y if _struct_place_row else 24.0
 	var body_h := _struct_host.get_combined_minimum_size().y if _struct_host else 150.0
-	var total_h := hdr_h + type_h + place_h + body_h + 52.0
+	var total_h := hdr_h + type_h + place_h + body_h + 44.0
 	var max_h := maxf(240.0, host_size.y - 28.0)
 	var pop_h := _struct_popup.size.y if _struct_user_resized else clampf(total_h, 190.0, max_h)
-	if not _struct_user_moved:
-		var origin_x := clampf(position.x + size.x + 8.0, 10.0, maxf(10.0, host_size.x - pop_w - 10.0))
-		var origin_y := clampf(position.y - 40.0, 10.0, maxf(10.0, host_size.y - pop_h - 10.0))
-		_struct_popup.position = Vector2(origin_x, origin_y)
-	_struct_popup.size = Vector2(pop_w, pop_h)
+	var target_size := Vector2(pop_w, pop_h)
+	if _struct_docked and not _struct_user_moved:
+		_struct_popup.position = _compute_docked_popover_pos(host_size, target_size)
+	_struct_popup.size = target_size
 
 
 func _style_soft_button(btn: Button, active: bool = false) -> void:
@@ -721,6 +933,41 @@ func close_build_popover() -> void:
 	_apply_visual_states(_last_state)
 
 
+func get_stable_center_half_height() -> float:
+	return roundf(168.0 * _hud_scale)
+
+
+func _fit_build_popover_size() -> void:
+	if _build_popup == null or not is_instance_valid(_build_popup):
+		return
+	var host := _popup_backdrop.get_parent() if (_popup_backdrop and is_instance_valid(_popup_backdrop)) else get_parent()
+	var host_size := (host as Control).size if host is Control else Vector2(1280.0, 720.0)
+	var pop_w := _build_popup.size.x if _build_user_resized else roundf(308.0 * _hud_scale)
+	var max_h := maxf(240.0, host_size.y - 24.0)
+	var hdr_h := _build_header.get_combined_minimum_size().y if _build_header else 24.0
+	var body_h := 0.0
+	if _content and is_instance_valid(_content):
+		var inner_vbox := _content.get_node_or_null("BrushMargin/BrushVBox") as Control
+		if inner_vbox and is_instance_valid(inner_vbox):
+			body_h = inner_vbox.get_combined_minimum_size().y
+		else:
+			body_h = _content.get_combined_minimum_size().y
+	if body_h <= 1.0 and _popup_host and is_instance_valid(_popup_host):
+		body_h = _popup_host.get_combined_minimum_size().y
+	var min_h := minf(roundf(180.0 * _hud_scale), max_h)
+	var total_h := hdr_h + body_h + roundf(32.0 * _hud_scale)
+	var pop_h := _build_popup.size.y if _build_user_resized else clampf(total_h, min_h, max_h)
+	var target_size := Vector2(pop_w, pop_h)
+	if _build_docked and not _build_user_moved:
+		_build_popup.position = _compute_docked_popover_pos(host_size, target_size)
+	else:
+		_build_popup.position = Vector2(
+			clampf(_build_popup.position.x, 10.0, maxf(10.0, host_size.x - target_size.x - 10.0)),
+			clampf(_build_popup.position.y, 10.0, maxf(10.0, host_size.y - target_size.y - 10.0))
+		)
+	_build_popup.size = target_size
+
+
 func open_build_popover() -> void:
 	if _popup_backdrop == null or not is_instance_valid(_popup_backdrop) or _build_popup == null:
 		return
@@ -731,7 +978,7 @@ func open_build_popover() -> void:
 		close_structure_popover()
 	var dock = _plugin.get("dock") if _plugin else null
 	if dock and dock.has_method("sync_build_mode_visibility"):
-		dock.sync_build_mode_visibility()
+		dock.sync_build_mode_visibility(true)
 	var host := get_parent()
 	if host and is_instance_valid(host):
 		if _popup_backdrop.get_parent() != host:
@@ -745,28 +992,23 @@ func open_build_popover() -> void:
 		_popup_backdrop.offset_bottom = 0.0
 		_popup_backdrop.move_to_front()
 	refresh_theme_colors(_base_control)
-	var host_size := (host as Control).size if host is Control else Vector2(1280.0, 720.0)
-	var pop_w := 296.0
-	var max_h := maxf(240.0, host_size.y - 24.0)
-	var pop_h := minf(460.0, max_h)
-	var origin_x := clampf(position.x + size.x + 8.0, 10.0, maxf(10.0, host_size.x - pop_w - 10.0))
-	var origin_y := clampf(position.y - 40.0, 10.0, maxf(10.0, host_size.y - pop_h - 10.0))
-	_build_popup.position = Vector2(origin_x, origin_y)
-	_build_popup.size = Vector2(pop_w, pop_h)
+	_fit_build_popover_size()
 	_popup_backdrop.visible = true
+	call_deferred("_fit_build_popover_size")
 	_apply_visual_states(_last_state)
 
 
 func refresh_theme_colors(base_control: Control = null) -> void:
 	if base_control:
 		_base_control = base_control
-	var sb := HFEditorTheme.make_hud_surface_stylebox(_base_control, self, 9, 0.86)
+	var sb := HFEditorTheme.make_hud_surface_stylebox(_base_control, self, 9, 0.94)
 	add_theme_stylebox_override("panel", sb)
 	if _build_popup:
 		if _base_control and _base_control.theme:
 			_build_popup.theme = _base_control.theme
-		var pop_sb := HFEditorTheme.make_hud_surface_stylebox(_base_control, self, 10, 0.86)
+		var pop_sb := HFEditorTheme.make_hud_surface_stylebox(_base_control, self, 10, 0.94)
 		_build_popup.add_theme_stylebox_override("panel", pop_sb)
+		HFUIFactory.apply_slim_inspector_button_theme(_build_popup, _base_control)
 	if _struct_popup:
 		if _base_control and _base_control.theme:
 			_struct_popup.theme = _base_control.theme
@@ -786,9 +1028,54 @@ func refresh_theme_colors(base_control: Control = null) -> void:
 		_struct_badge_panel.add_theme_stylebox_override("panel", badge_sb)
 	if _struct_close_btn:
 		HFEditorTheme.style_hud_button(_struct_close_btn, _base_control, self, "close")
+	if _build_close_btn:
+		HFEditorTheme.style_hud_button(_build_close_btn, _base_control, self, "close")
 	sync_structure_card_state()
+	_sync_build_popover_theme()
 	_refresh_button_icons()
 	_apply_visual_states(_last_state)
+
+
+func _sync_build_popover_theme() -> void:
+	var dock = _plugin.get("dock") if _plugin else null
+	if dock == null:
+		return
+	var btn_add := dock.get("mode_add") as Button
+	if btn_add and is_instance_valid(btn_add):
+		HFEditorTheme.style_hud_button(
+			btn_add, _base_control, self, "active" if btn_add.button_pressed else "normal"
+		)
+	var btn_sub := dock.get("mode_subtract") as Button
+	if btn_sub and is_instance_valid(btn_sub):
+		HFEditorTheme.style_hud_button(
+			btn_sub, _base_control, self, "active" if btn_sub.button_pressed else "normal"
+		)
+	var adv_sec = dock.get("_advanced_build_section")
+	if adv_sec and is_instance_valid(adv_sec):
+		if adv_sec.has_method("set_sub_section"):
+			adv_sec.set_sub_section(true)
+		_connect_build_section_refit(adv_sec)
+	var bevel_sec = dock.get("_bevel_section")
+	if bevel_sec and is_instance_valid(bevel_sec):
+		if bevel_sec.has_method("set_sub_section"):
+			bevel_sec.set_sub_section(true)
+		_connect_build_section_refit(bevel_sec)
+	var all_secs = dock.get("_all_sections")
+	if all_secs is Dictionary:
+		var presets_sec = (all_secs as Dictionary).get("Presets")
+		if presets_sec and is_instance_valid(presets_sec):
+			if presets_sec.has_method("set_sub_section"):
+				presets_sec.set_sub_section(true)
+			_connect_build_section_refit(presets_sec)
+
+
+func _connect_build_section_refit(sec: Object) -> void:
+	if sec == null or not sec.has_signal("toggled"):
+		return
+	var cb := func(_expanded: bool): call_deferred("_fit_build_popover_size")
+	if not sec.has_meta("hf_build_refit_bound"):
+		sec.set_meta("hf_build_refit_bound", true)
+		sec.connect("toggled", cb)
 
 
 func sync_state(state: Dictionary) -> void:
@@ -804,15 +1091,9 @@ func _build_mode_buttons() -> void:
 		{"id": "cut", "icons": [], "svg_key": "CUT", "tip": "Cut / Knife (C)", "fallback": "C"},
 	]
 	for spec in specs:
-		var btn := _make_icon_button(spec["icons"], spec["tip"], spec["fallback"])
-		var svg_key := str(spec.get("svg_key", ""))
-		if svg_key != "":
-			btn.remove_theme_constant_override("icon_max_width")
-			btn.set_meta("hf_svg_key", svg_key)
-			var icon := _make_flat_shape_icon(svg_key)
-			if icon:
-				btn.icon = icon
-				btn.text = ""
+		var btn := _make_rail_slot(
+			spec["icons"], spec["tip"], spec["fallback"], str(spec.get("svg_key", ""))
+		)
 		btn.pressed.connect(_on_mode_pressed.bind(spec["id"]))
 		_vbox.add_child(btn)
 		_mode_buttons[spec["id"]] = btn
@@ -820,12 +1101,7 @@ func _build_mode_buttons() -> void:
 
 func _build_submode_buttons() -> void:
 	for spec in SELECT_SUBMODES:
-		var btn := _make_icon_button([], spec["tip"], spec["fallback"])
-		btn.remove_theme_constant_override("icon_max_width")
-		var icon := _make_flat_shape_icon(str(spec["key"]))
-		if icon:
-			btn.icon = icon
-			btn.text = ""
+		var btn := _make_rail_slot([], spec["tip"], spec["fallback"], str(spec["key"]))
 		btn.pressed.connect(_on_mode_pressed.bind(spec["id"]))
 		_submodes_box.add_child(btn)
 		_submode_buttons[spec["id"]] = btn
@@ -833,12 +1109,7 @@ func _build_submode_buttons() -> void:
 
 func _build_shape_buttons() -> void:
 	for spec in QUICK_SHAPES:
-		var btn := _make_icon_button([], spec["label"], spec["fallback"])
-		btn.remove_theme_constant_override("icon_max_width")
-		var icon := _make_flat_shape_icon(str(spec["key"]))
-		if icon:
-			btn.icon = icon
-			btn.text = ""
+		var btn := _make_rail_slot([], spec["label"], spec["fallback"], str(spec["key"]))
 		btn.pressed.connect(_on_shape_pressed.bind(int(spec["value"])))
 		_shapes_box.add_child(btn)
 		_shape_buttons[int(spec["value"])] = btn
@@ -870,20 +1141,52 @@ static func _make_flat_shape_icon(shape_key: String, scale_override: float = -1.
 	return tex
 
 
-func _make_icon_button(icon_names: Array, tip: String, fallback: String) -> Button:
+func _make_rail_slot(
+	icon_names: Array, tip: String, fallback: String, svg_key: String = ""
+) -> Button:
 	var btn := Button.new()
 	btn.custom_minimum_size = BTN_SIZE
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	btn.flat = true
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.tooltip_text = HFTranslationType.t(tip)
 	btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	btn.expand_icon = false
 	btn.add_theme_constant_override("icon_max_width", ICON_MAX_WIDTH)
 	btn.set_meta("hf_icon_names", icon_names)
 	btn.set_meta("hf_fallback_text", fallback)
+	if svg_key != "":
+		btn.set_meta("hf_svg_key", svg_key)
+		var sicon := _make_flat_shape_icon(svg_key, _hud_scale)
+		if sicon:
+			btn.icon = sicon
+			btn.text = ""
+			return btn
 	var icon := HFEditorTheme.find_editor_icon(_base_control, self, icon_names) if not icon_names.is_empty() else null
 	btn.icon = icon
 	btn.text = "" if icon else fallback
 	return btn
+
+
+func _make_rail_divider() -> Control:
+	var wrap := MarginContainer.new()
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.add_theme_constant_override("margin_left", 4)
+	wrap.add_theme_constant_override("margin_right", 4)
+	wrap.add_theme_constant_override("margin_top", 3)
+	wrap.add_theme_constant_override("margin_bottom", 3)
+	var line := ColorRect.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.custom_minimum_size = Vector2(0, 1)
+	line.color = Color(1.0, 1.0, 1.0, 0.14)
+	wrap.add_child(line)
+	_dividers.append(wrap)
+	return wrap
+
+
+func _make_icon_button(icon_names: Array, tip: String, fallback: String) -> Button:
+	return _make_rail_slot(icon_names, tip, fallback, "")
 
 
 func apply_hud_scale(scale: float) -> void:
@@ -897,13 +1200,21 @@ func apply_hud_scale(scale: float) -> void:
 		_margin.add_theme_constant_override("margin_right", m)
 		_margin.add_theme_constant_override("margin_top", m)
 		_margin.add_theme_constant_override("margin_bottom", m)
-	var sep := maxi(2, roundi(3.0 * s))
+	var sep := maxi(2, roundi(4.0 * s))
 	if _vbox:
 		_vbox.add_theme_constant_override("separation", sep)
 	if _shapes_box:
 		_shapes_box.add_theme_constant_override("separation", sep)
 	if _submodes_box:
 		_submodes_box.add_theme_constant_override("separation", sep)
+	var div_v := maxi(2, roundi(3.0 * s))
+	var div_h := maxi(3, roundi(4.0 * s))
+	for d in _dividers:
+		if d and is_instance_valid(d):
+			d.add_theme_constant_override("margin_top", div_v)
+			d.add_theme_constant_override("margin_bottom", div_v)
+			d.add_theme_constant_override("margin_left", div_h)
+			d.add_theme_constant_override("margin_right", div_h)
 	var bsize := Vector2(roundi(32.0 * s), roundi(32.0 * s))
 	var icon_max := roundi(ICON_MAX_WIDTH * s)
 	var all_btns: Array = []
@@ -919,10 +1230,7 @@ func apply_hud_scale(scale: float) -> void:
 		if btn == null:
 			continue
 		btn.custom_minimum_size = bsize
-		if btn.has_meta("hf_svg_key") or _shape_buttons.values().has(btn) or _submode_buttons.values().has(btn):
-			btn.add_theme_constant_override("icon_max_width", icon_max)
-		else:
-			btn.add_theme_constant_override("icon_max_width", icon_max)
+		btn.add_theme_constant_override("icon_max_width", icon_max)
 	_refresh_button_icons()
 	update_minimum_size()
 
@@ -1039,6 +1347,8 @@ func _apply_visual_states(state: Dictionary) -> void:
 		HFEditorTheme.style_hud_button(
 			_more_btn, _base_control, self, "active" if pop_open else "normal"
 		)
+		if pop_open:
+			_sync_build_popover_theme()
 
 	if changed_vis and _plugin:
 		HFPluginOverlays.refresh_viewport_overlay_placement(_plugin)

@@ -9,38 +9,9 @@ const HFEditorTheme = preload("hf_editor_theme.gd")
 const HFThemeUtils = preload("hf_theme_utils.gd")
 const HFUIFactoryType = preload("hf_ui_factory.gd")
 const HFTranslationType = preload("res://addons/hammerforge/hf_translation.gd")
-
-const SCRIPT_PRESETS := [
-	{"label": "InteractButton (交互按钮)", "path": "res://scripts/puzzles/interact_button.gd"},
-	{"label": "SocketPedestal (底座插槽)", "path": "res://scripts/puzzles/socket_pedestal.gd"},
-	{"label": "LogicGate (逻辑门)", "path": "res://scripts/puzzles/logic_gate.gd"},
-	{"label": "MoverMechanism (移动机关)", "path": "res://scripts/puzzles/mover_mechanism.gd"},
-	{"label": "LogicNode (基础逻辑节点)", "path": "res://scripts/puzzles/logic_node.gd"},
-]
+const HFLogicRegistryType = preload("res://addons/hammerforge/hf_logic_registry.gd")
 
 const LIGHT_BUILTIN_PROPS := ["light_color", "light_energy", "omni_range", "spot_range", "spot_angle"]
-
-const PROP_LABELS := {
-	"toggle_mode": "切换模式",
-	"auto_reset_time": "自动复位时间",
-	"shootable": "可射击触发",
-	"is_active": "初始激活",
-	"target_method": "目标方法",
-	"invert": "反转信号",
-	"show_editor_lines": "显示连线",
-	"wire_color": "连线颜色",
-	"move_offset": "移动偏移",
-	"move_duration": "移动时长",
-	"open_offset": "开启偏移",
-	"start_open": "初始开启",
-	"gate_type": "逻辑门类型",
-	"required_count": "所需信号数",
-	"light_color": "灯光颜色",
-	"light_energy": "灯光强度",
-	"omni_range": "点光范围",
-	"spot_range": "聚光范围",
-	"spot_angle": "聚光角度",
-}
 
 var _base_control: Control = null
 var _undo_redo = null
@@ -53,6 +24,11 @@ var _title_lbl: Label
 var _open_script_btn: Button
 var _attach_row: HBoxContainer
 var _preset_opt: OptionButton
+var _pick_script_btn: Button
+var _convert_static_btn: Button
+var _script_dialog: FileDialog = null
+var _available_presets: Array[Dictionary] = []
+var _anim_row: HBoxContainer
 var _props_vbox: VBoxContainer
 var _targets_vbox: VBoxContainer
 var _purify_dialog: ConfirmationDialog = null
@@ -105,8 +81,7 @@ func _init() -> void:
 	body_vbox.add_child(_attach_row)
 
 	_preset_opt = HFUIFactoryType.fit_option(OptionButton.new())
-	for p in SCRIPT_PRESETS:
-		_preset_opt.add_item(str(p["label"]))
+	_reload_available_presets()
 	_attach_row.add_child(_preset_opt)
 
 	var attach_btn := Button.new()
@@ -115,6 +90,26 @@ func _init() -> void:
 	attach_btn.focus_mode = Control.FOCUS_NONE
 	attach_btn.pressed.connect(_on_attach_script_pressed)
 	_attach_row.add_child(attach_btn)
+
+	_pick_script_btn = Button.new()
+	_pick_script_btn.name = "PickScriptBtn"
+	_pick_script_btn.text = HFTranslationType.t("Pick .gd...")
+	_pick_script_btn.focus_mode = Control.FOCUS_NONE
+	_pick_script_btn.pressed.connect(_on_pick_script_pressed)
+	_attach_row.add_child(_pick_script_btn)
+
+	_convert_static_btn = Button.new()
+	_convert_static_btn.name = "ConvertStaticBtn"
+	_convert_static_btn.text = HFTranslationType.t("Convert to prop_detail")
+	_convert_static_btn.focus_mode = Control.FOCUS_NONE
+	_convert_static_btn.pressed.connect(_on_convert_static_pressed)
+	_attach_row.add_child(_convert_static_btn)
+
+	_anim_row = HBoxContainer.new()
+	_anim_row.name = "ModelAnimationRow"
+	_anim_row.add_theme_constant_override("separation", 4)
+	_anim_row.visible = false
+	body_vbox.add_child(_anim_row)
 
 	_props_vbox = VBoxContainer.new()
 	_props_vbox.add_theme_constant_override("separation", 3)
@@ -190,22 +185,41 @@ func _rebuild() -> void:
 	var script_name := script_res.resource_path.get_file().get_basename() if script_res else _target.get_class()
 	_title_lbl.text = "%s [Brush → prop_detail]" % _target.name if is_brush else "%s [%s]" % [_target.name, script_name]
 	_open_script_btn.visible = false
-	_attach_row.visible = is_brush or not (_target is LogicNode)
+	_reload_available_presets()
+	var has_presets := not _available_presets.is_empty()
+	_attach_row.visible = is_brush or not _is_logic_node(_target)
 	var attach_btn := _attach_row.get_node_or_null("AttachScriptBtn") as Button
 	if attach_btn:
+		attach_btn.visible = has_presets
 		attach_btn.text = "+ " + HFTranslationType.t("Convert Brush to prop_detail" if is_brush else "Attach Logic Script")
+	if _preset_opt:
+		_preset_opt.visible = has_presets
+	if _convert_static_btn:
+		_convert_static_btn.visible = is_brush
+	if _anim_row:
+		for ch in _anim_row.get_children():
+			_anim_row.remove_child(ch)
+			ch.queue_free()
+		_anim_row.visible = false
 	if is_brush:
 		return
 
-	# 1) MoverMechanism quick preview toggle
-	if _target.has_method("set_open"):
+	# 0) Embedded AnimationPlayer preview & autoplay selector
+	_build_animation_row(_target)
+
+	# 1) Optional script preview toggle (hf_preview_toggle / registry / set_open)
+	var pm := HFLogicRegistryType.get_preview_method(_target)
+	if pm != "":
 		var preview_btn := Button.new()
 		preview_btn.text = "▶ " + HFTranslationType.t("Preview Toggle")
 		preview_btn.focus_mode = Control.FOCUS_NONE
 		preview_btn.pressed.connect(func():
 			if is_instance_valid(_target):
-				var cur := bool(_target.get("_is_open"))
-				_target.call("set_open", not cur)
+				if pm == "set_open":
+					var cur := bool(_target.get("_is_open"))
+					_target.call("set_open", not cur)
+				else:
+					_target.call(pm)
 		)
 		_props_vbox.add_child(preview_btn)
 
@@ -246,7 +260,10 @@ func _build_prop_row(info: Dictionary) -> Control:
 	var hint := int(info.get("hint", PROPERTY_HINT_NONE))
 	var hint_str := str(info.get("hint_string", ""))
 	var val: Variant = _target.get(pname)
-	var label: String = str(PROP_LABELS.get(pname, pname.capitalize()))
+	var scr_res: Script = _target.get_script() as Script if _target else null
+	var spath := scr_res.resource_path if scr_res else ""
+	var custom_label := HFLogicRegistryType.get_prop_label(pname, spath)
+	var label: String = custom_label if custom_label != "" else pname.capitalize()
 
 	match ptype:
 		TYPE_BOOL:
@@ -381,7 +398,7 @@ func _build_targets_ui() -> void:
 
 func _collect_target_candidates(node: Node, out: Array[Node3D]) -> void:
 	if node != _target and node is Node3D:
-		if node is LogicNode or node.has_method("trigger"):
+		if _is_logic_node(node) or node.has_method("trigger"):
 			out.append(node as Node3D)
 	for ch in node.get_children():
 		_collect_target_candidates(ch, out)
@@ -434,9 +451,9 @@ func _on_attach_script_pressed() -> void:
 	if _target == null or not is_instance_valid(_target):
 		return
 	var idx := _preset_opt.selected
-	if idx < 0 or idx >= SCRIPT_PRESETS.size():
+	if idx < 0 or idx >= _available_presets.size():
 		return
-	var spath := str(SCRIPT_PRESETS[idx]["path"])
+	var spath := str(_available_presets[idx]["path"])
 	var scr := ResourceLoader.load(spath)
 	if not (scr is Script):
 		return
@@ -538,8 +555,138 @@ func _apply_script_directly(node: Node, scr: Script) -> void:
 	_rebuild()
 
 
+func _reload_available_presets() -> void:
+	_available_presets = HFLogicRegistryType.get_available_scripts()
+	if _preset_opt == null:
+		return
+	var prev_sel := _preset_opt.selected
+	_preset_opt.clear()
+	for p in _available_presets:
+		_preset_opt.add_item(str(p.get("label", "")))
+	if prev_sel >= 0 and prev_sel < _preset_opt.item_count:
+		_preset_opt.select(prev_sel)
+	_preset_opt.visible = not _available_presets.is_empty()
+
+
+func _on_pick_script_pressed() -> void:
+	if _target == null or not is_instance_valid(_target):
+		return
+	if _script_dialog == null or not is_instance_valid(_script_dialog):
+		_script_dialog = FileDialog.new()
+		_script_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+		_script_dialog.access = FileDialog.ACCESS_RESOURCES
+		_script_dialog.title = HFTranslationType.t("Select Logic Script (.gd)")
+		_script_dialog.filters = PackedStringArray(["*.gd ; GDScript"])
+		_script_dialog.file_selected.connect(_on_custom_script_selected)
+		add_child(_script_dialog)
+	_script_dialog.popup_centered_ratio(0.55)
+
+
+func _on_custom_script_selected(path: String) -> void:
+	if _target == null or not is_instance_valid(_target):
+		return
+	var scr := ResourceLoader.load(path)
+	if not (scr is Script):
+		return
+	if _is_draft_brush(_target):
+		_convert_brush_to_prop_detail(_target, scr as Script)
+		return
+	if _is_complex_prefab(_target):
+		_pending_script = scr as Script
+		_show_purify_dialog()
+		return
+	_apply_script_directly(_target, scr as Script)
+
+
+func _on_convert_static_pressed() -> void:
+	if _target == null or not is_instance_valid(_target) or not _is_draft_brush(_target):
+		return
+	_convert_brush_to_prop_detail(_target, null)
+
+
+static func _find_animation_player(node: Node) -> AnimationPlayer:
+	if node == null:
+		return null
+	if node is AnimationPlayer:
+		return node as AnimationPlayer
+	for ch in node.get_children():
+		var found := _find_animation_player(ch)
+		if found != null:
+			return found
+	return null
+
+
+func _build_animation_row(node: Node) -> void:
+	if _anim_row == null:
+		return
+	var ap := _find_animation_player(node)
+	if ap == null:
+		return
+	var anims := ap.get_animation_list()
+	if anims.is_empty():
+		return
+	_anim_row.visible = true
+	var lbl := Label.new()
+	lbl.text = HFTranslationType.t("Animation")
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_anim_row.add_child(lbl)
+
+	var opt := HFUIFactoryType.fit_option(OptionButton.new())
+	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var selected_idx := 0
+	var active_name := ap.autoplay if ap.autoplay != "" else ap.current_animation
+	for i in range(anims.size()):
+		var aname := str(anims[i])
+		opt.add_item(aname)
+		if aname == active_name:
+			selected_idx = i
+	opt.select(selected_idx)
+	_anim_row.add_child(opt)
+
+	var play_btn := Button.new()
+	play_btn.text = HFTranslationType.t("Play")
+	play_btn.focus_mode = Control.FOCUS_NONE
+	play_btn.pressed.connect(func():
+		if is_instance_valid(ap) and opt.selected >= 0:
+			ap.play(opt.get_item_text(opt.selected))
+	)
+	_anim_row.add_child(play_btn)
+
+	var stop_btn := Button.new()
+	stop_btn.text = HFTranslationType.t("Stop")
+	stop_btn.focus_mode = Control.FOCUS_NONE
+	stop_btn.pressed.connect(func():
+		if is_instance_valid(ap):
+			ap.stop()
+	)
+	_anim_row.add_child(stop_btn)
+
+	var auto_btn := CheckBox.new()
+	auto_btn.text = HFTranslationType.t("Autoplay")
+	auto_btn.focus_mode = Control.FOCUS_NONE
+	auto_btn.button_pressed = (ap.autoplay != "" and opt.selected >= 0 and ap.autoplay == opt.get_item_text(opt.selected))
+	auto_btn.toggled.connect(func(on: bool):
+		if not is_instance_valid(ap) or opt.selected < 0:
+			return
+		var target_anim := opt.get_item_text(opt.selected) if on else ""
+		var old_anim := ap.autoplay
+		if _undo_redo != null and Engine.is_editor_hint():
+			_undo_redo.create_action("Set Model Autoplay Animation")
+			_undo_redo.add_do_property(ap, "autoplay", target_anim)
+			_undo_redo.add_undo_property(ap, "autoplay", old_anim)
+			_undo_redo.commit_action()
+		else:
+			ap.autoplay = target_anim
+	)
+	_anim_row.add_child(auto_btn)
+
+
+static func _is_logic_node(node: Node) -> bool:
+	return HFLogicRegistryType.is_logic_node(node)
+
+
 static func _is_complex_prefab(node: Node) -> bool:
-	if node.get_script() != null and not (node is LogicNode):
+	if node.get_script() != null and not _is_logic_node(node):
 		return true
 	return _has_non_static_child(node)
 
